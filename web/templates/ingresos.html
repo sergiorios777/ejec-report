@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Módulo de Ingresos Municipales - SIAF</title>
+    <link rel="stylesheet" href="/static/css/pico.min.css">
+    <script src="/static/js/htmx.min.js"></script>
+    <script src="/static/js/chart.min.js"></script>
+    <style>
+        :root {
+            --pico-font-size: 87.5%;
+            --primary: #0284c7;
+            --primary-hover: #0369a1;
+        }
+        body {
+            padding-bottom: 3rem;
+            background-color: #f8fafc;
+        }
+        .header-brand {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1.25rem 1.5rem;
+            border-bottom: 1px solid #e2e8f0;
+            margin-bottom: 2rem;
+            background: white;
+            box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05);
+        }
+        .header-title h2 {
+            margin: 0;
+            font-size: 1.35rem;
+            color: #0f172a;
+            font-weight: 700;
+        }
+        .header-title small {
+            color: #64748b;
+            font-size: 0.85rem;
+        }
+        .nav-module-btn {
+            text-decoration: none;
+            font-weight: 700;
+            font-size: 0.85rem;
+            padding: 0.45rem 0.95rem;
+            border-radius: 6px;
+            color: #64748b;
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            transition: all 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+        .nav-module-btn:hover {
+            color: #0284c7;
+            background: #f0f9ff;
+            border-color: #bae6fd;
+        }
+        .nav-module-btn.active {
+            color: #ffffff !important;
+            background: #0284c7 !important;
+            border-color: #0284c7 !important;
+        }
+        .drop-zone {
+            border: 2px dashed #94a3b8;
+            border-radius: 12px;
+            padding: 2.25rem 1.5rem;
+            text-align: center;
+            background: #ffffff;
+            transition: all 0.2s ease;
+            cursor: pointer;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+        .drop-zone:hover, .drop-zone.dragover {
+            border-color: #0284c7;
+            background: #f0f9ff;
+        }
+        .drop-zone-icon {
+            font-size: 2.5rem;
+            margin-bottom: 0.5rem;
+            color: #0284c7;
+        }
+        .totals-filter-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 0.75rem;
+            margin-bottom: 1rem;
+        }
+        .total-box {
+            background: white;
+            border-radius: 8px;
+            padding: 0.75rem 1rem;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+        }
+        .total-box .title {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            font-weight: 700;
+            color: #64748b;
+            margin-bottom: 0.2rem;
+        }
+        .total-box .amount {
+            font-size: 1.25rem;
+            font-weight: 800;
+            color: #0f172a;
+        }
+        .filter-panel {
+            background: white;
+            padding: 1.25rem;
+            border-radius: 10px;
+            border: 1px solid #e2e8f0;
+            margin-bottom: 1.5rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        }
+        .filter-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 1rem;
+            align-items: end;
+        }
+        .filter-item label {
+            font-weight: 600;
+            font-size: 0.8rem;
+            color: #475569;
+            margin-bottom: 0.3rem;
+            display: block;
+        }
+        .filter-item select, .filter-item input {
+            margin-bottom: 0;
+            height: 2.4rem;
+            padding: 0.3rem 0.75rem;
+            font-size: 0.9rem;
+        }
+        .table-container {
+            background: white;
+            border-radius: 10px;
+            border: 1px solid #e2e8f0;
+            overflow-x: auto;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        }
+        table {
+            margin-bottom: 0;
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th {
+            background: #f1f5f9;
+            color: #334155;
+            font-size: 0.8rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            padding: 0.75rem 0.85rem;
+            white-space: nowrap;
+            border-bottom: 2px solid #cbd5e1;
+        }
+        td {
+            padding: 0.65rem 0.85rem;
+            font-size: 0.875rem;
+            vertical-align: middle;
+            border-bottom: 1px solid #f1f5f9;
+        }
+        tr:hover td {
+            background-color: #f8fafc;
+        }
+        .text-right {
+            text-align: right;
+        }
+        .text-center {
+            text-align: center;
+        }
+        .badge-tag {
+            background-color: #0f172a;
+            color: white;
+            font-size: 0.75rem;
+            font-weight: 700;
+            padding: 0.2rem 0.5rem;
+            border-radius: 4px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        .btn-drilldown {
+            background-color: #e0f2fe;
+            color: #0284c7;
+            border: 1px solid #bae6fd;
+            padding: 0.3rem 0.75rem;
+            font-size: 0.85rem;
+            font-weight: 700;
+            border-radius: 6px;
+            cursor: pointer;
+            margin: 0;
+            transition: all 0.15s ease;
+        }
+        .btn-drilldown:hover {
+            background-color: #0284c7;
+            color: white;
+            border-color: #0284c7;
+        }
+        .btn-shutdown {
+            background-color: transparent;
+            color: #64748b;
+            border: 1px solid #cbd5e1;
+            font-size: 0.8rem;
+            padding: 0.4rem 0.8rem;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+        .btn-shutdown:hover {
+            background-color: #fee2e2;
+            color: #b91c1c;
+            border-color: #fca5a5;
+        }
+        .pagination-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.75rem 1rem;
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            margin-top: 1rem;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+        .pagination-controls {
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+        .btn-page {
+            background-color: #f1f5f9;
+            color: #334155;
+            border: 1px solid #cbd5e1;
+            padding: 0.35rem 0.75rem;
+            font-size: 0.85rem;
+            border-radius: 6px;
+            cursor: pointer;
+            margin: 0;
+            line-height: 1;
+            font-weight: 600;
+            transition: all 0.15s ease;
+        }
+        .btn-page:hover:not(:disabled) {
+            background-color: #e2e8f0;
+            border-color: #94a3b8;
+            color: #0f172a;
+        }
+        .btn-page:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+        .page-info {
+            font-size: 0.85rem;
+            color: #475569;
+            font-weight: 600;
+            padding: 0 0.5rem;
+        }
+        /* Modales */
+        dialog {
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+        dialog article {
+            max-width: 820px;
+            width: 95vw;
+            max-height: 90vh;
+            display: flex;
+            flex-direction: column;
+            padding: 0;
+            overflow: hidden;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+            border-radius: 12px;
+            border: 1px solid #cbd5e1;
+        }
+        dialog header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1rem 1.5rem;
+            margin-bottom: 0;
+            background: #ffffff;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        dialog header h3 {
+            margin: 0;
+            font-size: 1.15rem;
+            color: #0f172a;
+            font-weight: 700;
+        }
+        .modal-body {
+            padding: 1.25rem 1.5rem;
+            overflow-y: auto;
+            flex: 1;
+            background: #f8fafc;
+        }
+        .btn-modal-close {
+            background: none !important;
+            border: none !important;
+            font-size: 1.4rem;
+            cursor: pointer;
+            color: #64748b;
+            line-height: 1;
+            padding: 0.25rem 0.5rem !important;
+            margin: 0 !important;
+        }
+        .btn-modal-close:hover {
+            color: #0f172a;
+        }
+    </style>
+</head>
+<body>
+
+    <header class="header-brand">
+        <div style="display: flex; align-items: center; gap: 2rem; flex-wrap: wrap;">
+            <div class="header-title">
+                <h2>Módulo de Ingresos Municipales</h2>
+                <small>Gestión de Asignaciones, Intereses, Saldos y Distribución Corriente / Capital</small>
+            </div>
+            <nav style="display: flex; gap: 0.5rem; align-items: center; margin: 0;">
+                <a href="/" class="nav-module-btn">📊 Gastos SIAF</a>
+                <a href="/ingresos" class="nav-module-btn active">💰 Ingresos Municipales</a>
+                <a href="/certificados" class="nav-module-btn">📜 Certificados</a>
+                <a href="/flujo" class="nav-module-btn">📈 Flujo de Caja</a>
+            </nav>
+        </div>
+        <div>
+            <button class="btn-shutdown" 
+                    hx-post="/shutdown" 
+                    hx-confirm="¿Deseas cerrar la aplicación y detener el servicio?"
+                    hx-swap="none"
+                    onclick="setTimeout(() => { document.body.innerHTML = '<div style=\'text-align:center;padding:5rem;\'><h3>Aplicación finalizada</h3><p>Ya puedes cerrar esta ventana.</p></div>'; }, 300);">
+                Cerrar Aplicación
+            </button>
+        </div>
+    </header>
+
+    <main class="container">
+        <!-- Zona de Importación Excel (.xlsx) / LibreOffice (.ods) -->
+        <section id="seccion-carga" style="margin-bottom: 2rem;">
+            <form id="form-upload-ingresos" 
+                  hx-post="/ingresos/upload" 
+                  hx-encoding="multipart/form-data" 
+                  hx-target="#mensaje-upload" 
+                  hx-indicator="#indicador-carga-ingresos"
+                  hx-on::after-request="if(event.detail.successful){ htmx.trigger(document.body, 'reloadMatriz'); htmx.trigger(document.body, 'reloadGrafico'); htmx.trigger(document.body, 'reloadTabla'); }">
+                
+                <input type="file" id="file-input-ingresos" name="archivo" accept=".xlsx,.ods" style="display:none;" onchange="manejarSeleccionIngresos(this)">
+
+                <div class="drop-zone" id="drop-zone-ingresos">
+                    <div class="drop-zone-icon">📥</div>
+                    <h4 id="drop-title" style="margin-bottom: 0.4rem; color: #1e293b;">Arrastra aquí tu archivo de Ingresos (Excel .xlsx o LibreOffice .ods)</h4>
+                    <p id="drop-subtitle" style="color: #64748b; font-size: 0.9rem; margin-bottom: 0.75rem;">
+                        Columnas: <em>Tipo Ingreso, Año, Rubro, Recurso, TR, Origen, Mes, Monto Autorizado, Monto Acreditado</em> (compatible con archivos exportados con cuentas, embargos y distribución)
+                    </p>
+                    <div style="display: flex; justify-content: center; gap: 1.5rem; font-size: 0.85rem; color: #475569;" onclick="event.stopPropagation()">
+                        <label style="display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer;">
+                            <input type="radio" name="modo" value="reemplazar" checked>
+                            <strong>Reemplazar registros coincidentes</strong> (por clave única)
+                        </label>
+                        <label style="display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer;">
+                            <input type="radio" name="modo" value="agregar">
+                            <strong>Omitir duplicados</strong> (solo agregar nuevos)
+                        </label>
+                    </div>
+                </div>
+
+                <div id="info-archivo-ingresos" style="display:none; margin-top: 1rem; text-align: center;">
+                    <div style="background: #e0f2fe; border: 1px solid #bae6fd; border-radius: 8px; padding: 0.6rem 1.25rem; display: inline-flex; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem;">
+                        <span style="font-weight: 600; color: #0369a1;" id="nombre-archivo-ingresos"></span>
+                        <button type="button" onclick="document.getElementById('file-input-ingresos').click()" style="background: none; border: none; color: #0284c7; text-decoration: underline; cursor: pointer; padding: 0; font-size: 0.85rem; margin: 0;">
+                            Cambiar archivo
+                        </button>
+                    </div>
+                    <div>
+                        <button type="submit" id="btn-procesar-ingresos" class="primary" style="max-width: 300px; margin: 0 auto; font-size: 1rem; font-weight: 700; padding: 0.65rem 1.75rem;">
+                            ⚡ Importar Archivo de Ingresos
+                        </button>
+                    </div>
+                </div>
+            </form>
+
+            <div id="indicador-carga-ingresos" class="htmx-indicator" style="text-align: center; margin-top: 1rem; display:none;">
+                <article aria-busy="true" style="display: inline-block; padding: 1rem 2.5rem; background: white; border-radius: 8px; border: 1px solid #e2e8f0;">
+                    <strong style="color: #0284c7;">Procesando e importando ingresos...</strong>
+                </article>
+            </div>
+
+            <div id="mensaje-upload" style="margin-top: 1rem;"></div>
+        </section>
+
+        <!-- Sección 1: Consolidado Matricial Mensual -->
+        <section id="seccion-matriz" 
+                 hx-get="/ingresos/matriz" 
+                 hx-trigger="load, reloadMatriz from:body">
+            <div style="text-align: center; padding: 2rem; color: #64748b;">
+                <p>Cargando matriz mensual de ingresos...</p>
+            </div>
+        </section>
+
+        <!-- Sección 2: Gráfico Interactivo de Ingresos -->
+        <section style="background: white; border: 1px solid #e2e8f0; border-radius: 10px; padding: 1.25rem; margin-bottom: 2rem; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.75rem;">
+                <div>
+                    <h4 style="margin: 0; font-size: 1.05rem; color: #0f172a; font-weight: 700;">
+                        📈 Evolución Mensual de Ingresos Acreditados
+                    </h4>
+                    <small style="color: #64748b;">Visualización gráfica interactiva por Rubro y Tipo de Recurso</small>
+                </div>
+                <div style="display: flex; align-items: center; gap: 0.75rem;">
+                    <div style="display: flex; align-items: center; gap: 0.35rem;">
+                        <label for="grafico-rubro" style="font-weight: 600; font-size: 0.8rem; margin: 0;">Rubro:</label>
+                        <select id="grafico-rubro" style="height: 2.2rem; padding: 0.2rem 0.5rem; font-size: 0.85rem; margin: 0;" onchange="actualizarGrafico()">
+                            <option value="07" selected>07 - FONCOMUN</option>
+                            <option value="18">18 - Canon y Sobrecanon</option>
+                            <option value="08">08 - Impuestos Municipales</option>
+                            <option value="09">09 - RDR</option>
+                            <option value="00">00 - Recursos Ordinarios</option>
+                            <option value="13">13 - Donaciones y Transf.</option>
+                            <option value="19">19 - Operaciones de Crédito</option>
+                        </select>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 0.35rem;">
+                        <label for="grafico-tr" style="font-weight: 600; font-size: 0.8rem; margin: 0;">TR:</label>
+                        <select id="grafico-tr" style="height: 2.2rem; padding: 0.2rem 0.5rem; font-size: 0.85rem; margin: 0;" onchange="actualizarGrafico()">
+                            <option value="A" selected>A - FONCOMUN</option>
+                            <option value="C">C - FONCOMUN RPIF</option>
+                            <option value="H">H - Canon Minero</option>
+                            <option value="Q">Q - Renta de Aduanas</option>
+                            <option value="K">K - Canon Petrolero</option>
+                            <option value="L">L - Canon Forestal</option>
+                            <option value="13">13 - Plan Incentivos</option>
+                            <option value="17">17 - Canon Renta</option>
+                            <option value="7">7 - RDR / Impuestos</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div style="position: relative; height: 260px; width: 100%;">
+                <canvas id="chart-ingresos"></canvas>
+            </div>
+        </section>
+
+        <!-- Barra de Acciones y Filtros de la Tabla -->
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.75rem;">
+            <div>
+                <h4 style="margin: 0; font-size: 1.05rem; color: #0f172a; font-weight: 700;">
+                    📋 Registro Detallado de Ingresos
+                </h4>
+                <small style="color: #64748b;">Gestión, edición y auditoría de ingresos y distribución corriente/capital</small>
+            </div>
+            <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                <button type="button" 
+                        id="btn-exportar-ingresos" 
+                        class="btn-export" 
+                        style="background: #0284c7; color: white; border: none; font-size: 0.85rem; font-weight: 700; padding: 0.45rem 1rem; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;" 
+                        onclick="exportarExcelIngresos()">
+                    📥 Exportar a Excel
+                </button>
+                <button type="button" 
+                        class="primary" 
+                        style="margin: 0; font-size: 0.85rem; font-weight: 700; padding: 0.45rem 1rem;" 
+                        hx-get="/ingresos/nuevo" 
+                        hx-target="#modal-ingreso-contenido" 
+                        onclick="abrirModalIngreso()">
+                    ➕ Nuevo Ingreso Manual
+                </button>
+                <button type="button" 
+                        style="background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; margin: 0; font-size: 0.85rem; font-weight: 700; padding: 0.45rem 1rem;" 
+                        hx-get="/ingresos/reglas" 
+                        hx-target="#modal-reglas-contenido" 
+                        onclick="abrirModalReglas()">
+                    ⚙️ Porcentajes Distribución
+                </button>
+            </div>
+        </div>
+
+        <!-- Panel de Filtros para la Tabla -->
+        <div class="filter-panel">
+            <form id="form-filtros-ingresos" 
+                  hx-get="/ingresos/tabla" 
+                  hx-target="#seccion-tabla" 
+                  hx-trigger="change from:select, keyup changed delay:300ms from:input, submit"
+                  hx-indicator="#filtro-indicador">
+                <input type="hidden" id="filtro-ingreso-page" name="page" value="1">
+
+                <div class="filter-row">
+                    <div class="filter-item">
+                        <label for="f-ano">Año</label>
+                        <input type="text" id="f-ano" name="anoEje" placeholder="ej. 2026" oninput="resetPaginaIngresos()">
+                    </div>
+
+                    <div class="filter-item">
+                        <label for="f-tipo-ingreso">Tipo de Ingreso</label>
+                        <select id="f-tipo-ingreso" name="tipoIngreso" onchange="resetPaginaIngresos()">
+                            <option value="todos" selected>Todos los tipos</option>
+                            <option value="A">A - Asignación</option>
+                            <option value="I">I - Interés</option>
+                            <option value="S">S - Saldo de Balance</option>
+                        </select>
+                    </div>
+
+                    <div class="filter-item">
+                        <label for="f-origen">Origen / Cuenta</label>
+                        <select id="f-origen" name="origen" onchange="resetPaginaIngresos()">
+                            <option value="todos" selected>Todos los orígenes</option>
+                            <option value="CUT">CUT - Cuenta Única</option>
+                            <option value="BN">BN - Banco Nación</option>
+                            <option value="BP">BP - Bancos Privados</option>
+                        </select>
+                    </div>
+
+                    <div class="filter-item">
+                        <label for="f-mes">Mes</label>
+                        <select id="f-mes" name="mes" onchange="resetPaginaIngresos()">
+                            <option value="0" selected>Todos los meses</option>
+                            <option value="1">1 - Enero</option>
+                            <option value="2">2 - Febrero</option>
+                            <option value="3">3 - Marzo</option>
+                            <option value="4">4 - Abril</option>
+                            <option value="5">5 - Mayo</option>
+                            <option value="6">6 - Junio</option>
+                            <option value="7">7 - Julio</option>
+                            <option value="8">8 - Agosto</option>
+                            <option value="9">9 - Setiembre</option>
+                            <option value="10">10 - Octubre</option>
+                            <option value="11">11 - Noviembre</option>
+                            <option value="12">12 - Diciembre</option>
+                        </select>
+                    </div>
+
+                    <div class="filter-item">
+                        <label for="f-rubro">Rubro</label>
+                        <input type="text" id="f-rubro" name="rubro" placeholder="ej. 07, 18" oninput="resetPaginaIngresos()">
+                    </div>
+
+                    <div class="filter-item">
+                        <label for="f-tr">Tipo Recurso (TR)</label>
+                        <input type="text" id="f-tr" name="tipoRecurso" placeholder="ej. A, H, C" oninput="resetPaginaIngresos()">
+                    </div>
+
+                    <div class="filter-item">
+                        <label for="f-embargado">Estado Embargo</label>
+                        <select id="f-embargado" name="estaEmbargado" onchange="resetPaginaIngresos()">
+                            <option value="" selected>Todos los estados</option>
+                            <option value="1">🔒 Solo Embargados</option>
+                            <option value="0">✅ No Embargados</option>
+                        </select>
+                    </div>
+
+                    <div class="filter-item">
+                        <label for="f-busqueda">Búsqueda rápida</label>
+                        <input type="search" id="f-busqueda" name="busqueda" placeholder="Buscar cuenta o concepto..." oninput="resetPaginaIngresos()">
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <!-- Sección 3: Contenedor de la Tabla Detallada -->
+        <section id="seccion-tabla" 
+                 hx-get="/ingresos/tabla" 
+                 hx-trigger="load, reloadTabla from:body">
+            <div style="text-align: center; padding: 2rem; color: #64748b;">
+                <p>Cargando registros de ingresos...</p>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modal para Nuevo / Editar Ingreso -->
+    <dialog id="modal-ingreso">
+        <article>
+            <header>
+                <h3 id="modal-ingreso-titulo">Ingreso Municipal</h3>
+                <button type="button" class="btn-modal-close" onclick="cerrarModalIngreso()">✕</button>
+            </header>
+            <div id="modal-ingreso-contenido" class="modal-body">
+                <p style="text-align: center; color: #64748b; padding: 2rem;">Cargando formulario...</p>
+            </div>
+        </article>
+    </dialog>
+
+    <!-- Modal para Reglas de Distribución -->
+    <dialog id="modal-reglas">
+        <article>
+            <header>
+                <h3>Reglas de Distribución Corriente / Capital</h3>
+                <button type="button" class="btn-modal-close" onclick="cerrarModalReglas()">✕</button>
+            </header>
+            <div id="modal-reglas-contenido" class="modal-body">
+                <p style="text-align: center; color: #64748b; padding: 2rem;">Cargando reglas...</p>
+            </div>
+        </article>
+    </dialog>
+
+    <script>
+        // Drop-zone interacción
+        const dropZoneIng = document.getElementById('drop-zone-ingresos');
+        const fileInputIng = document.getElementById('file-input-ingresos');
+        const infoArchivoIng = document.getElementById('info-archivo-ingresos');
+        const nombreArchivoIng = document.getElementById('nombre-archivo-ingresos');
+        const btnProcesarIng = document.getElementById('btn-procesar-ingresos');
+
+        dropZoneIng.addEventListener('click', () => fileInputIng.click());
+
+        ['dragenter', 'dragover'].forEach(name => {
+            dropZoneIng.addEventListener(name, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropZoneIng.classList.add('dragover');
+            });
+        });
+
+        ['dragleave', 'drop'].forEach(name => {
+            dropZoneIng.addEventListener(name, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropZoneIng.classList.remove('dragover');
+            });
+        });
+
+        dropZoneIng.addEventListener('drop', (e) => {
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                fileInputIng.files = files;
+                mostrarArchivoSeleccionado(files[0]);
+            }
+        });
+
+        function manejarSeleccionIngresos(input) {
+            if (input.files.length > 0) {
+                mostrarArchivoSeleccionado(input.files[0]);
+            }
+        }
+
+        function mostrarArchivoSeleccionado(file) {
+            nombreArchivoIng.textContent = '📄 ' + file.name + ' (' + (file.size / 1024).toFixed(1) + ' KB)';
+            infoArchivoIng.style.display = 'block';
+            dropZoneIng.style.borderColor = '#0284c7';
+            dropZoneIng.style.backgroundColor = '#f0f9ff';
+        }
+
+        document.getElementById('form-upload-ingresos').addEventListener('submit', () => {
+            btnProcesarIng.disabled = true;
+            btnProcesarIng.textContent = '⏳ Importando...';
+        });
+
+        document.body.addEventListener('htmx:afterOnLoad', (evt) => {
+            if (evt.detail.target.id === 'mensaje-upload') {
+                btnProcesarIng.disabled = false;
+                btnProcesarIng.textContent = '⚡ Importar Archivo de Ingresos';
+            }
+        });
+
+        // Modales
+        const modalIngreso = document.getElementById('modal-ingreso');
+        const modalReglas = document.getElementById('modal-reglas');
+
+        function abrirModalIngreso() {
+            if (typeof modalIngreso.showModal === 'function') {
+                modalIngreso.showModal();
+            } else {
+                modalIngreso.setAttribute('open', '');
+            }
+        }
+
+        function cerrarModalIngreso() {
+            if (typeof modalIngreso.close === 'function') {
+                modalIngreso.close();
+            } else {
+                modalIngreso.removeAttribute('open');
+            }
+        }
+
+        function abrirModalReglas() {
+            if (typeof modalReglas.showModal === 'function') {
+                modalReglas.showModal();
+            } else {
+                modalReglas.setAttribute('open', '');
+            }
+        }
+
+        function cerrarModalReglas() {
+            if (typeof modalReglas.close === 'function') {
+                modalReglas.close();
+            } else {
+                modalReglas.removeAttribute('open');
+            }
+        }
+
+        [modalIngreso, modalReglas].forEach(m => {
+            if (m) {
+                m.addEventListener('click', function(e) {
+                    if (e.target === this) {
+                        if (typeof this.close === 'function') this.close();
+                        else this.removeAttribute('open');
+                    }
+                });
+            }
+        });
+
+        // Paginación
+        function resetPaginaIngresos() {
+            const pageInput = document.getElementById('filtro-ingreso-page');
+            if (pageInput) pageInput.value = '1';
+        }
+
+        function cambiarPaginaIngresos(p) {
+            const pageInput = document.getElementById('filtro-ingreso-page');
+            if (pageInput) {
+                pageInput.value = p;
+                htmx.trigger('#form-filtros-ingresos', 'submit');
+            }
+        }
+
+        // Gráfico con Chart.js
+        let chartInstance = null;
+
+        function inicializarGrafico(etiquetas, valores, titulo) {
+            const ctx = document.getElementById('chart-ingresos');
+            if (!ctx) return;
+
+            if (chartInstance) {
+                chartInstance.destroy();
+            }
+
+            chartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: etiquetas,
+                    datasets: [{
+                        label: titulo,
+                        data: valores,
+                        backgroundColor: 'rgba(2, 132, 199, 0.75)',
+                        borderColor: '#0284c7',
+                        borderWidth: 1.5,
+                        borderRadius: 4,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: true, position: 'top' },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return ' S/. ' + Number(context.raw).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                callback: function(value) {
+                                    return 'S/. ' + Number(value).toLocaleString('es-PE');
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function actualizarGrafico() {
+            const rubro = document.getElementById('grafico-rubro').value;
+            const tr = document.getElementById('grafico-tr').value;
+
+            fetch(`/ingresos/grafico/datos?rubro=${encodeURIComponent(rubro)}&tr=${encodeURIComponent(tr)}`)
+                .then(r => r.json())
+                .then(data => {
+                    const titulo = `Ingresos Acreditados: Rubro ${data.rubro} - TR ${data.tipoRecurso} (Total: S/. ${data.total.toLocaleString('es-PE', {minimumFractionDigits: 2})})`;
+                    inicializarGrafico(data.etiquetas, data.valores, titulo);
+                })
+                .catch(err => console.error("Error al actualizar gráfico:", err));
+        }
+
+        // Cargar gráfico inicial tras arranque
+        document.addEventListener('DOMContentLoaded', () => {
+            actualizarGrafico();
+        });
+
+        document.body.addEventListener('reloadGrafico', () => {
+            actualizarGrafico();
+        });
+
+        function exportarExcelIngresos() {
+            const form = document.getElementById('form-filtros-ingresos');
+            let params = '';
+            if (form) {
+                const formData = new FormData(form);
+                const searchParams = new URLSearchParams(formData);
+                searchParams.delete('page');
+                params = searchParams.toString();
+            }
+            window.location.href = '/ingresos/exportar' + (params ? '?' + params : '');
+        }
+    </script>
+</body>
+</html>

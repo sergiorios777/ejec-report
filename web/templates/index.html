@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SIAF - Analizador de Ejecución Presupuestaria</title>
+    <link rel="stylesheet" href="/static/css/pico.min.css">
+    <script src="/static/js/htmx.min.js"></script>
+    <style>
+        :root {
+            --pico-font-size: 87.5%;
+            --primary: #0284c7;
+            --primary-hover: #0369a1;
+        }
+
+        body {
+            padding-bottom: 3rem;
+            background-color: #f8fafc;
+        }
+
+        .header-brand {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1.25rem 0;
+            border-bottom: 1px solid #e2e8f0;
+            margin-bottom: 2rem;
+            background: white;
+            padding-left: 1.5rem;
+            padding-right: 1.5rem;
+            box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05);
+        }
+
+        .header-title h2 {
+            margin: 0;
+            font-size: 1.35rem;
+            color: #0f172a;
+            font-weight: 700;
+        }
+
+        .header-title small {
+            color: #64748b;
+            font-size: 0.85rem;
+        }
+
+        .nav-module-btn {
+            text-decoration: none;
+            font-weight: 700;
+            font-size: 0.85rem;
+            padding: 0.45rem 0.95rem;
+            border-radius: 6px;
+            color: #64748b;
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            transition: all 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+
+        .nav-module-btn:hover {
+            color: #0284c7;
+            background: #f0f9ff;
+            border-color: #bae6fd;
+        }
+
+        .nav-module-btn.active {
+            color: #ffffff !important;
+            background: #0284c7 !important;
+            border-color: #0284c7 !important;
+        }
+
+        .drop-zone {
+            border: 2px dashed #94a3b8;
+            border-radius: 12px;
+            padding: 2.5rem 1.5rem;
+            text-align: center;
+            background: #ffffff;
+            transition: all 0.2s ease;
+            cursor: pointer;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+        }
+
+        .drop-zone:hover,
+        .drop-zone.dragover {
+            border-color: #0284c7;
+            background: #f0f9ff;
+        }
+
+        .drop-zone-icon {
+            font-size: 2.5rem;
+            margin-bottom: 0.75rem;
+            color: #0284c7;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .stat-card {
+            background: white;
+            border-radius: 10px;
+            padding: 1.2rem;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+        }
+
+        .stat-card .label {
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #64748b;
+            font-weight: 600;
+            margin-bottom: 0.35rem;
+        }
+
+        .stat-card .value {
+            font-size: 1.6rem;
+            font-weight: 700;
+            color: #0f172a;
+        }
+
+        .stat-card.alert-c-d .value {
+            color: #dc2626;
+        }
+
+        .stat-card.alert-d-g .value {
+            color: #ea580c;
+        }
+
+        .badge-alert {
+            display: inline-block;
+            background-color: #fee2e2;
+            color: #b91c1c;
+            padding: 0.2rem 0.6rem;
+            border-radius: 6px;
+            font-weight: 700;
+            font-size: 0.85rem;
+        }
+
+        .badge-warning {
+            display: inline-block;
+            background-color: #ffedd5;
+            color: #c2410c;
+            padding: 0.2rem 0.6rem;
+            border-radius: 6px;
+            font-weight: 700;
+            font-size: 0.85rem;
+        }
+
+        .badge-ok {
+            display: inline-block;
+            color: #64748b;
+            font-size: 0.85rem;
+        }
+
+        .badge-v {
+            display: inline-block;
+            background-color: #dbeafe;
+            color: #1d4ed8;
+            border: 1px solid #93c5fd;
+            padding: 0.1rem 0.4rem;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: 800;
+            margin-left: 0.35rem;
+            vertical-align: middle;
+        }
+
+        .badge-f {
+            display: inline-block;
+            background-color: #f3e8ff;
+            color: #7e22ce;
+            border: 1px solid #d8b4fe;
+            padding: 0.1rem 0.4rem;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: 800;
+            margin-left: 0.35rem;
+            vertical-align: middle;
+        }
+
+        .badge-vf {
+            display: inline-block;
+            background-color: #e0e7ff;
+            color: #4338ca;
+            border: 1px solid #c7d2fe;
+            padding: 0.1rem 0.4rem;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: 800;
+            margin-left: 0.35rem;
+            vertical-align: middle;
+        }
+
+        .filter-panel {
+            background: white;
+            padding: 1.25rem;
+            border-radius: 10px;
+            border: 1px solid #e2e8f0;
+            margin-bottom: 1.5rem;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+        }
+
+        .filter-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)) auto;
+            gap: 1rem;
+            align-items: end;
+        }
+
+        .filter-item label {
+            font-weight: 600;
+            font-size: 0.8rem;
+            color: #475569;
+            margin-bottom: 0.3rem;
+            display: block;
+        }
+
+        .filter-item select,
+        .filter-item input {
+            margin-bottom: 0;
+            height: 2.4rem;
+            padding: 0.3rem 0.75rem;
+            font-size: 0.9rem;
+        }
+
+        .table-container {
+            background: white;
+            border-radius: 10px;
+            border: 1px solid #e2e8f0;
+            overflow-x: auto;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+        }
+
+        table {
+            margin-bottom: 0;
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th {
+            background: #f1f5f9;
+            color: #334155;
+            font-size: 0.8rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            padding: 0.75rem 0.85rem;
+            white-space: nowrap;
+            border-bottom: 2px solid #cbd5e1;
+        }
+
+        td {
+            padding: 0.65rem 0.85rem;
+            font-size: 0.875rem;
+            vertical-align: middle;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        tr:hover td {
+            background-color: #f8fafc;
+        }
+
+        .text-right {
+            text-align: right;
+        }
+
+        .text-center {
+            text-align: center;
+        }
+
+        .btn-export {
+            background-color: #10b981;
+            border-color: #10b981;
+            color: white;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            height: 2.4rem;
+            padding: 0 1rem;
+            white-space: nowrap;
+        }
+
+        .btn-export:hover {
+            background-color: #059669;
+            border-color: #059669;
+        }
+
+        .btn-shutdown {
+            background-color: transparent;
+            color: #64748b;
+            border: 1px solid #cbd5e1;
+            font-size: 0.8rem;
+            padding: 0.4rem 0.8rem;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .btn-shutdown:hover {
+            background-color: #fee2e2;
+            color: #b91c1c;
+            border-color: #fca5a5;
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255, 255, 255, .3);
+            border-radius: 50%;
+            border-top-color: white;
+            animation: spin 1s ease-in-out infinite;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .totals-filter-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+            gap: 0.75rem;
+            margin-bottom: 1rem;
+        }
+
+        .total-box {
+            background: white;
+            border-radius: 8px;
+            padding: 0.75rem 1rem;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+        }
+
+        .total-box .title {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            font-weight: 700;
+            color: #64748b;
+            margin-bottom: 0.2rem;
+        }
+
+        .total-box .amount {
+            font-size: 1.15rem;
+            font-weight: 800;
+            color: #0f172a;
+        }
+
+        .total-box.c-d .amount {
+            color: #dc2626;
+        }
+
+        .total-box.d-g .amount {
+            color: #ea580c;
+        }
+
+        .pagination-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.75rem 1rem;
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            margin-top: 1rem;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        .pagination-controls {
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+
+        .btn-page {
+            background-color: #f1f5f9;
+            color: #334155;
+            border: 1px solid #cbd5e1;
+            padding: 0.35rem 0.75rem;
+            font-size: 0.85rem;
+            border-radius: 6px;
+            cursor: pointer;
+            margin: 0;
+            line-height: 1;
+            font-weight: 600;
+            transition: all 0.15s ease;
+        }
+
+        .btn-page:hover:not(:disabled) {
+            background-color: #e2e8f0;
+            border-color: #94a3b8;
+            color: #0f172a;
+        }
+
+        .btn-page:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        .page-info {
+            font-size: 0.85rem;
+            color: #475569;
+            font-weight: 600;
+            padding: 0 0.5rem;
+        }
+
+        /* Modal Detalle Expediente */
+        dialog#modal-detalle {
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+
+        dialog#modal-detalle article {
+            max-width: 1050px;
+            width: 95vw;
+            max-height: 88vh;
+            display: flex;
+            flex-direction: column;
+            padding: 0;
+            overflow: hidden;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+            border-radius: 12px;
+            border: 1px solid #cbd5e1;
+        }
+
+        dialog#modal-detalle header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1rem 1.5rem;
+            margin-bottom: 0;
+            background: #ffffff;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        dialog#modal-detalle header h3 {
+            margin: 0;
+            font-size: 1.15rem;
+            color: #0f172a;
+            font-weight: 700;
+        }
+
+        .modal-body {
+            padding: 1.25rem 1.5rem;
+            overflow-y: auto;
+            flex: 1;
+            background: #f8fafc;
+        }
+
+        .btn-modal-close {
+            background: none !important;
+            border: none !important;
+            font-size: 1.4rem;
+            cursor: pointer;
+            color: #64748b;
+            line-height: 1;
+            padding: 0.25rem 0.5rem !important;
+            margin: 0 !important;
+            transition: color 0.15s ease;
+        }
+
+        .btn-modal-close:hover {
+            color: #0f172a;
+        }
+
+        .btn-link-expediente {
+            color: #0284c7;
+            text-decoration: underline;
+            font-weight: 700;
+            cursor: pointer;
+            background: none;
+            border: none;
+            padding: 0;
+            font-size: inherit;
+        }
+
+        .btn-link-expediente:hover {
+            color: #0369a1;
+        }
+
+        /* Pestañas de Navegación */
+        .nav-tabs-container {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 1.25rem;
+            border-bottom: 2px solid #e2e8f0;
+            padding-bottom: 0;
+        }
+
+        .nav-tab-btn {
+            background: none;
+            border: none;
+            border-bottom: 3px solid transparent;
+            padding: 0.75rem 1.25rem;
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: #64748b;
+            cursor: pointer;
+            border-radius: 6px 6px 0 0;
+            margin: 0;
+            transition: all 0.2s ease;
+        }
+
+        .nav-tab-btn:hover {
+            color: #0284c7;
+            background-color: #f1f5f9;
+        }
+
+        .nav-tab-btn.active {
+            color: #0284c7;
+            border-bottom-color: #0284c7;
+            background-color: #f0f9ff;
+        }
+
+        /* Resumen Ejecutivo Toolbar */
+        .resumen-toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: white;
+            padding: 0.85rem 1.25rem;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+            margin-bottom: 1rem;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+        }
+
+        .resumen-toolbar-info {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .badge-tag {
+            background-color: #0f172a;
+            color: white;
+            font-size: 0.75rem;
+            font-weight: 700;
+            padding: 0.2rem 0.6rem;
+            border-radius: 4px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .resumen-toolbar-actions {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .btn-resumen-export {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            font-size: 0.85rem;
+            font-weight: 700;
+            padding: 0.45rem 0.9rem;
+            border-radius: 6px;
+            text-decoration: none;
+            cursor: pointer;
+            margin: 0;
+            line-height: 1.2;
+            transition: all 0.15s ease;
+        }
+
+        .btn-export-excel {
+            background-color: #107c41;
+            color: white;
+            border: 1px solid #0e6b37;
+        }
+
+        .btn-export-excel:hover {
+            background-color: #0e6b37;
+            color: white;
+        }
+
+        .btn-export-pdf {
+            background-color: #ef4444;
+            color: white;
+            border: 1px solid #dc2626;
+        }
+
+        .btn-export-pdf:hover {
+            background-color: #dc2626;
+            color: white;
+        }
+
+        .fila-resumen-ejecutivo {
+            cursor: pointer;
+            transition: background-color 0.15s ease;
+        }
+
+        .fila-resumen-ejecutivo:hover {
+            background-color: #f0f9ff !important;
+        }
+
+        .badge-exp-count {
+            background-color: #f1f5f9;
+            color: #0369a1;
+            font-weight: 700;
+            padding: 0.15rem 0.5rem;
+            border-radius: 12px;
+            font-size: 0.8rem;
+            border: 1px solid #bae6fd;
+        }
+
+        .btn-drilldown {
+            background-color: #e0f2fe;
+            color: #0284c7;
+            border: 1px solid #bae6fd;
+            padding: 0.25rem 0.65rem;
+            font-size: 0.8rem;
+            font-weight: 700;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 0;
+            transition: all 0.15s ease;
+        }
+
+        .btn-drilldown:hover {
+            background-color: #0284c7;
+            color: white;
+            border-color: #0284c7;
+        }
+
+        /* Estilos de Impresión / PDF */
+        @media print {
+            body {
+                background: white !important;
+                padding: 0 !important;
+                font-size: 8pt !important;
+            }
+
+            .header-brand,
+            #seccion-carga,
+            .btn-shutdown,
+            .no-print,
+            .nav-tabs-container,
+            .resumen-toolbar-actions,
+            #vista-analisis-expedientes,
+            dialog#modal-detalle {
+                display: none !important;
+            }
+
+            #vista-resumen-ejecutivo {
+                display: block !important;
+            }
+
+            .table-container {
+                box-shadow: none !important;
+                border: 1px solid #cbd5e1 !important;
+                overflow: visible !important;
+            }
+
+            table {
+                width: 100% !important;
+                border-collapse: collapse !important;
+            }
+
+            th,
+            td {
+                padding: 4px 6px !important;
+                border: 1px solid #cbd5e1 !important;
+                font-size: 7.5pt !important;
+            }
+
+            thead {
+                display: table-header-group !important;
+            }
+
+            tr {
+                page-break-inside: avoid !important;
+            }
+
+            @page {
+                size: landscape;
+                margin: 1cm;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <header class="header-brand">
+        <div style="display: flex; align-items: center; gap: 2rem; flex-wrap: wrap;">
+            <div class="header-title">
+                <h2>Analizador SIAF - Formato A</h2>
+                <small>Auditoría de Saldos y Fases de Gasto (Compromiso, Devengado, Girado)</small>
+            </div>
+            <nav style="display: flex; gap: 0.5rem; align-items: center; margin: 0;">
+                <a href="/ingresos" class="nav-module-btn">💰 Ingresos Municipales</a>
+                <a href="/" class="nav-module-btn active">📊 Gastos SIAF</a>
+                <a href="/certificados" class="nav-module-btn">📜 Certificados</a>
+                <a href="/flujo" class="nav-module-btn">📈 Flujo de Caja</a>
+            </nav>
+        </div>
+        <div>
+            <button class="btn-shutdown" hx-post="/shutdown"
+                hx-confirm="¿Deseas cerrar la aplicación y detener el servicio?" hx-swap="none"
+                onclick="setTimeout(() => { document.body.innerHTML = '<div style=\'text-align:center;padding:5rem;\'><h3>Aplicación finalizada</h3><p>Ya puedes cerrar esta ventana.</p></div>'; }, 300);">
+                Cerrar Aplicación
+            </button>
+        </div>
+    </header>
+
+    <main class="container">
+        <!-- Zona de Carga Inicial -->
+        <section id="seccion-carga" style="margin-bottom: 2rem;">
+            <form id="form-upload" hx-post="/upload" hx-encoding="multipart/form-data" hx-target="#contenido-resultados"
+                hx-indicator="#indicador-carga">
+
+                <input type="file" id="file-input" name="archivo" accept=".xlsx" style="display:none;"
+                    onchange="manejarSeleccionArchivo(this)">
+
+                <div class="drop-zone" id="drop-zone">
+                    <div class="drop-zone-icon" id="drop-icon">📊</div>
+                    <h4 id="drop-title" style="margin-bottom: 0.4rem; color: #1e293b;">Arrastra aquí tu archivo Excel
+                        del Formato A del SIAF</h4>
+                    <p id="drop-subtitle" style="color: #64748b; font-size: 0.9rem; margin-bottom: 0;">O haz clic en
+                        este recuadro para seleccionar el archivo <strong>.xlsx</strong></p>
+                </div>
+
+                <div id="info-archivo" style="display:none; margin-top: 1.25rem; text-align: center;">
+                    <div
+                        style="background: #e0f2fe; border: 1px solid #bae6fd; border-radius: 8px; padding: 0.65rem 1.25rem; display: inline-flex; align-items: center; gap: 0.75rem; margin-bottom: 1rem;">
+                        <span style="font-weight: 600; color: #0369a1;" id="nombre-archivo"></span>
+                        <button type="button" onclick="cambiarArchivo(event)"
+                            style="background: none; border: none; color: #0284c7; text-decoration: underline; cursor: pointer; padding: 0; font-size: 0.85rem; margin: 0;">
+                            Cambiar archivo
+                        </button>
+                    </div>
+                    <div>
+                        <button type="submit" id="btn-procesar" class="primary"
+                            style="max-width: 320px; margin: 0 auto; font-size: 1.05rem; font-weight: 700; padding: 0.75rem 2rem; box-shadow: 0 4px 6px -1px rgba(2, 132, 199, 0.2);">
+                            ⚡ Procesar y Analizar Formato A
+                        </button>
+                    </div>
+                </div>
+            </form>
+
+            <div id="indicador-carga" class="htmx-indicator"
+                style="text-align: center; margin-top: 1.5rem; display:none;">
+                <article aria-busy="true"
+                    style="display: inline-block; padding: 1.5rem 3rem; background: white; border-radius: 10px; border: 1px solid #e2e8f0; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
+                    <strong style="color: #0284c7;">Procesando registros en memoria con motor Go streaming...</strong>
+                    <p style="margin: 0.5rem 0 0; color: #64748b; font-size: 0.85rem;">Analizando fases de Compromiso,
+                        Devengado y Girado</p>
+                </article>
+            </div>
+        </section>
+
+        <!-- Contenedor dinámico de resultados (reemplazado por HTMX) -->
+        <section id="contenido-resultados">
+            {{if .TieneDatos}}
+            {{template "dashboard.html" .}}
+            {{else}}
+            <div style="text-align: center; color: #94a3b8; padding: 3rem 1rem;">
+                <p>Carga un archivo de Formato A para visualizar los expedientes con diferencias de ejecución
+                    presupuestaria.</p>
+            </div>
+            {{end}}
+        </section>
+    </main>
+
+    <!-- Modal Emergente de Detalle de Expediente -->
+    <dialog id="modal-detalle">
+        <article>
+            <header>
+                <h3>Detalle de Clasificadores y Metas</h3>
+                <button type="button" class="btn-modal-close" aria-label="Cerrar"
+                    onclick="cerrarModalDetalle()">✕</button>
+            </header>
+            <div id="modal-detalle-contenido" class="modal-body">
+                <div style="text-align: center; padding: 2.5rem; color: #64748b;">
+                    <div class="spinner"
+                        style="border-top-color: #0284c7; width: 28px; height: 28px; margin-bottom: 0.75rem;"></div>
+                    <p style="margin: 0; font-weight: 600; color: #0284c7;">Cargando detalle del expediente...</p>
+                </div>
+            </div>
+        </article>
+    </dialog>
+
+    <script>
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+        const infoArchivo = document.getElementById('info-archivo');
+        const nombreArchivo = document.getElementById('nombre-archivo');
+        const btnProcesar = document.getElementById('btn-procesar');
+
+        // Configuración para que HTMX intercambie contenido incluso si el servidor responde con error
+        document.body.addEventListener('htmx:beforeOnLoad', function (evt) {
+            if (evt.detail.xhr.status >= 400) {
+                evt.detail.shouldSwap = true;
+                evt.detail.isError = false;
+            }
+        });
+
+        // Click en dropZone abre el selector de archivo
+        dropZone.addEventListener('click', (e) => {
+            fileInput.click();
+        });
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropZone.classList.add('dragover');
+            }, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropZone.classList.remove('dragover');
+            }, false);
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            if (files.length > 0) {
+                fileInput.files = files;
+                actualizarVistaArchivo(files[0]);
+            }
+        });
+
+        function manejarSeleccionArchivo(input) {
+            if (input.files.length > 0) {
+                actualizarVistaArchivo(input.files[0]);
+            }
+        }
+
+        function formatoTamano(bytes) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        }
+
+        function actualizarVistaArchivo(file) {
+            nombreArchivo.textContent = '📄 ' + file.name + ' (' + formatoTamano(file.size) + ')';
+            infoArchivo.style.display = 'block';
+            dropZone.style.borderColor = '#0284c7';
+            dropZone.style.backgroundColor = '#f0f9ff';
+            document.getElementById('drop-title').textContent = 'Archivo preparado para análisis';
+            document.getElementById('drop-subtitle').textContent = 'Haz clic en el botón de abajo para procesar';
+        }
+
+        function cambiarArchivo(e) {
+            e.stopPropagation();
+            fileInput.click();
+        }
+
+        document.getElementById('form-upload').addEventListener('submit', function () {
+            btnProcesar.disabled = true;
+            btnProcesar.textContent = '⏳ Procesando archivo...';
+        });
+
+        document.body.addEventListener('htmx:afterOnLoad', function (evt) {
+            if (evt.detail.target.id === 'contenido-resultados') {
+                btnProcesar.disabled = false;
+                btnProcesar.textContent = '⚡ Procesar y Analizar Formato A';
+            }
+        });
+
+        function cambiarPagina(p) {
+            const inputPage = document.getElementById('filtro-page');
+            if (inputPage) {
+                inputPage.value = p;
+                htmx.trigger('#form-filtros', 'submit');
+            }
+        }
+
+        function actualizarUrlExportacion(resetPage = false) {
+            if (resetPage) {
+                const inputPage = document.getElementById('filtro-page');
+                if (inputPage) {
+                    inputPage.value = '1';
+                }
+            }
+
+            const rubro = document.getElementById('filtro-rubro') ? document.getElementById('filtro-rubro').value : 'todos';
+            const tr = document.getElementById('filtro-tr') ? document.getElementById('filtro-tr').value : 'todos';
+            const generica = document.getElementById('filtro-generica') ? document.getElementById('filtro-generica').value : 'todos';
+            const tipoSaldo = document.getElementById('filtro-saldo') ? document.getElementById('filtro-saldo').value : 'con_diferencia';
+            const estadoEnvio = document.getElementById('filtro-envio') ? document.getElementById('filtro-envio').value : 'todos';
+            const busqueda = document.getElementById('filtro-busqueda') ? document.getElementById('filtro-busqueda').value : '';
+
+            const prov = document.getElementById('filtro-proveedor') ? document.getElementById('filtro-proveedor').value.trim() : '';
+            const clasif = document.getElementById('filtro-clasificador') ? document.getElementById('filtro-clasificador').value.trim() : '';
+            const tipoOp = document.getElementById('filtro-tipo-op') ? document.getElementById('filtro-tipo-op').value : '';
+            const prodPry = document.getElementById('filtro-prod-pry') ? document.getElementById('filtro-prod-pry').value.trim() : '';
+            const secFuncEsp = document.getElementById('filtro-secfunc-esp') ? document.getElementById('filtro-secfunc-esp').value.trim() : '';
+            const fDesde = document.getElementById('filtro-fecha-desde') ? document.getElementById('filtro-fecha-desde').value : '';
+            const fHasta = document.getElementById('filtro-fecha-hasta') ? document.getElementById('filtro-fecha-hasta').value : '';
+            const exps = document.getElementById('filtro-expedientes') ? document.getElementById('filtro-expedientes').value.trim() : '';
+
+            const btnExp = document.getElementById('btn-exportar');
+            if (btnExp) {
+                const paramsObj = {
+                    rubro: rubro,
+                    tipoRecurso: tr,
+                    generica: generica,
+                    tipoSaldo: tipoSaldo,
+                    estadoEnvio: estadoEnvio,
+                    busqueda: busqueda
+                };
+                if (prov) paramsObj.proveedor = prov;
+                if (clasif) paramsObj.clasificador = clasif;
+                if (tipoOp) paramsObj.tipoOperacion = tipoOp;
+                if (prodPry) paramsObj.prodPry = prodPry;
+                if (secFuncEsp) paramsObj.secFunc = secFuncEsp;
+                if (fDesde) paramsObj.fechaDesde = fDesde;
+                if (fHasta) paramsObj.fechaHasta = fHasta;
+                if (exps) paramsObj.expedientes = exps;
+
+                const params = new URLSearchParams(paramsObj);
+                btnExp.href = '/export?' + params.toString();
+            }
+        }
+
+        function limpiarFiltrosEspeciales() {
+            const ids = ['filtro-proveedor', 'filtro-clasificador', 'filtro-tipo-op', 'filtro-prod-pry', 'filtro-secfunc-esp', 'filtro-fecha-desde', 'filtro-fecha-hasta', 'filtro-expedientes'];
+            ids.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
+            actualizarUrlExportacion(true);
+            htmx.trigger('#form-filtros', 'submit');
+        }
+
+        const modalDetalle = document.getElementById('modal-detalle');
+
+        function abrirModalDetalle() {
+            if (modalDetalle) {
+                // Mostrar indicador de carga mientras HTMX resuelve la petición
+                document.getElementById('modal-detalle-contenido').innerHTML = `
+                    <div style="text-align: center; padding: 3rem; color: #64748b;">
+                        <span style="font-size: 2rem; display: inline-block; animation: spin 1s linear infinite;">⏳</span>
+                        <p style="margin-top: 0.75rem; font-weight: 600; color: #0284c7;">Cargando detalle del expediente...</p>
+                    </div>`;
+                if (typeof modalDetalle.showModal === 'function') {
+                    modalDetalle.showModal();
+                } else {
+                    modalDetalle.setAttribute('open', '');
+                }
+            }
+        }
+
+        function cerrarModalDetalle() {
+            if (modalDetalle) {
+                if (typeof modalDetalle.close === 'function') {
+                    modalDetalle.close();
+                } else {
+                    modalDetalle.removeAttribute('open');
+                }
+            }
+        }
+
+        if (modalDetalle) {
+            modalDetalle.addEventListener('click', function (e) {
+                if (e.target === this) {
+                    cerrarModalDetalle();
+                }
+            });
+        }
+
+        /* Funciones de Navegación por Pestañas y Drill-Down */
+        function mostrarPestana(nombre) {
+            const btnResumen = document.getElementById('tab-btn-resumen');
+            const btnExpedientes = document.getElementById('tab-btn-expedientes');
+            const vistaResumen = document.getElementById('vista-resumen-ejecutivo');
+            const vistaExpedientes = document.getElementById('vista-analisis-expedientes');
+
+            if (nombre === 'resumen') {
+                if (btnResumen) btnResumen.classList.add('active');
+                if (btnExpedientes) btnExpedientes.classList.remove('active');
+                if (vistaResumen) vistaResumen.style.display = 'block';
+                if (vistaExpedientes) vistaExpedientes.style.display = 'none';
+            } else {
+                if (btnResumen) btnResumen.classList.remove('active');
+                if (btnExpedientes) btnExpedientes.classList.add('active');
+                if (vistaResumen) vistaResumen.style.display = 'none';
+                if (vistaExpedientes) vistaExpedientes.style.display = 'block';
+            }
+        }
+
+        function irAExpedientes(rubro, tr, generica) {
+            // 1. Cambiar a pestaña de expedientes
+            mostrarPestana('expedientes');
+
+            // 2. Establecer filtros en el formulario
+            const selRubro = document.getElementById('filtro-rubro');
+            const selTR = document.getElementById('filtro-tr');
+            const selGen = document.getElementById('filtro-generica');
+            const selSaldo = document.getElementById('filtro-saldo');
+            const selEnvio = document.getElementById('filtro-envio');
+            const busq = document.getElementById('filtro-busqueda');
+
+            if (selRubro) selRubro.value = rubro;
+            if (selTR) selTR.value = tr;
+            if (selGen) selGen.value = generica;
+            if (selSaldo) selSaldo.value = 'todos'; // Mostrar todos los expedientes de ese grupo
+            if (selEnvio) selEnvio.value = 'todos';
+            if (busq) busq.value = '';
+
+            // Resetear paginación
+            const inputPage = document.getElementById('filtro-page');
+            if (inputPage) inputPage.value = '1';
+
+            actualizarUrlExportacion(true);
+
+            // 3. Disparar consulta HTMX
+            const formFiltros = document.getElementById('form-filtros');
+            if (formFiltros) {
+                htmx.trigger(formFiltros, 'submit');
+            }
+        }
+
+        function imprimirResumenEjecutivo() {
+            mostrarPestana('resumen');
+            setTimeout(() => {
+                window.print();
+            }, 100);
+        }
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,171 @@
+<form id="form-modal-ingreso" 
+      hx-post="/ingresos/guardar" 
+      hx-target="#seccion-tabla" 
+      hx-on::after-request="if(event.detail.successful){ cerrarModalIngreso(); htmx.trigger(document.body, 'reloadMatriz'); htmx.trigger(document.body, 'reloadGrafico'); }">
+
+    <input type="hidden" name="id" value="{{if .Item}}{{.Item.ID}}{{else}}0{{end}}">
+    <input type="hidden" id="modal-es-ajuste" name="esAjusteManual" value="{{if and .Item .Item.EsAjusteManual}}1{{else}}0{{end}}">
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+        <div>
+            <label for="modal-ano" style="font-weight: 600; font-size: 0.8rem;">Año de Ejecución</label>
+            <input type="text" id="modal-ano" name="anoEje" value="{{if .Item}}{{.Item.AnoEje}}{{else}}2026{{end}}" required>
+        </div>
+        <div>
+            <label for="modal-mes" style="font-weight: 600; font-size: 0.8rem;">Mes</label>
+            <select id="modal-mes" name="mes" required>
+                <option value="1" {{if and .Item (eq .Item.Mes 1)}}selected{{end}}>1 - Enero</option>
+                <option value="2" {{if and .Item (eq .Item.Mes 2)}}selected{{end}}>2 - Febrero</option>
+                <option value="3" {{if and .Item (eq .Item.Mes 3)}}selected{{end}}>3 - Marzo</option>
+                <option value="4" {{if and .Item (eq .Item.Mes 4)}}selected{{end}}>4 - Abril</option>
+                <option value="5" {{if and .Item (eq .Item.Mes 5)}}selected{{end}}>5 - Mayo</option>
+                <option value="6" {{if and .Item (eq .Item.Mes 6)}}selected{{end}}>6 - Junio</option>
+                <option value="7" {{if and .Item (eq .Item.Mes 7)}}selected{{end}}>7 - Julio</option>
+                <option value="8" {{if and .Item (eq .Item.Mes 8)}}selected{{end}}>8 - Agosto</option>
+                <option value="9" {{if and .Item (eq .Item.Mes 9)}}selected{{end}}>9 - Setiembre</option>
+                <option value="10" {{if and .Item (eq .Item.Mes 10)}}selected{{end}}>10 - Octubre</option>
+                <option value="11" {{if and .Item (eq .Item.Mes 11)}}selected{{end}}>11 - Noviembre</option>
+                <option value="12" {{if and .Item (eq .Item.Mes 12)}}selected{{end}}>12 - Diciembre</option>
+            </select>
+        </div>
+        <div>
+            <label for="modal-tipo" style="font-weight: 600; font-size: 0.8rem;">Tipo de Ingreso</label>
+            <select id="modal-tipo" name="tipoIngreso" required>
+                <option value="A" {{if and .Item (eq .Item.TipoIngreso "A")}}selected{{end}}>A - Asignación</option>
+                <option value="I" {{if and .Item (eq .Item.TipoIngreso "I")}}selected{{end}}>I - Interés</option>
+                <option value="S" {{if and .Item (eq .Item.TipoIngreso "S")}}selected{{end}}>S - Saldo de Balance</option>
+            </select>
+        </div>
+        <div>
+            <label for="modal-origen" style="font-weight: 600; font-size: 0.8rem;">Origen / Cuenta</label>
+            <select id="modal-origen" name="origen" required>
+                <option value="CUT" {{if and .Item (eq .Item.Origen "CUT")}}selected{{end}}>CUT - Cuenta Única del Tesoro</option>
+                <option value="BN" {{if and .Item (eq .Item.Origen "BN")}}selected{{end}}>BN - Banco de la Nación</option>
+                <option value="BP" {{if and .Item (eq .Item.Origen "BP")}}selected{{end}}>BP - Bancos Privados</option>
+            </select>
+        </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+        <div>
+            <label for="modal-rubro" style="font-weight: 600; font-size: 0.8rem;">Rubro (RB)</label>
+            <input type="text" id="modal-rubro" name="rubro" value="{{if .Item}}{{.Item.Rubro}}{{else}}07{{end}}" placeholder="ej. 07, 18" required>
+        </div>
+        <div>
+            <label for="modal-recurso" style="font-weight: 600; font-size: 0.8rem;">Recurso MEF <small style="color:#94a3b8;">(opcional)</small></label>
+            <input type="text" id="modal-recurso" name="recursoMEF" value="{{if .Item}}{{.Item.RecursoMEF}}{{end}}" placeholder="ej. 458, 090">
+        </div>
+        <div>
+            <label for="modal-tr" style="font-weight: 600; font-size: 0.8rem;">Tipo de Recurso (TR SIAF) *</label>
+            <input type="text" id="modal-tr" name="tipoRecurso" value="{{if .Item}}{{.Item.TipoRecurso}}{{else}}A{{end}}" placeholder="ej. A, H, C" required>
+        </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+        <div>
+            <label for="modal-monto-aut" style="font-weight: 600; font-size: 0.8rem;">Monto Autorizado (S/.)</label>
+            <input type="number" step="0.01" id="modal-monto-aut" name="montoAutorizado" value="{{if .Item}}{{.Item.MontoAutorizado}}{{else}}0.00{{end}}">
+        </div>
+        <div>
+            <label for="modal-monto-acred" style="font-weight: 600; font-size: 0.8rem; color: #0284c7;">Monto Acreditado (S/.) *</label>
+            <input type="number" step="0.01" id="modal-monto-acred" name="montoAcreditado" value="{{if .Item}}{{.Item.MontoAcreditado}}{{else}}0.00{{end}}" oninput="recalcularDistribucionModal()" required>
+        </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; margin-bottom: 1rem; align-items: end;">
+        <div>
+            <label for="modal-nombre-cuenta" style="font-weight: 600; font-size: 0.8rem;">Nombre de Cuenta / N° Cuenta</label>
+            <input type="text" id="modal-nombre-cuenta" name="nombreCuenta" value="{{if .Item}}{{.Item.NombreCuenta}}{{end}}" placeholder="ej. Cta Cte Foncomun BN 00-123-456">
+        </div>
+        <div style="padding-bottom: 0.35rem; display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
+            <label style="display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; font-weight: 700; color: #b91c1c; margin: 0; font-size: 0.85rem;">
+                <input type="checkbox" id="modal-esta-embargado" name="estaEmbargado" value="1" {{if and .Item .Item.EstaEmbargado}}checked{{end}} style="margin: 0; width: 1.15rem; height: 1.15rem;">
+                🔒 Cuenta Embargada
+            </label>
+            <label style="display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; font-weight: 700; color: #b45309; margin: 0; font-size: 0.85rem;">
+                <input type="checkbox" id="modal-es-proyectado" name="esProyectado" value="1" {{if and .Item .Item.EsProyectado}}checked{{end}} style="margin: 0; width: 1.15rem; height: 1.15rem;">
+                🔮 Es Proyectado
+            </label>
+        </div>
+    </div>
+
+    <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1rem; margin-bottom: 1.5rem;">
+        <h5 style="margin: 0 0 0.75rem 0; font-size: 0.95rem; color: #334155; font-weight: 700;">
+            ⚙️ Distribución: Corriente, Capital y Servicio de la Deuda
+        </h5>
+        
+        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.75rem; margin-bottom: 0.75rem;">
+            <div>
+                <label for="modal-pct-cte" style="font-weight: 600; font-size: 0.8rem; color: #059669;">% Gasto Corriente</label>
+                <input type="number" step="0.01" min="0" max="100" id="modal-pct-cte" name="porcentajeCorriente" value="{{if .Item}}{{.Item.PorcentajeCorriente}}{{else}}95.00{{end}}" oninput="recalcularDistribucionModal()">
+            </div>
+            <div>
+                <label for="modal-pct-cap" style="font-weight: 600; font-size: 0.8rem; color: #7c3aed;">% Gasto de Capital</label>
+                <input type="number" step="0.01" min="0" max="100" id="modal-pct-cap" name="porcentajeCapital" value="{{if .Item}}{{.Item.PorcentajeCapital}}{{else}}5.00{{end}}" oninput="recalcularDistribucionModal()">
+            </div>
+            <div>
+                <label for="modal-pct-deuda" style="font-weight: 600; font-size: 0.8rem; color: #b45309;">% Servicio Deuda</label>
+                <input type="number" step="0.01" min="0" max="100" id="modal-pct-deuda" name="porcentajeDeuda" value="{{if .Item}}{{.Item.PorcentajeDeuda}}{{else}}0.00{{end}}" oninput="recalcularDistribucionModal()">
+            </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.75rem;">
+            <div>
+                <label for="modal-monto-cte" style="font-weight: 600; font-size: 0.8rem;">Monto Corriente (S/.)</label>
+                <input type="number" step="0.01" id="modal-monto-cte" name="montoCorriente" value="{{if .Item}}{{.Item.MontoCorriente}}{{else}}0.00{{end}}" oninput="onCambioMontoManual()">
+            </div>
+            <div>
+                <label for="modal-monto-cap" style="font-weight: 600; font-size: 0.8rem;">Monto Capital (S/.)</label>
+                <input type="number" step="0.01" id="modal-monto-cap" name="montoCapital" value="{{if .Item}}{{.Item.MontoCapital}}{{else}}0.00{{end}}" oninput="onCambioMontoManual()">
+            </div>
+            <div>
+                <label for="modal-monto-deuda" style="font-weight: 600; font-size: 0.8rem;">Monto Deuda (S/.)</label>
+                <input type="number" step="0.01" id="modal-monto-deuda" name="montoDeuda" value="{{if .Item}}{{.Item.MontoDeuda}}{{else}}0.00{{end}}" oninput="onCambioMontoManual()">
+            </div>
+        </div>
+        <small style="color: #64748b; font-size: 0.8rem;">
+            La suma de Corriente + Capital + Deuda debe coincidir con el Monto Acreditado. Al modificar manualmente los montos se marcará como ajuste no previsto.
+        </small>
+    </div>
+
+    <div style="display: flex; justify-content: flex-end; gap: 0.75rem;">
+        <button type="button" class="btn-shutdown" onclick="cerrarModalIngreso()">Cancelar</button>
+        <button type="submit" class="primary" style="margin: 0; font-weight: 700; padding: 0.5rem 1.5rem;">
+            💾 Guardar Registro
+        </button>
+    </div>
+</form>
+
+<script>
+    function recalcularDistribucionModal() {
+        const total = parseFloat(document.getElementById('modal-monto-acred').value) || 0;
+        const pctCte = parseFloat(document.getElementById('modal-pct-cte').value) || 0;
+        const pctDeuda = parseFloat(document.getElementById('modal-pct-deuda').value) || 0;
+        const pctCap = parseFloat(document.getElementById('modal-pct-cap').value) || 0;
+
+        const montoCte = Math.round(total * (pctCte / 100) * 100) / 100;
+        const montoDeuda = Math.round(total * (pctDeuda / 100) * 100) / 100;
+        const montoCap = Math.round((total - montoCte - montoDeuda) * 100) / 100;
+
+        document.getElementById('modal-monto-cte').value = montoCte.toFixed(2);
+        document.getElementById('modal-monto-cap').value = montoCap.toFixed(2);
+        document.getElementById('modal-monto-deuda').value = montoDeuda.toFixed(2);
+    }
+
+    function onCambioMontoManual() {
+        document.getElementById('modal-es-ajuste').value = "1";
+        const total = parseFloat(document.getElementById('modal-monto-acred').value) || 0;
+        const mCte = parseFloat(document.getElementById('modal-monto-cte').value) || 0;
+        const mCap = parseFloat(document.getElementById('modal-monto-cap').value) || 0;
+        const mDeuda = parseFloat(document.getElementById('modal-monto-deuda').value) || 0;
+
+        if (total > 0) {
+            const pCte = Math.round((mCte / total) * 10000) / 100;
+            const pCap = Math.round((mCap / total) * 10000) / 100;
+            const pDeuda = Math.round((mDeuda / total) * 10000) / 100;
+            document.getElementById('modal-pct-cte').value = pCte.toFixed(2);
+            document.getElementById('modal-pct-cap').value = pCap.toFixed(2);
+            document.getElementById('modal-pct-deuda').value = pDeuda.toFixed(2);
+        }
+    }
+</script>

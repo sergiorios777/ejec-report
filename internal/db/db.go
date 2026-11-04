@@ -1,0 +1,281 @@
+package db
+
+import (
+	"database/sql"
+	"fmt"
+	"log"
+
+	_ "modernc.org/sqlite"
+)
+
+// DB envuelve la conexión a la base de datos SQLite
+type DB struct {
+	*sql.DB
+}
+
+// Conectar abre o crea la base de datos SQLite y aplica pragmas de rendimiento y migraciones
+func Conectar(ruta string) (*DB, error) {
+	dsn := fmt.Sprintf("%s?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)", ruta)
+	sqlDB, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, fmt.Errorf("error al abrir base de datos SQLite: %w", err)
+	}
+
+	if err := sqlDB.Ping(); err != nil {
+		return nil, fmt.Errorf("error al verificar conexión SQLite: %w", err)
+	}
+
+	// SQLite funciona de forma óptima con 1 conexión concurrente de escritura
+	sqlDB.SetMaxOpenConns(1)
+
+	db := &DB{sqlDB}
+	if err := db.migrar(); err != nil {
+		sqlDB.Close()
+		return nil, fmt.Errorf("error al ejecutar migraciones en SQLite: %w", err)
+	}
+
+	log.Printf("[DB] Base de datos SQLite inicializada en: %s", ruta)
+	return db, nil
+}
+
+func (db *DB) migrar() error {
+	schema := `
+	CREATE TABLE IF NOT EXISTS metadatos (
+		id INTEGER PRIMARY KEY CHECK (id = 1),
+		nombre_archivo TEXT NOT NULL,
+		fecha_importacion DATETIME DEFAULT CURRENT_TIMESTAMP,
+		total_filas_leidas INTEGER NOT NULL DEFAULT 0,
+		filas_descartadas_dr INTEGER NOT NULL DEFAULT 0,
+		con_estado_v INTEGER NOT NULL DEFAULT 0
+	);
+
+	CREATE TABLE IF NOT EXISTS operaciones (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		ano_eje TEXT NOT NULL,
+		expediente TEXT NOT NULL,
+		rubro TEXT NOT NULL,
+		tipo_recurso TEXT NOT NULL,
+		generica TEXT NOT NULL,
+		compromiso REAL NOT NULL DEFAULT 0,
+		devengado REAL NOT NULL DEFAULT 0,
+		girado REAL NOT NULL DEFAULT 0,
+		pagado REAL NOT NULL DEFAULT 0,
+		saldo_comp_dev REAL NOT NULL DEFAULT 0,
+		saldo_dev_gir REAL NOT NULL DEFAULT 0,
+		tiene_diferencia_comp_dev INTEGER NOT NULL DEFAULT 0,
+		tiene_diferencia_dev_gir INTEGER NOT NULL DEFAULT 0,
+		tiene_estado_v INTEGER NOT NULL DEFAULT 0,
+		estado_vf TEXT NOT NULL DEFAULT ''
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_operaciones_exp ON operaciones(expediente);
+	CREATE INDEX IF NOT EXISTS idx_operaciones_rubro ON operaciones(rubro);
+	CREATE INDEX IF NOT EXISTS idx_operaciones_tr ON operaciones(tipo_recurso);
+	CREATE INDEX IF NOT EXISTS idx_operaciones_generica ON operaciones(generica);
+	CREATE INDEX IF NOT EXISTS idx_operaciones_saldos ON operaciones(tiene_diferencia_comp_dev, tiene_diferencia_dev_gir);
+	CREATE INDEX IF NOT EXISTS idx_operaciones_v ON operaciones(tiene_estado_v);
+
+	CREATE TABLE IF NOT EXISTS operaciones_detalle (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		ano_eje TEXT NOT NULL,
+		expediente TEXT NOT NULL,
+		rubro TEXT NOT NULL,
+		tipo_recurso TEXT NOT NULL,
+		generica TEXT NOT NULL,
+		clasificador TEXT NOT NULL,
+		sec_func TEXT NOT NULL,
+		certificado INTEGER NOT NULL DEFAULT 0,
+		secuencia_cert INTEGER NOT NULL DEFAULT 0,
+		tipo_operacion TEXT NOT NULL DEFAULT '',
+		ruc_proveedor TEXT NOT NULL DEFAULT '',
+		nombre_proveedor TEXT NOT NULL DEFAULT '',
+		prod_pry TEXT NOT NULL DEFAULT '',
+		fecha_aprobacion TEXT NOT NULL DEFAULT '',
+		monto REAL NOT NULL DEFAULT 0,
+		compromiso REAL NOT NULL DEFAULT 0,
+		devengado REAL NOT NULL DEFAULT 0,
+		girado REAL NOT NULL DEFAULT 0,
+		saldo_comp_dev REAL NOT NULL DEFAULT 0,
+		saldo_dev_gir REAL NOT NULL DEFAULT 0,
+		tiene_diferencia_comp_dev INTEGER NOT NULL DEFAULT 0,
+		tiene_diferencia_dev_gir INTEGER NOT NULL DEFAULT 0
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_operaciones_detalle_exp ON operaciones_detalle(expediente);
+	CREATE INDEX IF NOT EXISTS idx_operaciones_detalle_exp_rb_tr ON operaciones_detalle(expediente, rubro, tipo_recurso);
+	CREATE INDEX IF NOT EXISTS idx_op_det_lookup ON operaciones_detalle(ano_eje, rubro, sec_func, clasificador);
+	CREATE TABLE IF NOT EXISTS catalogo_recursos_mef (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		rubro TEXT NOT NULL,
+		nombre_rubro TEXT NOT NULL,
+		recurso_mef TEXT NOT NULL,
+		nombre_recurso_mef TEXT NOT NULL,
+		tipo_recurso TEXT NOT NULL,
+		UNIQUE(rubro, recurso_mef)
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_cat_mef_rb_rec ON catalogo_recursos_mef(rubro, recurso_mef);
+
+	CREATE TABLE IF NOT EXISTS distribucion_reglas (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		rubro TEXT NOT NULL,
+		tipo_recurso TEXT NOT NULL,
+		porcentaje_corriente REAL NOT NULL DEFAULT 0.0,
+		porcentaje_capital REAL NOT NULL DEFAULT 0.0,
+		porcentaje_deuda REAL NOT NULL DEFAULT 0.0,
+		descripcion TEXT NOT NULL DEFAULT '',
+		UNIQUE(rubro, tipo_recurso)
+	);
+
+	CREATE TABLE IF NOT EXISTS ingresos_municipales (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		ano_eje TEXT NOT NULL,
+		mes INTEGER NOT NULL CHECK (mes BETWEEN 1 AND 12),
+		tipo_ingreso TEXT NOT NULL CHECK (tipo_ingreso IN ('A', 'I', 'S')),
+		rubro TEXT NOT NULL,
+		tipo_recurso TEXT NOT NULL,
+		recurso_mef TEXT NOT NULL,
+		origen TEXT NOT NULL CHECK (origen IN ('CUT', 'BN', 'BP')),
+		monto_autorizado REAL NOT NULL DEFAULT 0.0,
+		monto_acreditado REAL NOT NULL DEFAULT 0.0,
+		porcentaje_corriente REAL NOT NULL DEFAULT 0.0,
+		porcentaje_capital REAL NOT NULL DEFAULT 0.0,
+		porcentaje_deuda REAL NOT NULL DEFAULT 0.0,
+		monto_corriente REAL NOT NULL DEFAULT 0.0,
+		monto_capital REAL NOT NULL DEFAULT 0.0,
+		monto_deuda REAL NOT NULL DEFAULT 0.0,
+		es_ajuste_manual INTEGER NOT NULL DEFAULT 0,
+		nombre_cuenta TEXT NOT NULL DEFAULT '',
+		esta_embargado INTEGER NOT NULL DEFAULT 0,
+		es_proyectado INTEGER NOT NULL DEFAULT 0,
+		fecha_registro DATETIME DEFAULT CURRENT_TIMESTAMP,
+		UNIQUE(ano_eje, mes, rubro, tipo_recurso, recurso_mef, tipo_ingreso, origen)
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_ingresos_ano_mes ON ingresos_municipales(ano_eje, mes);
+	CREATE INDEX IF NOT EXISTS idx_ingresos_rb_tr ON ingresos_municipales(rubro, tipo_recurso);
+
+	CREATE TABLE IF NOT EXISTS gastos_mensuales (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		ano_eje TEXT NOT NULL,
+		mes INTEGER NOT NULL CHECK (mes BETWEEN 1 AND 12),
+		rubro TEXT NOT NULL,
+		tipo_recurso TEXT NOT NULL,
+		generica TEXT NOT NULL,
+		categoria TEXT NOT NULL,
+		fase TEXT NOT NULL,
+		monto REAL NOT NULL DEFAULT 0.0
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_gm_lookup ON gastos_mensuales(ano_eje, mes, rubro, tipo_recurso, categoria, fase);
+
+	CREATE TABLE IF NOT EXISTS certificados_mef (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		ano_eje TEXT NOT NULL,
+		sec_ejec TEXT NOT NULL,
+		certificado INTEGER NOT NULL,
+		secuencia INTEGER NOT NULL,
+		correlativo INTEGER NOT NULL,
+		rubro TEXT NOT NULL,
+		nombre_rubro TEXT NOT NULL,
+		cod_doc TEXT NOT NULL,
+		num_doc TEXT NOT NULL,
+		fecha_doc TEXT NOT NULL,
+		proveedor TEXT NOT NULL DEFAULT '',
+		clasificador TEXT NOT NULL,
+		nombre_clasificador TEXT NOT NULL,
+		generica TEXT NOT NULL DEFAULT '',
+		sec_func TEXT NOT NULL,
+		moneda TEXT NOT NULL DEFAULT 'S/.',
+		tipo_cambio REAL NOT NULL DEFAULT 0.0,
+		fecha_proceso TEXT NOT NULL,
+		monto REAL NOT NULL DEFAULT 0.0,
+		tipo_certificado TEXT NOT NULL,
+		tipo_registro TEXT NOT NULL,
+		glosa TEXT NOT NULL DEFAULT ''
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_cert_mef_ano_cert ON certificados_mef(ano_eje, certificado);
+	CREATE INDEX IF NOT EXISTS idx_cert_mef_rubro ON certificados_mef(ano_eje, rubro);
+	CREATE INDEX IF NOT EXISTS idx_cert_mef_gen ON certificados_mef(ano_eje, generica);
+	CREATE INDEX IF NOT EXISTS idx_cert_mef_detalle ON certificados_mef(ano_eje, certificado, rubro, sec_func, clasificador);
+	`
+	if _, err := db.Exec(schema); err != nil {
+		return err
+	}
+
+	// Migraciones seguras para bases de datos existentes
+	_, _ = db.Exec("ALTER TABLE operaciones ADD COLUMN estado_vf TEXT NOT NULL DEFAULT ''")
+	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN certificado INTEGER NOT NULL DEFAULT 0")
+	_, _ = db.Exec("CREATE INDEX IF NOT EXISTS idx_operaciones_detalle_cert ON operaciones_detalle(ano_eje, certificado)")
+	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN secuencia_cert INTEGER NOT NULL DEFAULT 0")
+	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN tipo_operacion TEXT NOT NULL DEFAULT ''")
+	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN ruc_proveedor TEXT NOT NULL DEFAULT ''")
+	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN nombre_proveedor TEXT NOT NULL DEFAULT ''")
+	_, _ = db.Exec("CREATE INDEX IF NOT EXISTS idx_op_det_ca ON operaciones_detalle(ano_eje, certificado, secuencia_cert)")
+	_, _ = db.Exec("CREATE INDEX IF NOT EXISTS idx_cert_mef_ca ON certificados_mef(ano_eje, certificado, secuencia, rubro)")
+	_, _ = db.Exec("ALTER TABLE ingresos_municipales ADD COLUMN nombre_cuenta TEXT NOT NULL DEFAULT ''")
+	_, _ = db.Exec("ALTER TABLE ingresos_municipales ADD COLUMN esta_embargado INTEGER NOT NULL DEFAULT 0")
+	_, _ = db.Exec("ALTER TABLE distribucion_reglas ADD COLUMN porcentaje_deuda REAL NOT NULL DEFAULT 0.0")
+	_, _ = db.Exec("ALTER TABLE ingresos_municipales ADD COLUMN porcentaje_deuda REAL NOT NULL DEFAULT 0.0")
+	_, _ = db.Exec("ALTER TABLE ingresos_municipales ADD COLUMN monto_deuda REAL NOT NULL DEFAULT 0.0")
+	_, _ = db.Exec("ALTER TABLE ingresos_municipales ADD COLUMN es_proyectado INTEGER NOT NULL DEFAULT 0")
+	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN prod_pry TEXT NOT NULL DEFAULT ''")
+	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN fecha_aprobacion TEXT NOT NULL DEFAULT ''")
+	_, _ = db.Exec("CREATE INDEX IF NOT EXISTS idx_op_det_prod_pry ON operaciones_detalle(ano_eje, prod_pry)")
+	_, _ = db.Exec("CREATE INDEX IF NOT EXISTS idx_op_det_fecha ON operaciones_detalle(ano_eje, fecha_aprobacion)")
+	_, _ = db.Exec("CREATE INDEX IF NOT EXISTS idx_op_det_top ON operaciones_detalle(ano_eje, tipo_operacion)")
+	_, _ = db.Exec("CREATE INDEX IF NOT EXISTS idx_cert_mef_glosa ON certificados_mef(ano_eje, glosa)")
+	_, _ = db.Exec("CREATE INDEX IF NOT EXISTS idx_cert_mef_fecha ON certificados_mef(ano_eje, fecha_proceso)")
+	_, _ = db.Exec("CREATE INDEX IF NOT EXISTS idx_cert_mef_prov ON certificados_mef(ano_eje, proveedor)")
+	_, _ = db.Exec("CREATE INDEX IF NOT EXISTS idx_cert_mef_clasif ON certificados_mef(ano_eje, clasificador)")
+	_, _ = db.Exec("UPDATE certificados_mef SET sec_func = printf('%04d', CAST(sec_func AS INTEGER)) WHERE sec_func != '' AND CAST(sec_func AS INTEGER) > 0 AND length(sec_func) < 4")
+	_, _ = db.Exec("UPDATE operaciones_detalle SET sec_func = printf('%04d', CAST(sec_func AS INTEGER)) WHERE sec_func != '' AND CAST(sec_func AS INTEGER) > 0 AND length(sec_func) < 4")
+
+	// Sembrado de catálogo oficial de Recursos MEF vs TR SIAF
+	seedCat := `
+	INSERT OR IGNORE INTO catalogo_recursos_mef (rubro, nombre_rubro, recurso_mef, nombre_recurso_mef, tipo_recurso) VALUES
+	('00', 'RECURSOS ORDINARIOS', '347', 'IMPUESTOS DEROGADOS', '0'),
+	('00', 'RECURSOS ORDINARIOS', '348', 'PROYECTO TRANSPORTES RURALES PROVIAS', 'N'),
+	('00', 'RECURSOS ORDINARIOS', '349', 'COMEDORES, ALIMENTOS POR TRABAJO, HOGARES Y ALBERGUES', 'P'),
+	('00', 'RECURSOS ORDINARIOS', '356', 'PROGRAMA DEL VASO DE LECHE', 'L'),
+	('00', 'RECURSOS ORDINARIOS', '388', 'PROGRAMA DE ALIMENTOS Y NUTRICION PARA EL PACIENTE CON TUBERCULOSIS Y FAMILIA', 'S'),
+	('07', 'FONDO DE COMPENSACION MUNICIPAL', '011', 'FONCOMUN RPIF LEY 32387', 'C'),
+	('07', 'FONDO DE COMPENSACION MUNICIPAL', '458', 'FONCOMUN', 'A'),
+	('07', 'FONDO DE COMPENSACION MUNICIPAL', '547', 'SUB CUENTA - SALDOS DE TRANSFERENCIAS - FONCOMUN', '3'),
+	('08', 'IMPUESTOS MUNICIPALES', '362', 'TRAGAMONEDAS', '3'),
+	('08', 'IMPUESTOS MUNICIPALES', '729', 'IMPUESTOS MUNICIPALES', '7'),
+	('09', 'RECURSOS DIRECTAMENTE RECAUDADOS', '516', 'RECURSOS DIRECTAMENTE RECAUDADOS', '7'),
+	('18', 'CANON Y SOBRECANON, REGALIAS, RENTA DE ADUANAS Y PARTICIPACIONES', '090', 'CANON MINERO', 'H'),
+	('18', 'CANON Y SOBRECANON, REGALIAS, RENTA DE ADUANAS Y PARTICIPACIONES', '352', 'RENTA DE ADUANAS', 'Q'),
+	('18', 'CANON Y SOBRECANON, REGALIAS, RENTA DE ADUANAS Y PARTICIPACIONES', '353', 'CANON Y SOBRECANON PETROLERO', 'K'),
+	('18', 'CANON Y SOBRECANON, REGALIAS, RENTA DE ADUANAS Y PARTICIPACIONES', '354', 'CANON FORESTAL', 'L'),
+	('18', 'CANON Y SOBRECANON, REGALIAS, RENTA DE ADUANAS Y PARTICIPACIONES', '507', 'PLAN DE INCENTIVOS A LA MEJORA DE LA GESTION Y MODERNIZACION MUNICIPAL', '13'),
+	('18', 'CANON Y SOBRECANON, REGALIAS, RENTA DE ADUANAS Y PARTICIPACIONES', '556', 'CANON Y SOBRECANON - IMPUESTO A LA RENTA', '17'),
+	('13', 'DONACIONES Y TRANSFERENCIAS', '18', 'SUBCUENTA - TRANSFERENCIAS FINANCIERAS', '18'),
+	('13', 'DONACIONES Y TRANSFERENCIAS', '21', 'SUBCUENTA - DONACIONES - DE ORGANISMOS INTERNACIONALES', '21'),
+	('19', 'RECURSOS POR OPERACIONES OFICIALES DE CRÉDITO', 'B', 'ENDEUDAMIENTO INTERNO', 'B'),
+	('19', 'RECURSOS POR OPERACIONES OFICIALES DE CRÉDITO', 'F', 'SUBCUENTA – ENDEUDAMIENTO – BONOS', 'F');
+	`
+	if _, err := db.Exec(seedCat); err != nil {
+		return fmt.Errorf("error al sembrar catalogo MEF: %w", err)
+	}
+
+	// Sembrado de reglas iniciales de distribución Gasto Corriente / Gasto de Capital
+	seedReglas := `
+	INSERT OR IGNORE INTO distribucion_reglas (rubro, tipo_recurso, porcentaje_corriente, porcentaje_capital, descripcion) VALUES
+	('07', 'A', 95.0, 5.0, 'FONCOMUN: 95% Corriente, 5% Capital'),
+	('07', 'C', 95.0, 5.0, 'FONCOMUN RPIF: 95% Corriente, 5% Capital'),
+	('18', 'H', 0.0, 100.0, 'Canon Minero: 100% Capital'),
+	('18', 'L', 0.0, 100.0, 'Canon Forestal: 100% Capital'),
+	('18', 'Q', 0.0, 100.0, 'Renta de Aduanas: 100% Capital'),
+	('18', 'K', 20.0, 80.0, 'Canon Petrolero: 20% Corriente, 80% Capital'),
+	('18', '17', 20.0, 80.0, 'Canon Impuesto Renta: 20% Corriente, 80% Capital'),
+	('18', '13', 50.0, 50.0, 'Plan Incentivos: 50% Corriente, 50% Capital');
+	`
+	if _, err := db.Exec(seedReglas); err != nil {
+		return fmt.Errorf("error al sembrar reglas de distribucion: %w", err)
+	}
+
+	return nil
+}

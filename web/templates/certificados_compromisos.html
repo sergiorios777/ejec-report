@@ -1,0 +1,274 @@
+<!-- Pestaña 2: Compromisos Anuales (CA) por Certificado -->
+<div style="margin-bottom: 1.5rem;">
+    <!-- Barra de Búsqueda Rápida de Certificado -->
+    <div class="filter-card" style="margin-bottom: 1.5rem;">
+        <form hx-get="/certificados/compromisos" hx-target="#contenido-tab-compromisos"
+            hx-indicator="#indicador-busqueda-ca"
+            style="margin: 0; display: flex; gap: 1rem; align-items: flex-end; flex-wrap: wrap;">
+
+            <div style="flex: 1; min-width: 250px;">
+                <label
+                    style="font-size: 0.85rem; font-weight: 700; color: #475569; margin-bottom: 0.35rem; display: block;">
+                    Digita el Número de Certificado SIAF:
+                </label>
+                <div style="position: relative;">
+                    <input type="number" name="certificado" placeholder="Ej. 203, 249, 289, 2257..."
+                        value="{{if gt .Certificado 0}}{{.Certificado}}{{end}}" required
+                        style="margin: 0; font-size: 1.05rem; font-weight: 700; padding-left: 2.25rem;">
+                    <span
+                        style="position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 1.1rem;">
+                        🔍
+                    </span>
+                </div>
+            </div>
+
+            <div style="width: 140px;">
+                <label
+                    style="font-size: 0.85rem; font-weight: 700; color: #475569; margin-bottom: 0.35rem; display: block;">
+                    Año Fiscal:
+                </label>
+                <input type="text" name="ano" placeholder="2026" value="{{.AnoEje}}"
+                    style="margin: 0; font-weight: 600;">
+            </div>
+
+            <div>
+                <button type="submit" class="primary" style="margin: 0; padding: 0.65rem 1.75rem; font-weight: 700;">
+                    Consultar CAs
+                </button>
+            </div>
+        </form>
+
+        <div id="indicador-busqueda-ca" class="htmx-indicator"
+            style="text-align: center; margin-top: 1rem; display: none;">
+            <span aria-busy="true" style="color: #0284c7; font-weight: 600; font-size: 0.9rem;">
+                Buscando Compromisos Anuales (CA) y acumulados...
+            </span>
+        </div>
+    </div>
+
+    {{if gt .Certificado 0}}
+    <!-- Tarjeta de Resumen Global del Certificado -->
+    <div
+        style="background: white; border: 1px solid #e2e8f0; border-radius: 10px; padding: 1.25rem; margin-bottom: 1.5rem; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+        <div
+            style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem; border-bottom: 1px solid #f1f5f9; padding-bottom: 1rem; margin-bottom: 1rem;">
+            <div>
+                <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                    <h3 style="margin: 0; font-size: 1.35rem; color: #0f172a; font-weight: 800;">
+                        Certificado N° {{.Certificado}}
+                    </h3>
+                    {{if .Rubro}}
+                    <span class="badge-tag" style="background: #0284c7;">
+                        Rubro {{.Rubro}} {{if .NombreRubro}}- {{.NombreRubro}}{{end}}
+                    </span>
+                    {{end}}
+                    {{if .AnoEje}}
+                    <span style="font-size: 0.85rem; color: #64748b; font-weight: 600;">
+                        Año {{.AnoEje}}
+                    </span>
+                    {{end}}
+                </div>
+                {{if .Documento}}
+                <p style="margin: 0.35rem 0 0 0; color: #475569; font-size: 0.85rem;">
+                    <strong>Doc:</strong> {{.Documento}}
+                </p>
+                {{end}}
+                {{if .Glosa}}
+                <p style="margin: 0.25rem 0 0 0; color: #64748b; font-size: 0.825rem; max-width: 850px;">
+                    <em>"{{.Glosa}}"</em>
+                </p>
+                {{end}}
+            </div>
+        </div>
+
+        <!-- Fila de Tarjetas Monetarias del Certificado Global -->
+        <div class="stats-grid" style="margin-bottom: 0;">
+            <div class="stat-card" style="border-left: 4px solid #1e40af; background: #eff6ff;">
+                <div class="label" style="color: #1e40af;">Monto Certificado (CE)</div>
+                <div class="value" style="color: #1e40af; font-size: 1.45rem;">
+                    S/. {{formatoMoneda .MontoCertificado}}
+                </div>
+                <small style="color: #2563eb; font-size: 0.75rem;">Saldo CE - CA: S/. {{formatoMoneda .SaldoCE_CA}}</small>
+            </div>
+
+            <div class="stat-card" style="border-left: 4px solid #166534; background: #f0fdf4;">
+                <div class="label" style="color: #166534;">Compromiso Anual (CA)</div>
+                <div class="value" style="color: #166534; font-size: 1.45rem;">
+                    S/. {{formatoMoneda .CompromisoAnual}}
+                </div>
+                <small style="color: #15803d; font-size: 0.75rem;">Monto acumulado de los CAs</small>
+            </div>
+
+            <div class="stat-card">
+                <div class="label">Compromiso Mensual (C)</div>
+                <div class="value" style="font-size: 1.45rem;">
+                    S/. {{formatoMoneda .Compromiso}}
+                </div>
+                <small style="{{if gt .SaldoCA_C 0.0}}color: #b45309; font-weight: 700;{{else}}color: #64748b;{{end}}">
+                    Saldo CA - C: S/. {{formatoMoneda .SaldoCA_C}}
+                </small>
+            </div>
+
+            <div class="stat-card">
+                <div class="label">Devengado (D)</div>
+                <div class="value" style="font-size: 1.45rem;">
+                    S/. {{formatoMoneda .Devengado}}
+                </div>
+                <small style="{{if gt .SaldoC_D 0.0}}color: #dc2626; font-weight: 700;{{else}}color: #64748b;{{end}}">
+                    Saldo C - D: S/. {{formatoMoneda .SaldoC_D}}
+                </small>
+            </div>
+
+            <div class="stat-card">
+                <div class="label">Girado (G)</div>
+                <div class="value" style="font-size: 1.45rem;">
+                    S/. {{formatoMoneda .Girado}}
+                </div>
+                <small style="{{if gt .SaldoD_G 0.0}}color: #ea580c; font-weight: 700;{{else}}color: #64748b;{{end}}">
+                    Saldo D - G: S/. {{formatoMoneda .SaldoD_G}}
+                </small>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabla de Compromisos Anuales (CA) -->
+    <div class="table-container">
+        <div
+            style="display: flex; justify-content: space-between; align-items: center; padding: 0.85rem 1.25rem; background: #ffffff; border-bottom: 1px solid #e2e8f0;">
+            <h4 style="margin: 0; font-size: 1rem; color: #0f172a; font-weight: 700;">
+                📑 Compromisos Anuales (CA) vinculados al Certificado {{.Certificado}}
+            </h4>
+            <span style="font-size: 0.85rem; color: #64748b; font-weight: 600;">
+                {{.TotalCAs}} CA(s) registrado(s)
+            </span>
+        </div>
+
+        {{if .Items}}
+        <table style="font-size: 0.8rem; white-space: nowrap;">
+            <thead>
+                <tr>
+                    <th style="position: sticky; left: 0; z-index: 2; background: #f1f5f9;">CA N°</th>
+                    <th>Rubro</th>
+                    <th style="text-align: center;">Oper.</th>
+                    <th>Proveedor / Razón Social</th>
+                    <th>Doc. MEF</th>
+                    <th class="text-right" style="color: #166534;">Monto CA</th>
+                    <th class="text-right">Compromiso (C)</th>
+                    <th class="text-right">Devengado (D)</th>
+                    <th class="text-right">Girado (G)</th>
+                    <th class="text-right" style="color: #b45309; font-weight: 700;">Saldo CA - C</th>
+                    <th class="text-right" style="color: #dc2626; font-weight: 700;">Saldo C - D</th>
+                    <th class="text-right" style="color: #ea580c; font-weight: 700;">Saldo D - G</th>
+                    <th class="text-right" style="background: #f8fafc; font-weight: 800; color: #0f172a;">Total Saldo</th>
+                    <th style="text-align: center;">Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{range .Items}}
+                <tr>
+                    <td style="position: sticky; left: 0; background: white; font-weight: 800; color: #166534;">
+                        {{.CANum}}
+                    </td>
+                    <td style="font-weight: 700;">{{.Rubro}}</td>
+                    <td style="text-align: center;">
+                        {{if .TipoOperacion}}
+                        <span class="badge-tag" style="background: #475569; font-size: 0.75rem; padding: 0.15rem 0.45rem;">
+                            {{.TipoOperacion}}
+                        </span>
+                        {{else}}
+                        <span style="color: #94a3b8;">-</span>
+                        {{end}}
+                    </td>
+                    <td style="white-space: normal; min-width: 180px; max-width: 280px;">
+                        {{if .RUCProveedor}}
+                        <div style="font-weight: 700; color: #1e293b; font-size: 0.775rem;">
+                            {{.RUCProveedor}}
+                        </div>
+                        {{end}}
+                        {{if .NombreProveedor}}
+                        <div style="font-size: 0.725rem; color: #64748b; line-height: 1.2;" title="{{.NombreProveedor}}">
+                            {{.NombreProveedor}}
+                        </div>
+                        {{else if not .RUCProveedor}}
+                        <span style="color: #94a3b8;">-</span>
+                        {{end}}
+                    </td>
+                    <td style="white-space: normal; max-width: 180px; font-size: 0.75rem;">
+                        {{if .Documento}}
+                        <div>{{.Documento}}</div>
+                        {{end}}
+                        {{if .FechaDoc}}
+                        <small style="color: #64748b;">{{.FechaDoc}}</small>
+                        {{else if not .Documento}}
+                        <span style="color: #94a3b8;">-</span>
+                        {{end}}
+                    </td>
+                    <td class="text-right" style="color: #166534; font-weight: 700;">{{formatoMoneda .MontoCA}}</td>
+                    <td class="text-right">{{formatoMoneda .Compromiso}}</td>
+                    <td class="text-right">{{formatoMoneda .Devengado}}</td>
+                    <td class="text-right">{{formatoMoneda .Girado}}</td>
+                    <td class="text-right"
+                        style="{{if gt .SaldoCA_C 0.0}}color: #b45309; font-weight: 700;{{else}}color: #94a3b8;{{end}}">
+                        {{formatoMoneda .SaldoCA_C}}
+                    </td>
+                    <td class="text-right"
+                        style="{{if gt .SaldoC_D 0.0}}color: #dc2626; font-weight: 700;{{else}}color: #94a3b8;{{end}}">
+                        {{formatoMoneda .SaldoC_D}}
+                    </td>
+                    <td class="text-right"
+                        style="{{if gt .SaldoD_G 0.0}}color: #ea580c; font-weight: 700;{{else}}color: #94a3b8;{{end}}">
+                        {{formatoMoneda .SaldoD_G}}
+                    </td>
+                    <td class="text-right" style="background: #f8fafc; font-weight: 800; color: #0f172a;">
+                        {{formatoMoneda .TotalSaldo}}
+                    </td>
+                    <td class="text-center" style="white-space: nowrap;">
+                        <button type="button" 
+                                class="btn-drilldown-exp" 
+                                onclick="verExpedientesCertificado({{.Certificado}}, {{.Secuencia}})"
+                                title="Ver expedientes SIAF de este CA en la Pestaña 3">
+                            📂 Exp. SIAF
+                            {{if gt .TotalExpedientes 0}}
+                            <span style="background: #166534; color: white; border-radius: 9999px; padding: 0.05rem 0.35rem; font-size: 0.7rem; margin-left: 0.2rem;">
+                                {{.TotalExpedientes}}
+                            </span>
+                            {{end}}
+                        </button>
+                    </td>
+                </tr>
+                {{end}}
+            </tbody>
+            <tfoot>
+                <tr style="background: #f1f5f9; font-weight: 800; border-top: 2px solid #cbd5e1;">
+                    <td colspan="5" style="text-align: right; text-transform: uppercase;">Totales CAs S/.</td>
+                    <td class="text-right" style="color: #166534;">{{formatoMoneda .Totales.MontoCA}}</td>
+                    <td class="text-right">{{formatoMoneda .Totales.Compromiso}}</td>
+                    <td class="text-right">{{formatoMoneda .Totales.Devengado}}</td>
+                    <td class="text-right">{{formatoMoneda .Totales.Girado}}</td>
+                    <td class="text-right" style="color: #b45309;">{{formatoMoneda .Totales.SaldoCA_C}}</td>
+                    <td class="text-right" style="color: #dc2626;">{{formatoMoneda .Totales.SaldoC_D}}</td>
+                    <td class="text-right" style="color: #ea580c;">{{formatoMoneda .Totales.SaldoD_G}}</td>
+                    <td class="text-right" style="color: #0f172a; font-weight: 800;">{{formatoMoneda .Totales.TotalSaldo}}</td>
+                    <td></td>
+                </tr>
+            </tfoot>
+        </table>
+        {{else}}
+        <div style="padding: 2.5rem; text-align: center; color: #64748b;">
+            <p style="margin: 0; font-size: 0.95rem;">
+                El certificado #{{.Certificado}} no registra secuencias de Compromiso Anual en los archivos procesados.
+            </p>
+        </div>
+        {{end}}
+    </div>
+    {{else}}
+    <div class="table-container" style="padding: 4rem 1.5rem; text-align: center; color: #64748b;">
+        <div style="font-size: 3rem; margin-bottom: 1rem;">📑</div>
+        <h4 style="margin: 0 0 0.5rem 0; color: #1e293b;">Consulta de Compromisos Anuales (CA)</h4>
+        <p style="margin: 0; font-size: 0.9rem;">
+            Ingresa un número de certificado en el campo superior para visualizar el detalle por Compromiso Anual (CA),
+            proveedor, documento y saldos de ejecución con acceso directo a sus expedientes SIAF vinculados.
+        </p>
+    </div>
+    {{end}}
+</div>

@@ -1,0 +1,154 @@
+<!-- Tabla Paginada de Certificados -->
+{{if and .Resultado .Resultado.Items}}
+<div class="table-container">
+    <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.85rem 1.25rem; background: #ffffff; border-bottom: 1px solid #e2e8f0; flex-wrap: wrap; gap: 0.5rem;">
+        <div>
+            <span style="font-weight: 700; color: #0f172a; font-size: 0.95rem;">
+                Total Certificados encontrados: {{.Resultado.Paginacion.TotalRegistros}}
+            </span>
+            <span style="color: #64748b; font-size: 0.85rem; margin-left: 0.5rem;">
+                (Mostrando {{.Resultado.Paginacion.Desde}} al {{.Resultado.Paginacion.Hasta}})
+            </span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 0.5rem;">
+            <span style="font-size: 0.8rem; color: #64748b;">Página {{.Resultado.Paginacion.PaginaActual}} de {{.Resultado.Paginacion.TotalPaginas}}</span>
+        </div>
+    </div>
+
+    <table style="font-size: 0.8rem; white-space: nowrap;">
+        <thead>
+            <tr>
+                <th style="position: sticky; left: 0; z-index: 2; background: #f1f5f9;">Certificado</th>
+                <th>Rubro</th>
+                <th>Genérica</th>
+                <th>Nombre del Rubro</th>
+                <th class="text-right" style="background: #eff6ff; color: #1e40af;">CE (Certificado)</th>
+                <th class="text-right" style="background: #f0fdf4; color: #166534;">CA (Comp. Anual)</th>
+                <th class="text-right">C (Compromiso)</th>
+                <th class="text-right">D (Devengado)</th>
+                <th class="text-right">G (Girado)</th>
+                <th class="text-right" style="color: #b45309; font-weight: 700;">Saldo CE - CA</th>
+                <th class="text-right" style="color: #b45309; font-weight: 700;">Saldo CA - C</th>
+                <th class="text-right" style="color: #dc2626; font-weight: 700;">Saldo C - D</th>
+                <th class="text-right" style="color: #ea580c; font-weight: 700;">Saldo D - G</th>
+                <th class="text-right" style="background: #f8fafc; font-weight: 800; color: #0f172a;">Total Saldo</th>
+                <th class="text-center" style="width: 170px;">Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range .Resultado.Items}}
+            <tr>
+                <td style="position: sticky; left: 0; background: white; font-weight: 800;">
+                    <button type="button" 
+                            class="btn-link-expediente"
+                            hx-get="/certificados/detalle?certificado={{.Certificado}}&ano={{.AnoEje}}" 
+                            hx-target="#modal-detalle-contenido"
+                            onclick="document.getElementById('modal-detalle-cert').showModal()">
+                        # {{.Certificado}}
+                    </button>
+                </td>
+                <td style="font-weight: 700; color: #0284c7;">{{.Rubro}}</td>
+                <td style="font-weight: 700; color: #0f172a;">{{.Generica}}</td>
+                <td style="color: #475569; max-width: 200px; overflow: hidden; text-overflow: ellipsis;" title="{{.NombreRubro}}">{{.NombreRubro}}</td>
+                <td class="text-right" style="background: #f8fafc; font-weight: 600; color: #1e40af;">{{formatoMoneda .MontoCertificado}}</td>
+                <td class="text-right" style="background: #f8fafc; font-weight: 600; color: #166534;">{{formatoMoneda .CompromisoAnual}}</td>
+                <td class="text-right">{{formatoMoneda .Compromiso}}</td>
+                <td class="text-right">{{formatoMoneda .Devengado}}</td>
+                <td class="text-right">{{formatoMoneda .Girado}}</td>
+                <td class="text-right" style="{{if gt .SaldoCE_CA 0.0}}color: #b45309; font-weight: 700;{{else}}color: #94a3b8;{{end}}">
+                    {{formatoMoneda .SaldoCE_CA}}
+                </td>
+                <td class="text-right" style="{{if gt .SaldoCA_C 0.0}}color: #b45309; font-weight: 700;{{else}}color: #94a3b8;{{end}}">
+                    {{formatoMoneda .SaldoCA_C}}
+                </td>
+                <td class="text-right" style="{{if gt .SaldoC_D 0.0}}color: #dc2626; font-weight: 700;{{else}}color: #94a3b8;{{end}}">
+                    {{formatoMoneda .SaldoC_D}}
+                </td>
+                <td class="text-right" style="{{if gt .SaldoD_G 0.0}}color: #ea580c; font-weight: 700;{{else}}color: #94a3b8;{{end}}">
+                    {{formatoMoneda .SaldoD_G}}
+                </td>
+                <td class="text-right" style="background: #f8fafc; font-weight: 800; color: #0f172a;">
+                    {{formatoMoneda .TotalSaldo}}
+                </td>
+                <td class="text-center" style="white-space: nowrap;">
+                    <div style="display: inline-flex; gap: 0.35rem; align-items: center; justify-content: center;">
+                        <button type="button" 
+                                class="btn-drilldown"
+                                hx-get="/certificados/detalle?certificado={{.Certificado}}&ano={{.AnoEje}}" 
+                                hx-target="#modal-detalle-contenido"
+                                onclick="document.getElementById('modal-detalle-cert').showModal()"
+                                title="Ver desglose por Clasificador y Meta">
+                            🔍 Ver
+                        </button>
+                        <button type="button" 
+                                class="btn-drilldown-ca"
+                                onclick="verCompromisosCertificado({{.Certificado}})"
+                                title="Ver Compromisos Anuales (CA) en la Pestaña 2">
+                            📑 CAs
+                        </button>
+                        <button type="button" 
+                                class="btn-drilldown-exp"
+                                onclick="verExpedientesCertificado({{.Certificado}}, '')"
+                                title="Ver expedientes SIAF vinculados en la Pestaña 3">
+                            📂 Exp.
+                        </button>
+                    </div>
+                </td>
+            </tr>
+            {{end}}
+        </tbody>
+        <tfoot>
+            <tr style="background: #f1f5f9; font-weight: 800; border-top: 2px solid #cbd5e1;">
+                <td colspan="4" style="text-align: right; text-transform: uppercase;">Totales S/.</td>
+                <td class="text-right" style="color: #1e40af;">{{formatoMoneda .Resultado.Totales.MontoCertificado}}</td>
+                <td class="text-right" style="color: #166534;">{{formatoMoneda .Resultado.Totales.CompromisoAnual}}</td>
+                <td class="text-right">{{formatoMoneda .Resultado.Totales.Compromiso}}</td>
+                <td class="text-right">{{formatoMoneda .Resultado.Totales.Devengado}}</td>
+                <td class="text-right">{{formatoMoneda .Resultado.Totales.Girado}}</td>
+                <td class="text-right" style="color: #b45309;">{{formatoMoneda .Resultado.Totales.SaldoCE_CA}}</td>
+                <td class="text-right" style="color: #b45309;">{{formatoMoneda .Resultado.Totales.SaldoCA_C}}</td>
+                <td class="text-right" style="color: #dc2626;">{{formatoMoneda .Resultado.Totales.SaldoC_D}}</td>
+                <td class="text-right" style="color: #ea580c;">{{formatoMoneda .Resultado.Totales.SaldoD_G}}</td>
+                <td class="text-right" style="color: #0f172a; font-weight: 800;">{{formatoMoneda .Resultado.Totales.TotalSaldo}}</td>
+                <td></td>
+            </tr>
+        </tfoot>
+    </table>
+
+    <!-- Barra de Paginación -->
+    <div style="display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.25rem; background: #ffffff; border-top: 1px solid #e2e8f0; flex-wrap: wrap; gap: 0.5rem;">
+        <span class="page-info">
+            Página <strong>{{.Resultado.Paginacion.PaginaActual}}</strong> de <strong>{{.Resultado.Paginacion.TotalPaginas}}</strong>
+        </span>
+        <div style="display: flex; gap: 0.5rem; align-items: center;">
+            {{if .Resultado.Paginacion.TienePrev}}
+            <button type="button" 
+                    class="btn-pagination"
+                    hx-get="/certificados/tabla?pagina={{.Resultado.Paginacion.PrevPagina}}&ano={{.Filtro.AnoEje}}&rubro={{.Filtro.Rubro}}&secFunc={{.Filtro.SecFunc}}&generica={{.Filtro.Generica}}&busqueda={{.Filtro.Busqueda}}&saldo={{.Filtro.Saldo}}&porPagina={{.Filtro.PorPagina}}"
+                    hx-target="#contenedor-tabla-certificados">
+                ← Anterior
+            </button>
+            {{else}}
+            <button type="button" class="btn-pagination" disabled>← Anterior</button>
+            {{end}}
+
+            {{if .Resultado.Paginacion.TieneNext}}
+            <button type="button" 
+                    class="btn-pagination"
+                    hx-get="/certificados/tabla?pagina={{.Resultado.Paginacion.NextPagina}}&ano={{.Filtro.AnoEje}}&rubro={{.Filtro.Rubro}}&secFunc={{.Filtro.SecFunc}}&generica={{.Filtro.Generica}}&busqueda={{.Filtro.Busqueda}}&saldo={{.Filtro.Saldo}}&porPagina={{.Filtro.PorPagina}}"
+                    hx-target="#contenedor-tabla-certificados">
+                Siguiente →
+            </button>
+            {{else}}
+            <button type="button" class="btn-pagination" disabled>Siguiente →</button>
+            {{end}}
+        </div>
+    </div>
+</div>
+{{else}}
+<div class="table-container" style="padding: 3rem 1.5rem; text-align: center; color: #64748b;">
+    <div style="font-size: 2.5rem; margin-bottom: 0.75rem;">🔍</div>
+    <h4 style="margin: 0 0 0.5rem 0; color: #1e293b;">No se encontraron certificados</h4>
+    <p style="margin: 0; font-size: 0.9rem;">Prueba modificando los filtros de búsqueda o verifica que se hayan importado los archivos correspondientes.</p>
+</div>
+{{end}}

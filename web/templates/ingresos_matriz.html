@@ -1,0 +1,73 @@
+<!-- Matriz de Ingresos Mensuales por Rubro y Tipo de Recurso -->
+<div class="table-container" style="margin-bottom: 2rem;">
+    <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.85rem 1.25rem; background: #ffffff; border-bottom: 1px solid #e2e8f0; flex-wrap: wrap; gap: 0.5rem;">
+        <div>
+            <h4 style="margin: 0; font-size: 1.05rem; color: #0f172a; font-weight: 700;">
+                📅 Consolidado Mensual de Ingresos (Año {{.AnoEje}})
+            </h4>
+            <small style="color: #64748b;">Monto Acreditado distribuido por Rubro y Tipo de Recurso</small>
+        </div>
+        <div style="display: flex; align-items: center; gap: 0.5rem;">
+            <span class="badge-tag">Matriz Anual</span>
+        </div>
+    </div>
+
+    {{if .Filas}}
+    <table style="font-size: 0.8rem; white-space: nowrap;">
+        <thead>
+            <tr>
+                <th style="position: sticky; left: 0; z-index: 2; background: #f1f5f9;">Rubro</th>
+                <th style="position: sticky; left: 60px; z-index: 2; background: #f1f5f9;">TR</th>
+                <th>Nombre del Rubro</th>
+                <th class="text-right">Ene</th>
+                <th class="text-right">Feb</th>
+                <th class="text-right">Mar</th>
+                <th class="text-right">Abr</th>
+                <th class="text-right">May</th>
+                <th class="text-right">Jun</th>
+                <th class="text-right">Jul</th>
+                <th class="text-right">Ago</th>
+                <th class="text-right">Set</th>
+                <th class="text-right">Oct</th>
+                <th class="text-right">Nov</th>
+                <th class="text-right">Dic</th>
+                <th class="text-right" style="background: #e2e8f0; font-weight: 800;">Total General</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range .Filas}}
+            <tr>
+                <td style="position: sticky; left: 0; background: white; font-weight: 700; color: #0284c7;">{{.Rubro}}</td>
+                <td style="position: sticky; left: 60px; background: white; font-weight: 700;">{{.TipoRecurso}}</td>
+                <td style="color: #475569; max-width: 260px; overflow: hidden; text-overflow: ellipsis;">{{.NombreRubro}}</td>
+                {{range .Meses}}
+                <td class="text-right" style="{{if gt . 0.0}}font-weight: 600; color: #0f172a;{{else}}color: #cbd5e1;{{end}}">
+                    {{if gt . 0.0}}{{formatoMoneda .}}{{else}}-{{end}}
+                </td>
+                {{end}}
+                <td class="text-right" style="background: #f8fafc; font-weight: 800; color: #0284c7;">
+                    S/. {{formatoMoneda .Total}}
+                </td>
+            </tr>
+            {{end}}
+        </tbody>
+        <tfoot>
+            <tr style="background: #f1f5f9; font-weight: 800; border-top: 2px solid #cbd5e1;">
+                <td colspan="3" style="text-align: right; text-transform: uppercase;">Total General S/.</td>
+                {{range .Totales.Meses}}
+                <td class="text-right" style="color: #0f172a;">
+                    {{if gt . 0.0}}{{formatoMoneda .}}{{else}}-{{end}}
+                </td>
+                {{end}}
+                <td class="text-right" style="background: #e2e8f0; color: #0284c7; font-size: 0.9rem;">
+                    S/. {{formatoMoneda .Totales.Total}}
+                </td>
+            </tr>
+        </tfoot>
+    </table>
+    {{else}}
+    <div style="text-align: center; color: #94a3b8; padding: 2.5rem 1rem;">
+        <p>No se encontraron registros de ingresos para el año seleccionado.</p>
+    </div>
+    {{end}}
+</div>

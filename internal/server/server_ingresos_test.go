@@ -1,0 +1,235 @@
+package server
+
+import (
+	"bytes"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"ejec-report/internal/db"
+	"github.com/xuri/excelize/v2"
+)
+
+func crearExcelIngresosMock(t *testing.T) *bytes.Buffer {
+	f := excelize.NewFile()
+	sheet := f.GetSheetName(0)
+
+	// Encabezados fila 1
+	f.SetCellValue(sheet, "A1", "Tipo Ingreso")
+	f.SetCellValue(sheet, "B1", "Año")
+	f.SetCellValue(sheet, "C1", "Rubro")
+	f.SetCellValue(sheet, "D1", "Recurso")
+	f.SetCellValue(sheet, "E1", "Origen")
+	f.SetCellValue(sheet, "F1", "Mes")
+	f.SetCellValue(sheet, "G1", "Monto Autorizado")
+	f.SetCellValue(sheet, "H1", "Monto Acreditado")
+
+	// Fila 2: Foncomun
+	f.SetCellValue(sheet, "A2", "A")
+	f.SetCellValue(sheet, "B2", "2026")
+	f.SetCellValue(sheet, "C2", "07")
+	f.SetCellValue(sheet, "D2", "458")
+	f.SetCellValue(sheet, "E2", "CUT")
+	f.SetCellValue(sheet, "F2", "1")
+	f.SetCellValue(sheet, "G2", "10,000.00")
+	f.SetCellValue(sheet, "H2", "10,000.00")
+
+	// Fila 3: Canon Minero
+	f.SetCellValue(sheet, "A3", "A")
+	f.SetCellValue(sheet, "B3", "2026")
+	f.SetCellValue(sheet, "C3", "18")
+	f.SetCellValue(sheet, "D3", "090")
+	f.SetCellValue(sheet, "E3", "CUT")
+	f.SetCellValue(sheet, "F3", "2")
+	f.SetCellValue(sheet, "G3", "30,000.00")
+	f.SetCellValue(sheet, "H3", "30,000.00")
+
+	var buf bytes.Buffer
+	if err := f.Write(&buf); err != nil {
+		t.Fatalf("error creando excel ingresos mock: %v", err)
+	}
+	return &buf
+}
+
+func TestServerIngresosEndpoints(t *testing.T) {
+	tempDB := filepath.Join(t.TempDir(), "test_server_ingresos.db")
+	database, err := db.Conectar(tempDB)
+	if err != nil {
+		t.Fatalf("db.Conectar error: %v", err)
+	}
+	defer database.Close()
+	repo := db.NewRepository(database)
+
+	shutdownChan := make(chan struct{}, 1)
+	srv, err := NewServer(repo, shutdownChan)
+	if err != nil {
+		t.Fatalf("NewServer error: %v", err)
+	}
+
+	mux := http.NewServeMux()
+	if err := srv.RegistrarRutas(mux); err != nil {
+		t.Fatalf("RegistrarRutas error: %v", err)
+	}
+
+	// 1. GET /ingresos (vista principal)
+	req := httptest.NewRequest(http.MethodGet, "/ingresos", nil)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Errorf("GET /ingresos status %d; esperaba 200", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "Módulo de Ingresos Municipales") {
+		t.Errorf("GET /ingresos no contiene el título esperado")
+	}
+
+	// 2. POST /ingresos/upload (carga XLSX)
+	excelBuf := crearExcelIngresosMock(t)
+	body := &bytes.Buffer{}
+	writer := multipart.NewWriter(body)
+	_ = writer.WriteField("modo", "reemplazar")
+	part, err := writer.CreateFormFile("archivo", "ingresos_2026.xlsx")
+	if err != nil {
+		t.Fatalf("CreateFormFile error: %v", err)
+	}
+	if _, err := part.Write(excelBuf.Bytes()); err != nil {
+		t.Fatalf("part.Write error: %v", err)
+	}
+	writer.Close()
+
+	reqUpload := httptest.NewRequest(http.MethodPost, "/ingresos/upload", body)
+	reqUpload.Header.Set("Content-Type", writer.FormDataContentType())
+	recUpload := httptest.NewRecorder()
+	mux.ServeHTTP(recUpload, reqUpload)
+	if recUpload.Code != http.StatusOK {
+		t.Errorf("POST /ingresos/upload status %d; esperaba 200", recUpload.Code)
+	}
+	if !strings.Contains(recUpload.Body.String(), "procesado con éxito") {
+		t.Errorf("POST /ingresos/upload respuesta inesperada: %s", recUpload.Body.String())
+	}
+
+	// 3. GET /ingresos/matriz
+	reqMatriz := httptest.NewRequest(http.MethodGet, "/ingresos/matriz?ano=2026", nil)
+	recMatriz := httptest.NewRecorder()
+	mux.ServeHTTP(recMatriz, reqMatriz)
+	if recMatriz.Code != http.StatusOK {
+		t.Errorf("GET /ingresos/matriz status %d; esperaba 200", recMatriz.Code)
+	}
+	if !strings.Contains(recMatriz.Body.String(), "Consolidado Mensual de Ingresos") {
+		t.Errorf("GET /ingresos/matriz no contiene cabecera esperada")
+	}
+
+	// 4. GET /ingresos/grafico/datos
+	reqGraf := httptest.NewRequest(http.MethodGet, "/ingresos/grafico/datos?ano=2026&rubro=07&tr=A", nil)
+	recGraf := httptest.NewRecorder()
+	mux.ServeHTTP(recGraf, reqGraf)
+	if recGraf.Code != http.StatusOK {
+		t.Errorf("GET /ingresos/grafico/datos status %d; esperaba 200", recGraf.Code)
+	}
+	if !strings.Contains(recGraf.Body.String(), `"rubro":"07"`) {
+		t.Errorf("GET /ingresos/grafico/datos JSON inesperado: %s", recGraf.Body.String())
+	}
+
+	// 5. GET /ingresos/tabla
+	reqTabla := httptest.NewRequest(http.MethodGet, "/ingresos/tabla?anoEje=2026", nil)
+	recTabla := httptest.NewRecorder()
+	mux.ServeHTTP(recTabla, reqTabla)
+	if recTabla.Code != http.StatusOK {
+		t.Errorf("GET /ingresos/tabla status %d; esperaba 200", recTabla.Code)
+	}
+	if !strings.Contains(recTabla.Body.String(), "10,000.00") {
+		t.Errorf("GET /ingresos/tabla no contiene el monto esperado")
+	}
+
+	// 6. GET /ingresos/nuevo
+	reqNuevo := httptest.NewRequest(http.MethodGet, "/ingresos/nuevo", nil)
+	recNuevo := httptest.NewRecorder()
+	mux.ServeHTTP(recNuevo, reqNuevo)
+	if recNuevo.Code != http.StatusOK {
+		t.Errorf("GET /ingresos/nuevo status %d; esperaba 200", recNuevo.Code)
+	}
+
+	// 7. POST /ingresos/guardar (manual con cuenta y embargo)
+	formGuardar := url.Values{
+		"anoEje":              {"2026"},
+		"mes":                 {"3"},
+		"tipoIngreso":         {"A"},
+		"rubro":               {"07"},
+		"recursoMEF":          {"458"},
+		"tipoRecurso":         {"A"},
+		"origen":              {"CUT"},
+		"montoAutorizado":     {"15000.00"},
+		"montoAcreditado":     {"15000.00"},
+		"porcentajeCorriente": {"95.00"},
+		"porcentajeCapital":   {"5.00"},
+		"montoCorriente":      {"14250.00"},
+		"montoCapital":        {"750.00"},
+		"nombreCuenta":        {"Cta Corriente Banco de la Nacion"},
+		"estaEmbargado":       {"on"},
+	}
+	reqGuardar := httptest.NewRequest(http.MethodPost, "/ingresos/guardar", strings.NewReader(formGuardar.Encode()))
+	reqGuardar.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	recGuardar := httptest.NewRecorder()
+	mux.ServeHTTP(recGuardar, reqGuardar)
+	if recGuardar.Code != http.StatusOK {
+		t.Errorf("POST /ingresos/guardar status %d; esperaba 200", recGuardar.Code)
+	}
+
+	// 7b. Verificar que la tabla muestra la cuenta y el badge de embargado
+	reqTablaEmb := httptest.NewRequest(http.MethodGet, "/ingresos/tabla?anoEje=2026&estaEmbargado=1", nil)
+	recTablaEmb := httptest.NewRecorder()
+	mux.ServeHTTP(recTablaEmb, reqTablaEmb)
+	if recTablaEmb.Code != http.StatusOK {
+		t.Errorf("GET /ingresos/tabla?estaEmbargado=1 status %d; esperaba 200", recTablaEmb.Code)
+	}
+	if !strings.Contains(recTablaEmb.Body.String(), "Cta Corriente Banco de la Nacion") || !strings.Contains(recTablaEmb.Body.String(), "Embargado") {
+		t.Errorf("GET /ingresos/tabla?estaEmbargado=1 no contiene la cuenta o el badge de embargado")
+	}
+
+	// 8. GET /ingresos/reglas & POST /ingresos/reglas
+	reqReglas := httptest.NewRequest(http.MethodGet, "/ingresos/reglas", nil)
+	recReglas := httptest.NewRecorder()
+	mux.ServeHTTP(recReglas, reqReglas)
+	if recReglas.Code != http.StatusOK {
+		t.Errorf("GET /ingresos/reglas status %d; esperaba 200", recReglas.Code)
+	}
+
+	formRegla := url.Values{
+		"rubro":               {"09"},
+		"tipoRecurso":         {"7"},
+		"porcentajeCorriente": {"100.00"},
+		"porcentajeCapital":   {"0.00"},
+		"descripcion":         {"RDR: 100% Corriente"},
+	}
+	reqPostRegla := httptest.NewRequest(http.MethodPost, "/ingresos/reglas", strings.NewReader(formRegla.Encode()))
+	reqPostRegla.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	recPostRegla := httptest.NewRecorder()
+	mux.ServeHTTP(recPostRegla, reqPostRegla)
+	if recPostRegla.Code != http.StatusOK {
+		t.Errorf("POST /ingresos/reglas status %d; esperaba 200", recPostRegla.Code)
+	}
+	if !strings.Contains(recPostRegla.Body.String(), "RDR: 100% Corriente") {
+		t.Errorf("POST /ingresos/reglas no contiene la nueva regla")
+	}
+
+	// 9. GET /ingresos/exportar
+	reqExport := httptest.NewRequest(http.MethodGet, "/ingresos/exportar?anoEje=2026", nil)
+	recExport := httptest.NewRecorder()
+	mux.ServeHTTP(recExport, reqExport)
+	if recExport.Code != http.StatusOK {
+		t.Errorf("GET /ingresos/exportar status %d; esperaba 200", recExport.Code)
+	}
+	if !strings.Contains(recExport.Header().Get("Content-Type"), "spreadsheetml") {
+		t.Errorf("GET /ingresos/exportar Content-Type inesperado: %s", recExport.Header().Get("Content-Type"))
+	}
+	if !strings.Contains(recExport.Header().Get("Content-Disposition"), "Ingresos_Municipales_2026.xlsx") {
+		t.Errorf("GET /ingresos/exportar Content-Disposition inesperado: %s", recExport.Header().Get("Content-Disposition"))
+	}
+	if recExport.Body.Len() == 0 {
+		t.Errorf("GET /ingresos/exportar cuerpo vacío")
+	}
+}
+

@@ -1,0 +1,220 @@
+<!-- Dashboard principal devuelto tras el upload -->
+<div id="dashboard-completo">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; background: white; padding: 0.75rem 1.25rem; border-radius: 8px; border: 1px solid #e2e8f0;">
+        <div style="display: flex; align-items: center; gap: 0.5rem;">
+            <span style="font-size: 1.2rem;">📂</span>
+            <span style="font-weight: 600; color: #334155; font-size: 0.95rem;">
+                {{if .Resumen.NombreArchivo}}Archivo actual: <strong>{{.Resumen.NombreArchivo}}</strong>{{else}}Datos persistidos en SQLite{{end}}
+            </span>
+        </div>
+        <div>
+            <button type="button" 
+                    hx-post="/clear" 
+                    hx-target="#contenido-resultados" 
+                    hx-confirm="¿Estás seguro de que deseas vaciar todos los registros importados de la base de datos?"
+                    style="background-color: transparent; color: #dc2626; border: 1px solid #fca5a5; font-size: 0.85rem; padding: 0.35rem 0.75rem; border-radius: 6px; cursor: pointer; margin: 0; font-weight: 600;">
+                🗑️ Limpiar Base de Datos
+            </button>
+        </div>
+    </div>
+
+    <!-- Tarjetas de Métricas -->
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="label">Operaciones Agrupadas</div>
+            <div class="value">{{.Resumen.TotalExpedientes}}</div>
+            <small style="color: #64748b;">De {{.Resumen.TotalFilasLeidas}} filas leídas</small>
+        </div>
+        <div class="stat-card alert-c-d">
+            <div class="label">Saldo C > D (Comp. sin Devengar)</div>
+            <div class="value">{{.Resumen.ConDiferenciaCompDev}}</div>
+            <small style="color: #dc2626; font-weight: 600;">S/. {{formatoMoneda .Resumen.TotalSaldoCompDev}}</small>
+        </div>
+        <div class="stat-card alert-d-g">
+            <div class="label">Saldo D > G (Dev. sin Girar)</div>
+            <div class="value">{{.Resumen.ConDiferenciaDevGir}}</div>
+            <small style="color: #ea580c; font-weight: 600;">S/. {{formatoMoneda .Resumen.TotalSaldoDevGir}}</small>
+        </div>
+        <div class="stat-card">
+            <div class="label">Total Devengado</div>
+            <div class="value" style="font-size: 1.3rem;">S/. {{formatoMoneda .Resumen.TotalDevengado}}</div>
+            <small style="color: #64748b;">Girado: S/. {{formatoMoneda .Resumen.TotalGirado}}</small>
+        </div>
+        <div class="stat-card">
+            <div class="label">Expedientes con Estado V / F</div>
+            <div class="value" style="color: #2563eb;">{{.Resumen.ConEstadoV}}</div>
+            <small style="color: #64748b;">Descartes D/R omitidos: {{.Resumen.FilasDescartadasDR}}</small>
+        </div>
+    </div>
+
+    <!-- Pestañas de Navegación: Resumen Ejecutivo vs Análisis por Expediente -->
+    <div class="nav-tabs-container no-print">
+        <button type="button" id="tab-btn-resumen" class="nav-tab-btn active" onclick="mostrarPestana('resumen')">
+            📊 Resumen Ejecutivo (Rubro / TR / Genérica)
+        </button>
+        <button type="button" id="tab-btn-expedientes" class="nav-tab-btn" onclick="mostrarPestana('expedientes')">
+            🔍 Análisis Detallado por Expediente SIAF
+        </button>
+    </div>
+
+    <!-- Pestaña 1: Resumen Ejecutivo -->
+    <div id="vista-resumen-ejecutivo" class="tab-content active"
+         hx-get="/resumen/ejecutivo"
+         hx-trigger="load, reloadResumen from:body"
+         hx-indicator="#indicador-resumen">
+        <div id="indicador-resumen" class="htmx-indicator" style="text-align: center; padding: 2rem;">
+            <div class="spinner" style="margin: 0 auto 0.5rem; border-top-color: #0284c7; width: 24px; height: 24px;"></div>
+            <span style="color: #64748b; font-size: 0.9rem;">Cargando resumen ejecutivo...</span>
+        </div>
+    </div>
+
+    <!-- Pestaña 2: Análisis por Expediente SIAF -->
+    <div id="vista-analisis-expedientes" class="tab-content" style="display: none;">
+        <!-- Panel de Filtros -->
+        <div class="filter-panel">
+        <form id="form-filtros" 
+              hx-get="/filter" 
+              hx-target="#contenedor-tabla" 
+              hx-trigger="change from:select, keyup changed delay:300ms from:input, submit"
+              hx-indicator="#filtro-indicador">
+            <input type="hidden" id="filtro-page" name="page" value="1">
+            <div class="filter-row">
+                <div class="filter-item">
+                    <label for="filtro-saldo">Tipo de Saldo / Estado</label>
+                    <select id="filtro-saldo" name="tipoSaldo" onchange="actualizarUrlExportacion(true)">
+                        <option value="con_diferencia" selected>Solo con saldo pendiente (C > D o D > G)</option>
+                        <option value="c_gt_d">Solo Compromiso > Devengado (C > D)</option>
+                        <option value="d_gt_g">Solo Devengado > Girado (D > G)</option>
+                        <option value="ambos">Ambos saldos simultáneos (C > D y D > G)</option>
+                        <option value="todos">Mostrar todos (incluso con saldos en cero)</option>
+                    </select>
+                </div>
+
+                <div class="filter-item">
+                    <label for="filtro-envio">Estado Envío / Registro</label>
+                    <select id="filtro-envio" name="estadoEnvio" onchange="actualizarUrlExportacion(true)">
+                        <option value="todos" selected>Todos los estados</option>
+                        <option value="con_v">Solo con Estado 'V' / 'F'</option>
+                        <option value="sin_v">Sin Estado 'V' / 'F'</option>
+                    </select>
+                </div>
+
+                <div class="filter-item">
+                    <label for="filtro-rubro">Rubro (RB)</label>
+                    <select id="filtro-rubro" name="rubro" onchange="actualizarUrlExportacion(true)">
+                        <option value="todos" selected>Todos los rubros</option>
+                        {{range .Resumen.RubrosDisponibles}}
+                        <option value="{{.}}">Rubro {{.}}</option>
+                        {{end}}
+                    </select>
+                </div>
+
+                <div class="filter-item">
+                    <label for="filtro-tr">Tipo Recurso (TR)</label>
+                    <select id="filtro-tr" name="tipoRecurso" onchange="actualizarUrlExportacion(true)">
+                        <option value="todos" selected>Todos los TR</option>
+                        {{range .Resumen.TiposRecursoDisponibles}}
+                        <option value="{{.}}">TR {{.}}</option>
+                        {{end}}
+                    </select>
+                </div>
+
+                <div class="filter-item">
+                    <label for="filtro-generica">Genérica</label>
+                    <select id="filtro-generica" name="generica" onchange="actualizarUrlExportacion(true)">
+                        <option value="todos" selected>Todas las genéricas</option>
+                        {{range .Resumen.GenericasDisponibles}}
+                        <option value="{{.}}">Genérica {{.}}</option>
+                        {{end}}
+                    </select>
+                </div>
+
+                <div class="filter-item">
+                    <label for="filtro-busqueda">Búsqueda rápida</label>
+                    <input type="search" id="filtro-busqueda" name="busqueda" placeholder="Expediente o genérica..." oninput="actualizarUrlExportacion(true)">
+                </div>
+
+                <div class="filter-item" style="display:flex; align-items:flex-end;">
+                    <a id="btn-exportar" href="/export?tipoSaldo=con_diferencia&estadoEnvio=todos&rubro=todos&tipoRecurso=todos&generica=todos" class="btn-export" role="button" download>
+                        📥 Exportar Excel
+                    </a>
+                </div>
+            </div>
+
+            <!-- Bloque de Filtros de Búsqueda Especial -->
+            <details class="filtro-especial-container" style="margin-top: 1rem; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 0.6rem 1rem; background: #f8fafc;">
+                <summary style="font-weight: 700; color: #0369a1; cursor: pointer; user-select: none; font-size: 0.88rem; display: flex; align-items: center; justify-content: space-between;">
+                    <span>🔍 Búsqueda Especial (Proveedor, Clasificador, Tipo Op., Proyecto, Meta, Fechas, Lista Expedientes)</span>
+                    <small style="font-size: 0.75rem; color: #64748b; font-weight: normal;">(Clic para desplegar / ocultar)</small>
+                </summary>
+                <div class="filter-row" style="margin-top: 0.85rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.85rem;">
+                    <div class="filter-item">
+                        <label for="filtro-proveedor" style="font-size: 0.775rem; font-weight: 700; color: #475569;">Proveedor (RUC o Nombre)</label>
+                        <input type="text" id="filtro-proveedor" name="proveedor" placeholder="RUC o Razón Social..." oninput="actualizarUrlExportacion(true)" style="margin: 0; font-size: 0.85rem;">
+                    </div>
+
+                    <div class="filter-item">
+                        <label for="filtro-clasificador" style="font-size: 0.775rem; font-weight: 700; color: #475569;">Clasificador de Gasto</label>
+                        <input type="text" id="filtro-clasificador" name="clasificador" placeholder="Ej. 2.3.2.9.1.1" oninput="actualizarUrlExportacion(true)" style="margin: 0; font-size: 0.85rem;">
+                    </div>
+
+                    <div class="filter-item">
+                        <label for="filtro-tipo-op" style="font-size: 0.775rem; font-weight: 700; color: #475569;">Tipo de Operación</label>
+                        <select id="filtro-tipo-op" name="tipoOperacion" onchange="actualizarUrlExportacion(true)" style="margin: 0; font-size: 0.85rem;">
+                            <option value="" selected>Todos los tipos</option>
+                            <option value="A">A - Encargo Interno</option>
+                            <option value="AV">AV - Encargo para Viáticos</option>
+                            <option value="C">C - Fondo Fijo Caja Chica</option>
+                            <option value="N">N - Bienes y Servicios</option>
+                            <option value="OG">OG - Otros Gastos Indefinidos</option>
+                            <option value="ON">ON - Planillas</option>
+                            <option value="PD">PD - Pago de Deuda Pública</option>
+                            <option value="RC">RC - Fondo Caja Chica (Rendición)</option>
+                            <option value="S">S - Sin Clasificador</option>
+                            <option value="TF">TF - Transferencia Financiera</option>
+                            <option value="YG">YG - Operación Gasto Ingreso</option>
+                        </select>
+                    </div>
+
+                    <div class="filter-item">
+                        <label for="filtro-prod-pry" style="font-size: 0.775rem; font-weight: 700; color: #475569;">Proyecto (Prod pry)</label>
+                        <input type="text" id="filtro-prod-pry" name="prodPry" placeholder="Ej. 3000840..." oninput="actualizarUrlExportacion(true)" style="margin: 0; font-size: 0.85rem;">
+                    </div>
+
+                    <div class="filter-item">
+                        <label for="filtro-secfunc-esp" style="font-size: 0.775rem; font-weight: 700; color: #475569;">Meta (Sec. Func.)</label>
+                        <input type="text" id="filtro-secfunc-esp" name="secFunc" placeholder="Ej. 35 o 0035..." oninput="actualizarUrlExportacion(true)" style="margin: 0; font-size: 0.85rem;">
+                    </div>
+
+                    <div class="filter-item">
+                        <label for="filtro-fecha-desde" style="font-size: 0.775rem; font-weight: 700; color: #475569;">Fecha Desde</label>
+                        <input type="date" id="filtro-fecha-desde" name="fechaDesde" onchange="actualizarUrlExportacion(true)" style="margin: 0; font-size: 0.85rem;">
+                    </div>
+
+                    <div class="filter-item">
+                        <label for="filtro-fecha-hasta" style="font-size: 0.775rem; font-weight: 700; color: #475569;">Fecha Hasta</label>
+                        <input type="date" id="filtro-fecha-hasta" name="fechaHasta" onchange="actualizarUrlExportacion(true)" style="margin: 0; font-size: 0.85rem;">
+                    </div>
+
+                    <div class="filter-item" style="grid-column: span 2;">
+                        <label for="filtro-expedientes" style="font-size: 0.775rem; font-weight: 700; color: #475569;">Conjunto de Expedientes (hasta 10)</label>
+                        <input type="text" id="filtro-expedientes" name="expedientes" placeholder="Ej. 270, 287, 1050 (separados por comas)" oninput="actualizarUrlExportacion(true)" style="margin: 0; font-size: 0.85rem;">
+                    </div>
+
+                    <div class="filter-item" style="display: flex; align-items: flex-end; gap: 0.5rem;">
+                        <button type="button" onclick="limpiarFiltrosEspeciales()" style="background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; font-size: 0.8rem; padding: 0.45rem 0.85rem; border-radius: 6px; cursor: pointer; margin: 0; font-weight: 600;" title="Limpiar campos de búsqueda especial">
+                            ✕ Limpiar Búsqueda Especial
+                        </button>
+                    </div>
+                </div>
+            </details>
+        </form>
+    </div>
+
+    <!-- Contenedor de la Tabla -->
+    <div id="contenedor-tabla">
+        {{template "tabla.html" .}}
+    </div>
+    </div> <!-- Fin vista-analisis-expedientes -->
+</div>
+

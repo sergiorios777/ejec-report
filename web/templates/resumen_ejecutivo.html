@@ -1,0 +1,99 @@
+<!-- Vista de Resumen Ejecutivo por Año, Rubro, TR y Genérica -->
+<div class="resumen-ejecutivo-container">
+    <div class="resumen-toolbar">
+        <div class="resumen-toolbar-info">
+            <span class="badge-tag">Consolidado Institucional</span>
+            <span style="color: #64748b; font-size: 0.9rem;">
+                <strong>{{.TotalLineas}}</strong> combinaciones presupuestales | <strong>{{.TotalExpedientes}}</strong> expedientes analizados
+            </span>
+        </div>
+        <div class="resumen-toolbar-actions">
+            <a href="/resumen/exportar/excel" class="btn-resumen-export btn-export-excel" title="Descargar Resumen Ejecutivo en formato Excel (.xlsx)">
+                📊 Exportar a Excel
+            </a>
+            <button type="button" class="btn-resumen-export btn-export-pdf" onclick="imprimirResumenEjecutivo()" title="Imprimir o guardar como PDF">
+                📄 Exportar PDF / Imprimir
+            </button>
+        </div>
+    </div>
+
+    <div class="table-container" style="overflow-x: auto; background: white; border-radius: 8px; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
+        <table class="tabla-resumen-ejecutivo">
+            <thead>
+                <tr>
+                    <th class="text-center" style="width: 7%;">Año</th>
+                    <th class="text-center" style="width: 8%;">Rubro</th>
+                    <th class="text-center" style="width: 8%;">TR</th>
+                    <th class="text-center" style="width: 9%;">Genérica</th>
+                    <th class="text-right" style="width: 12%;">Compromiso</th>
+                    <th class="text-right" style="width: 12%;">Devengado</th>
+                    <th class="text-right" style="width: 12%;">Girado</th>
+                    <th class="text-right" style="width: 11%;">Saldo C - D</th>
+                    <th class="text-right" style="width: 11%;">Saldo D - G</th>
+                    <th class="text-center" style="width: 7%;">Exp.</th>
+                    <th class="text-center no-print" style="width: 9%;">Acción</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{range .Items}}
+                <tr class="fila-resumen-ejecutivo" 
+                    onclick="irAExpedientes('{{.Rubro}}', '{{.TipoRecurso}}', '{{.Generica}}')" 
+                    title="Clic para ver los expedientes de este grupo (Rubro {{.Rubro}}, TR {{.TipoRecurso}}, Genérica {{.Generica}})">
+                    <td class="text-center font-mono">{{.AnoEje}}</td>
+                    <td class="text-center font-mono"><strong>{{.Rubro}}</strong></td>
+                    <td class="text-center font-mono">{{.TipoRecurso}}</td>
+                    <td class="text-center"><kbd>{{.Generica}}</kbd></td>
+                    <td class="text-right font-mono">{{formatoMoneda .Compromiso}}</td>
+                    <td class="text-right font-mono">{{formatoMoneda .Devengado}}</td>
+                    <td class="text-right font-mono">{{formatoMoneda .Girado}}</td>
+                    <td class="text-right font-mono">
+                        {{if gt .SaldoCompDev 0.009}}
+                        <span class="badge-alert">+{{formatoMoneda .SaldoCompDev}}</span>
+                        {{else}}
+                        <span class="badge-ok">{{formatoMoneda .SaldoCompDev}}</span>
+                        {{end}}
+                    </td>
+                    <td class="text-right font-mono">
+                        {{if gt .SaldoDevGir 0.009}}
+                        <span class="badge-alert" style="background:#ffedd5; color:#c2410c; border-color:#fed7aa;">+{{formatoMoneda .SaldoDevGir}}</span>
+                        {{else}}
+                        <span class="badge-ok">{{formatoMoneda .SaldoDevGir}}</span>
+                        {{end}}
+                    </td>
+                    <td class="text-center">
+                        <span class="badge-exp-count">{{.TotalExpedientes}}</span>
+                    </td>
+                    <td class="text-center no-print" onclick="event.stopPropagation();">
+                        <button type="button" 
+                                class="btn-drilldown" 
+                                onclick="irAExpedientes('{{.Rubro}}', '{{.TipoRecurso}}', '{{.Generica}}')"
+                                title="Ver los {{.TotalExpedientes}} expedientes de Rubro {{.Rubro}}, TR {{.TipoRecurso}}, Genérica {{.Generica}}">
+                            Ver ➔
+                        </button>
+                    </td>
+                </tr>
+                {{end}}
+            </tbody>
+            <tfoot>
+                <tr class="fila-total-ejecutivo">
+                    <td colspan="4" class="text-center font-bold" style="background: #f1f5f9; color: #0f172a; text-transform: uppercase; letter-spacing: 0.05em;">
+                        TOTAL GENERAL
+                    </td>
+                    <td class="text-right font-mono font-bold" style="background: #f1f5f9;">{{formatoMoneda .TotalCompromiso}}</td>
+                    <td class="text-right font-mono font-bold" style="background: #f1f5f9;">{{formatoMoneda .TotalDevengado}}</td>
+                    <td class="text-right font-mono font-bold" style="background: #f1f5f9;">{{formatoMoneda .TotalGirado}}</td>
+                    <td class="text-right font-mono font-bold" style="background: #f1f5f9; color: #dc2626;">
+                        {{if gt .TotalSaldoCompDev 0.009}}+{{end}}{{formatoMoneda .TotalSaldoCompDev}}
+                    </td>
+                    <td class="text-right font-mono font-bold" style="background: #f1f5f9; color: #ea580c;">
+                        {{if gt .TotalSaldoDevGir 0.009}}+{{end}}{{formatoMoneda .TotalSaldoDevGir}}
+                    </td>
+                    <td class="text-center font-mono font-bold" style="background: #f1f5f9; color: #0284c7;">
+                        {{.TotalExpedientes}}
+                    </td>
+                    <td class="no-print" style="background: #f1f5f9;"></td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</div>

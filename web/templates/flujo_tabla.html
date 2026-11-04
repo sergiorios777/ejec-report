@@ -1,0 +1,283 @@
+{{/* Plantilla parcial para la matriz de Flujo de Caja y Alertas */}}
+
+<!-- Tarjetas de Resumen Ejecutivo (KPIs) -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="label">Liquidez Inicial (Saldo Balance)</div>
+        <div class="value" style="color: #0284c7;">S/ {{formatoMoneda .LiquidezInicial}}</div>
+        <small style="color: #64748b; font-size: 0.75rem;">Saldo de Balance tipo 'S' al 01/01</small>
+    </div>
+    <div class="stat-card">
+        <div class="label">Total Ingresos Operativos</div>
+        <div class="value" style="color: #059669;">S/ {{formatoMoneda .Ingresos.TotalGeneral}}</div>
+        <small style="color: #64748b; font-size: 0.75rem;">Recaudación + Proyecciones registradas</small>
+    </div>
+    <div class="stat-card">
+        <div class="label">Total Gastos ({{.FaseDescripcion}})</div>
+        <div class="value" style="color: #475569;">S/ {{formatoMoneda .Gastos.TotalGeneral}}</div>
+        <small style="color: #64748b; font-size: 0.75rem;">Ejecución SIAF procesada</small>
+    </div>
+    <div class="stat-card">
+        <div class="label">Flujo Acumulado Final (Mes {{.MesLimite}})</div>
+        <div class="value {{if ltZero .FlujoAcumulado.TotalGeneral}}celda-negativa{{else}}style='color: #0f172a;'{{end}}" style="font-weight: 800;">
+            S/ {{formatoMoneda .FlujoAcumulado.TotalGeneral}}
+        </div>
+        <small style="color: #64748b; font-size: 0.75rem;">Posición de liquidez neta proyectada</small>
+    </div>
+    <div class="stat-card">
+        <div class="label">Alertas de Déficit</div>
+        <div class="value" style="{{if .Alertas}}color: #ef4444;{{else}}color: #10b981;{{end}}">
+            {{if .Alertas}}⚠️ {{len .Alertas}}{{else}}✅ 0{{end}}
+        </div>
+        <small style="color: #64748b; font-size: 0.75rem;">Gasto acum. &gt; Ingreso acum.</small>
+    </div>
+</div>
+
+<!-- Sección 3: Tabla de Resultados Matricial -->
+<div class="table-container">
+    <table>
+        <thead>
+            <tr>
+                <th style="min-width: 280px; text-align: left;">Clasificador / Rubro / Tipo Recurso</th>
+                <th class="text-right" style="min-width: 95px;">Ene</th>
+                <th class="text-right" style="min-width: 95px;">Feb</th>
+                <th class="text-right" style="min-width: 95px;">Mar</th>
+                <th class="text-right" style="min-width: 95px;">Abr</th>
+                <th class="text-right" style="min-width: 95px;">May</th>
+                <th class="text-right" style="min-width: 95px;">Jun</th>
+                <th class="text-right" style="min-width: 95px;">Jul</th>
+                <th class="text-right" style="min-width: 95px;">Ago</th>
+                <th class="text-right" style="min-width: 95px;">Set</th>
+                <th class="text-right" style="min-width: 95px;">Oct</th>
+                <th class="text-right" style="min-width: 95px;">Nov</th>
+                <th class="text-right" style="min-width: 95px;">Dic</th>
+                <th class="text-right" style="min-width: 110px; background: #e2e8f0; font-weight: 800;">Total / Saldo</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{if and (eq (len .Ingresos.Filas) 0) (eq (len .Gastos.Filas) 0)}}
+            <tr>
+                <td colspan="14" style="text-align: center; padding: 3rem 1rem; color: #64748b;">
+                    <div style="font-size: 1.25rem; font-weight: 600; margin-bottom: 0.5rem;">🔍 No se encontraron movimientos</div>
+                    <p style="margin: 0;">No existen registros de ingresos ni gastos para los criterios y filtros seleccionados en el año {{.AnoEje}}.</p>
+                </td>
+            </tr>
+            {{else}}
+
+            <!-- ================= BLOQUE 1: INGRESOS ================= -->
+            <tr class="seccion-banner seccion-ingresos">
+                <td colspan="14">
+                    <strong>SECCIÓN 1. INGRESOS (Operacionales y Proyectados)</strong>
+                </td>
+            </tr>
+            {{range .Ingresos.Filas}}
+                {{if .EsSubtotal}}
+                <tr class="fila-subtotal">
+                    <td style="padding-left: 1.25rem;"><strong>{{.TituloFila}}</strong></td>
+                    {{range $mIdx, $mVal := .Meses}}
+                    <td class="text-right"><strong>{{formatoMoneda $mVal}}</strong></td>
+                    {{end}}
+                    <td class="text-right"><strong>{{formatoMoneda .Total}}</strong></td>
+                </tr>
+                {{else}}
+                {{$fila := .}}
+                <tr>
+                    <td style="padding-left: 1.75rem;">
+                        <span class="badge-tag">R.{{.Rubro}}</span>
+                        <strong style="margin-left: 0.25rem;">TR {{.TipoRecurso}}</strong>
+                        <span style="color: #64748b; font-size: 0.75rem; margin-left: 0.35rem;">{{.NombreRubro}}</span>
+                    </td>
+                    {{range $mIdx, $mVal := .Meses}}
+                    {{$esProy := index $fila.EsProyectado $mIdx}}
+                    <td class="text-right {{if $esProy}}celda-proyectada{{end}}" {{if $esProy}}title="🔮 Ingreso Proyectado (Estimado)"{{end}}>
+                        {{formatoMoneda $mVal}}
+                        {{if $esProy}}<span class="badge-proy">P</span>{{end}}
+                    </td>
+                    {{end}}
+                    <td class="text-right" style="font-weight: 700; background: #f8fafc;">{{formatoMoneda .Total}}</td>
+                </tr>
+                {{end}}
+            {{end}}
+            <tr class="fila-total-bloque">
+                <td><strong>TOTAL INGRESOS</strong></td>
+                {{range .Ingresos.Totales}}
+                <td class="text-right"><strong>{{formatoMoneda .}}</strong></td>
+                {{end}}
+                <td class="text-right" style="background: #cbd5e1;"><strong>{{formatoMoneda .Ingresos.TotalGeneral}}</strong></td>
+            </tr>
+
+            <!-- ================= BLOQUE 2: GASTOS ================= -->
+            <tr class="seccion-banner seccion-gastos">
+                <td colspan="14">
+                    <strong>SECCIÓN 2. GASTOS (Fase {{.FaseDescripcion}})</strong>
+                </td>
+            </tr>
+            {{range .Gastos.Filas}}
+                {{if .EsSubtotal}}
+                <tr class="fila-subtotal">
+                    <td style="padding-left: 1.25rem;"><strong>{{.TituloFila}}</strong></td>
+                    {{range $mIdx, $mVal := .Meses}}
+                    <td class="text-right"><strong>{{formatoMoneda $mVal}}</strong></td>
+                    {{end}}
+                    <td class="text-right"><strong>{{formatoMoneda .Total}}</strong></td>
+                </tr>
+                {{else}}
+                <tr>
+                    <td style="padding-left: 1.75rem;">
+                        <span class="badge-tag">R.{{.Rubro}}</span>
+                        <strong style="margin-left: 0.25rem;">TR {{.TipoRecurso}}</strong>
+                        <span style="color: #64748b; font-size: 0.75rem; margin-left: 0.35rem;">{{.NombreRubro}}</span>
+                    </td>
+                    {{range $mIdx, $mVal := .Meses}}
+                    <td class="text-right">{{formatoMoneda $mVal}}</td>
+                    {{end}}
+                    <td class="text-right" style="font-weight: 700; background: #f8fafc;">{{formatoMoneda .Total}}</td>
+                </tr>
+                {{end}}
+            {{end}}
+            <tr class="fila-total-bloque">
+                <td><strong>TOTAL GASTOS ({{.FaseDescripcion}})</strong></td>
+                {{range .Gastos.Totales}}
+                <td class="text-right"><strong>{{formatoMoneda .}}</strong></td>
+                {{end}}
+                <td class="text-right" style="background: #cbd5e1;"><strong>{{formatoMoneda .Gastos.TotalGeneral}}</strong></td>
+            </tr>
+
+            <!-- ================= BLOQUE 3: SALDOS MENSUALES ================= -->
+            <tr class="seccion-banner seccion-saldos">
+                <td colspan="14">
+                    <strong>SECCIÓN 3. SALDOS MENSUALES (Ingresos menos Gastos)</strong>
+                </td>
+            </tr>
+            {{range .Saldos.Filas}}
+                {{if .EsSubtotal}}
+                <tr class="fila-subtotal">
+                    <td style="padding-left: 1.25rem;"><strong>{{.TituloFila}}</strong></td>
+                    {{range $mIdx, $mVal := .Meses}}
+                    <td class="text-right {{if ltZero $mVal}}celda-negativa{{end}}"><strong>{{formatoMoneda $mVal}}</strong></td>
+                    {{end}}
+                    <td class="text-right {{if ltZero .Total}}celda-negativa{{end}}"><strong>{{formatoMoneda .Total}}</strong></td>
+                </tr>
+                {{else}}
+                <tr>
+                    <td style="padding-left: 1.75rem;">
+                        <span class="badge-tag">R.{{.Rubro}}</span>
+                        <strong style="margin-left: 0.25rem;">TR {{.TipoRecurso}}</strong>
+                        <span style="color: #64748b; font-size: 0.75rem; margin-left: 0.35rem;">{{.NombreRubro}}</span>
+                    </td>
+                    {{range $mIdx, $mVal := .Meses}}
+                    <td class="text-right {{if ltZero $mVal}}celda-negativa{{end}}">{{formatoMoneda $mVal}}</td>
+                    {{end}}
+                    <td class="text-right {{if ltZero .Total}}celda-negativa{{end}}" style="font-weight: 700; background: #f8fafc;">{{formatoMoneda .Total}}</td>
+                </tr>
+                {{end}}
+            {{end}}
+            <tr class="fila-total-bloque">
+                <td><strong>SALDO MENSUAL GENERAL</strong></td>
+                {{range .Saldos.Totales}}
+                <td class="text-right {{if ltZero .}}celda-negativa{{end}}"><strong>{{formatoMoneda .}}</strong></td>
+                {{end}}
+                <td class="text-right {{if ltZero .Saldos.TotalGeneral}}celda-negativa{{end}}" style="background: #cbd5e1;"><strong>{{formatoMoneda .Saldos.TotalGeneral}}</strong></td>
+            </tr>
+
+            <!-- ================= BLOQUE 4: FLUJO ACUMULADO ================= -->
+            <tr class="seccion-banner seccion-flujo">
+                <td colspan="14">
+                    <strong>SECCIÓN 4. FLUJO ACUMULADO (Liquidez Progresiva con Saldo Inicial: S/ {{formatoMoneda .LiquidezInicial}})</strong>
+                </td>
+            </tr>
+            {{range .FlujoAcumulado.Filas}}
+                {{if .EsSubtotal}}
+                <tr class="fila-subtotal">
+                    <td style="padding-left: 1.25rem;"><strong>{{.TituloFila}}</strong></td>
+                    {{range $mIdx, $mVal := .Meses}}
+                    <td class="text-right {{if ltZero $mVal}}celda-negativa{{end}}"><strong>{{formatoMoneda $mVal}}</strong></td>
+                    {{end}}
+                    <td class="text-right {{if ltZero .Total}}celda-negativa{{end}}"><strong>{{formatoMoneda .Total}}</strong></td>
+                </tr>
+                {{else}}
+                <tr>
+                    <td style="padding-left: 1.75rem;">
+                        <span class="badge-tag">R.{{.Rubro}}</span>
+                        <strong style="margin-left: 0.25rem;">TR {{.TipoRecurso}}</strong>
+                        <span style="color: #64748b; font-size: 0.75rem; margin-left: 0.35rem;">{{.NombreRubro}}</span>
+                    </td>
+                    {{range $mIdx, $mVal := .Meses}}
+                    <td class="text-right {{if ltZero $mVal}}celda-negativa{{end}}">{{formatoMoneda $mVal}}</td>
+                    {{end}}
+                    <td class="text-right {{if ltZero .Total}}celda-negativa{{end}}" style="font-weight: 700; background: #f8fafc;">{{formatoMoneda .Total}}</td>
+                </tr>
+                {{end}}
+            {{end}}
+            <tr class="fila-total-bloque">
+                <td><strong>FLUJO ACUMULADO GENERAL (Posición de Liquidez)</strong></td>
+                {{range .FlujoAcumulado.Totales}}
+                <td class="text-right {{if ltZero .}}celda-negativa{{end}}"><strong>{{formatoMoneda .}}</strong></td>
+                {{end}}
+                <td class="text-right {{if ltZero .FlujoAcumulado.TotalGeneral}}celda-negativa{{end}}" style="background: #cbd5e1;"><strong>{{formatoMoneda .FlujoAcumulado.TotalGeneral}}</strong></td>
+            </tr>
+
+            {{end}}
+        </tbody>
+    </table>
+</div>
+
+<!-- ================= SECCIÓN 4 DE LA ESPECIFICACIÓN: ALERTAS DE FLUJO ================= -->
+<div style="background: white; border-radius: 10px; border: 1px solid #e2e8f0; padding: 1.25rem; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid #f1f5f9; padding-bottom: 0.75rem;">
+        <div>
+            <h3 style="margin: 0; font-size: 1.1rem; color: #0f172a; font-weight: 700; display: flex; align-items: center; gap: 0.5rem;">
+                🚨 Sección 4. Alertas de Flujo de Caja
+            </h3>
+            <small style="color: #64748b;">
+                Déficit financiero identificado donde el <strong>Gasto Acumulado</strong> supera al <strong>Ingreso Acumulado</strong> (evaluado hasta el Mes {{.MesLimite}})
+            </small>
+        </div>
+        <div>
+            {{if .Alertas}}
+            <span style="background: #fee2e2; color: #991b1b; font-weight: 700; font-size: 0.775rem; padding: 0.25rem 0.65rem; border-radius: 9999px;">
+                {{len .Alertas}} meses con desbalance
+            </span>
+            {{else}}
+            <span style="background: #dcfce7; color: #166534; font-weight: 700; font-size: 0.775rem; padding: 0.25rem 0.65rem; border-radius: 9999px;">
+                Sin alertas
+            </span>
+            {{end}}
+        </div>
+    </div>
+
+    {{if .Alertas}}
+    <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+        {{range .Alertas}}
+        <div class="alerta-card">
+            <div>
+                <strong style="color: #b91c1c; font-size: 0.9rem;">Mes {{.Mes}} ({{.NombreMes}})</strong>
+                <span style="margin: 0 0.5rem; color: #cbd5e1;">|</span>
+                <span class="badge-tag">Rubro {{.Rubro}}</span>
+                <span style="font-weight: 600; margin-left: 0.35rem;">TR {{.TipoRecurso}}</span>
+                <span style="margin: 0 0.5rem; color: #cbd5e1;">|</span>
+                <span style="text-transform: capitalize; color: #475569;">{{.Categoria}}</span>
+            </div>
+            <div style="display: flex; gap: 1.5rem; align-items: center; font-size: 0.825rem;">
+                <div>
+                    <span style="color: #64748b;">Ingreso Acum:</span>
+                    <strong>S/ {{formatoMoneda .IngresoAcumulado}}</strong>
+                </div>
+                <div>
+                    <span style="color: #64748b;">Gasto Acum:</span>
+                    <strong>S/ {{formatoMoneda .GastoAcumulado}}</strong>
+                </div>
+                <div style="background: #fef2f2; border: 1px solid #fecaca; padding: 0.2rem 0.5rem; border-radius: 4px;">
+                    <span style="color: #dc2626; font-weight: 600;">Déficit:</span>
+                    <strong style="color: #b91c1c;">-S/ {{formatoMoneda .Deficit}}</strong>
+                </div>
+            </div>
+        </div>
+        {{end}}
+    </div>
+    {{else}}
+    <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-left: 4px solid #16a34a; border-radius: 6px; padding: 1rem; color: #166534; font-size: 0.85rem;">
+        ✅ <strong>Flujo Financiero Sostenible:</strong> No se detectaron desbalances de liquidez en los rubros y recursos evaluados. Los ingresos acumulados cubren o igualan a los gastos ejecutados en todos los meses hasta el mes {{.MesLimite}}.
+    </div>
+    {{end}}
+</div>

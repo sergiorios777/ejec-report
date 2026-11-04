@@ -1,0 +1,179 @@
+<!-- Fragmento de la tabla de resultados para HTMX -->
+<div id="contenedor-tabla-inner">
+    <!-- Totales de la Consulta Filtrada -->
+    <div style="margin-bottom: 1.25rem;">
+        <div style="font-size: 0.8rem; text-transform: uppercase; font-weight: 700; color: #475569; margin-bottom: 0.5rem; letter-spacing: 0.05em; display: flex; align-items: center; justify-content: space-between;">
+            <span>📊 Totales de la Selección Filtrada ({{.Paginacion.TotalRegistros}} operaciones)</span>
+            <span id="filtro-indicador" class="htmx-indicator" style="font-size: 0.85rem; color: #0284c7; text-transform: none; font-weight: normal;">
+                Filtrando resultados...
+            </span>
+        </div>
+        <div class="totals-filter-grid">
+            <div class="total-box">
+                <div class="title">Total Compromiso</div>
+                <div class="amount">S/. {{formatoMoneda .Totales.Compromiso}}</div>
+            </div>
+            <div class="total-box">
+                <div class="title">Total Devengado</div>
+                <div class="amount">S/. {{formatoMoneda .Totales.Devengado}}</div>
+            </div>
+            <div class="total-box">
+                <div class="title">Total Girado</div>
+                <div class="amount">S/. {{formatoMoneda .Totales.Girado}}</div>
+            </div>
+            <div class="total-box c-d">
+                <div class="title">Saldo C > D (Pendiente)</div>
+                <div class="amount">
+                    {{if gt .Totales.SaldoCompDev 0.0}}+{{end}}S/. {{formatoMoneda .Totales.SaldoCompDev}}
+                </div>
+            </div>
+            <div class="total-box d-g">
+                <div class="title">Saldo D > G (Pendiente)</div>
+                <div class="amount">
+                    {{if gt .Totales.SaldoDevGir 0.0}}+{{end}}S/. {{formatoMoneda .Totales.SaldoDevGir}}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Barra de Estado y Paginación Superior -->
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+        <span style="font-size: 0.88rem; color: #475569; font-weight: 600;">
+            {{if gt .Paginacion.TotalRegistros 0}}
+                Mostrando registros <strong>{{.Paginacion.Desde}}</strong> al <strong>{{.Paginacion.Hasta}}</strong> de <strong>{{.Paginacion.TotalRegistros}}</strong> encontrados
+            {{else}}
+                0 registros encontrados
+            {{end}}
+        </span>
+        {{if gt .Paginacion.TotalPaginas 1}}
+        <div class="pagination-controls">
+            <button type="button" class="btn-page" onclick="cambiarPagina(1)" {{if not .Paginacion.TienePrev}}disabled{{end}}>«</button>
+            <button type="button" class="btn-page" onclick="cambiarPagina({{.Paginacion.PrevPagina}})" {{if not .Paginacion.TienePrev}}disabled{{end}}>‹ Ant</button>
+            <span class="page-info">Pág. {{.Paginacion.PaginaActual}} / {{.Paginacion.TotalPaginas}}</span>
+            <button type="button" class="btn-page" onclick="cambiarPagina({{.Paginacion.NextPagina}})" {{if not .Paginacion.TieneNext}}disabled{{end}}>Sig ›</button>
+            <button type="button" class="btn-page" onclick="cambiarPagina({{.Paginacion.TotalPaginas}})" {{if not .Paginacion.TieneNext}}disabled{{end}}>»</button>
+        </div>
+        {{end}}
+    </div>
+
+    <!-- Contenedor de la Tabla -->
+    <div class="table-container">
+        {{if eq (len .Items) 0}}
+        <div style="text-align: center; padding: 3rem 1rem; color: #64748b;">
+            <p style="font-size: 1.1rem; margin-bottom: 0.5rem;">No se encontraron operaciones con los filtros seleccionados.</p>
+            <small>Prueba seleccionando "Mostrar todos" o cambiando el filtro de rubro/TR/genérica.</small>
+        </div>
+        {{else}}
+        <table>
+            <thead>
+                <tr>
+                    <th class="text-center">Año</th>
+                    <th class="text-center">Expediente SIAF</th>
+                    <th class="text-center">Rubro</th>
+                    <th class="text-center">TR</th>
+                    <th class="text-center">Genérica</th>
+                    <th class="text-right">Compromiso</th>
+                    <th class="text-right">Devengado</th>
+                    <th class="text-right">Girado</th>
+                    <th class="text-right">Saldo C - D</th>
+                    <th class="text-right">Saldo D - G</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{range .Items}}
+                <tr>
+                    <td class="text-center">{{.AnoEje}}</td>
+                    <td class="text-center">
+                        <button type="button" 
+                                class="btn-link-expediente" 
+                                hx-get="/expediente/detalle?exp={{.Expediente}}&rubro={{.Rubro}}&tr={{.TipoRecurso}}" 
+                                hx-target="#modal-detalle-contenido" 
+                                onclick="abrirModalDetalle()" 
+                                title="Ver detalle de clasificadores y metas para Rubro {{.Rubro}} (TR {{.TipoRecurso}})">
+                            {{.Expediente}}
+                        </button>
+                        {{if .TieneEstadoV}}
+                            {{if eq .EstadoVF "F"}}
+                            <span class="badge-f" title="Expediente con registro en Estado 'F' (Firmado)">F</span>
+                            {{else if eq .EstadoVF "V/F"}}
+                            <span class="badge-vf" title="Expediente con registros en Estado 'V' y 'F'">V/F</span>
+                            {{else}}
+                            <span class="badge-v" title="Expediente con registro en Estado 'V' (Verificado)">V</span>
+                            {{end}}
+                        {{end}}
+                    </td>
+                    <td class="text-center">{{.Rubro}}</td>
+                    <td class="text-center">{{.TipoRecurso}}</td>
+                    <td class="text-center"><kbd>{{.Generica}}</kbd></td>
+                    <td class="text-right">{{formatoMoneda .Compromiso}}</td>
+                    <td class="text-right">{{formatoMoneda .Devengado}}</td>
+                    <td class="text-right">{{formatoMoneda .Girado}}</td>
+                    <td class="text-right">
+                        {{if .TieneDiferenciaCompDev}}
+                        <span class="badge-alert">+{{formatoMoneda .SaldoCompDev}}</span>
+                        {{else}}
+                        <span class="badge-ok">{{formatoMoneda .SaldoCompDev}}</span>
+                        {{end}}
+                    </td>
+                    <td class="text-right">
+                        {{if .TieneDiferenciaDevGir}}
+                        <span class="badge-warning">+{{formatoMoneda .SaldoDevGir}}</span>
+                        {{else}}
+                        <span class="badge-ok">{{formatoMoneda .SaldoDevGir}}</span>
+                        {{end}}
+                    </td>
+                </tr>
+                {{end}}
+            </tbody>
+            <tfoot>
+                <tr style="background: #f8fafc; font-weight: 700; border-top: 2px solid #cbd5e1;">
+                    <td colspan="5" style="text-align: right; text-transform: uppercase; font-size: 0.8rem; color: #475569;">
+                        Totales de la Selección:
+                    </td>
+                    <td class="text-right">S/. {{formatoMoneda .Totales.Compromiso}}</td>
+                    <td class="text-right">S/. {{formatoMoneda .Totales.Devengado}}</td>
+                    <td class="text-right">S/. {{formatoMoneda .Totales.Girado}}</td>
+                    <td class="text-right">
+                        {{if gt .Totales.SaldoCompDev 0.0}}
+                        <span class="badge-alert">+{{formatoMoneda .Totales.SaldoCompDev}}</span>
+                        {{else}}
+                        <span class="badge-ok">{{formatoMoneda .Totales.SaldoCompDev}}</span>
+                        {{end}}
+                    </td>
+                    <td class="text-right">
+                        {{if gt .Totales.SaldoDevGir 0.0}}
+                        <span class="badge-warning">+{{formatoMoneda .Totales.SaldoDevGir}}</span>
+                        {{else}}
+                        <span class="badge-ok">{{formatoMoneda .Totales.SaldoDevGir}}</span>
+                        {{end}}
+                    </td>
+                </tr>
+            </tfoot>
+        </table>
+        {{end}}
+    </div>
+
+    <!-- Paginación Inferior -->
+    {{if gt .Paginacion.TotalPaginas 1}}
+    <div class="pagination-bar">
+        <span class="page-info">
+            Página <strong>{{.Paginacion.PaginaActual}}</strong> de <strong>{{.Paginacion.TotalPaginas}}</strong> ({{.Paginacion.TotalRegistros}} operaciones en total)
+        </span>
+        <div class="pagination-controls">
+            <button type="button" class="btn-page" onclick="cambiarPagina(1)" {{if not .Paginacion.TienePrev}}disabled{{end}}>
+                « Primera
+            </button>
+            <button type="button" class="btn-page" onclick="cambiarPagina({{.Paginacion.PrevPagina}})" {{if not .Paginacion.TienePrev}}disabled{{end}}>
+                ‹ Anterior
+            </button>
+            <span class="page-info" style="font-weight: 700; color: #0284c7;">{{.Paginacion.PaginaActual}} / {{.Paginacion.TotalPaginas}}</span>
+            <button type="button" class="btn-page" onclick="cambiarPagina({{.Paginacion.NextPagina}})" {{if not .Paginacion.TieneNext}}disabled{{end}}>
+                Siguiente ›
+            </button>
+            <button type="button" class="btn-page" onclick="cambiarPagina({{.Paginacion.TotalPaginas}})" {{if not .Paginacion.TieneNext}}disabled{{end}}>
+                Última »
+            </button>
+        </div>
+    </div>
+    {{end}}
+</div>

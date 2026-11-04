@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SIAF - Módulo de Flujo de Caja</title>
+    <link rel="stylesheet" href="/static/css/pico.min.css">
+    <script src="/static/js/htmx.min.js"></script>
+    <style>
+        :root {
+            --pico-font-size: 87.5%;
+            --primary: #0284c7;
+            --primary-hover: #0369a1;
+        }
+        body {
+            padding-bottom: 3rem;
+            background-color: #f8fafc;
+        }
+        .header-brand {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1.25rem 0;
+            border-bottom: 1px solid #e2e8f0;
+            margin-bottom: 2rem;
+            background: white;
+            padding-left: 1.5rem;
+            padding-right: 1.5rem;
+            box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05);
+        }
+        .header-title h2 {
+            margin: 0;
+            font-size: 1.35rem;
+            color: #0f172a;
+            font-weight: 700;
+        }
+        .header-title small {
+            color: #64748b;
+            font-size: 0.85rem;
+        }
+        .nav-module-btn {
+            text-decoration: none;
+            font-weight: 700;
+            font-size: 0.85rem;
+            padding: 0.45rem 0.95rem;
+            border-radius: 6px;
+            color: #64748b;
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            transition: all 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+        .nav-module-btn:hover {
+            color: #0284c7;
+            background: #f0f9ff;
+            border-color: #bae6fd;
+        }
+        .nav-module-btn.active {
+            color: #ffffff !important;
+            background: #0284c7 !important;
+            border-color: #0284c7 !important;
+        }
+        .btn-shutdown {
+            background-color: transparent;
+            color: #64748b;
+            border: 1px solid #cbd5e1;
+            font-size: 0.8rem;
+            padding: 0.4rem 0.8rem;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+        .btn-shutdown:hover {
+            color: #ef4444;
+            border-color: #fca5a5;
+            background: #fef2f2;
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+        .stat-card {
+            background: white;
+            border-radius: 10px;
+            padding: 1.1rem;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+        }
+        .stat-card .label {
+            font-size: 0.775rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #64748b;
+            font-weight: 600;
+            margin-bottom: 0.25rem;
+        }
+        .stat-card .value {
+            font-size: 1.45rem;
+            font-weight: 700;
+            color: #0f172a;
+        }
+        .table-container {
+            background: white;
+            border-radius: 10px;
+            border: 1px solid #e2e8f0;
+            overflow-x: auto;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+            margin-bottom: 1.5rem;
+        }
+        table {
+            margin-bottom: 0;
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th {
+            background: #f1f5f9;
+            color: #334155;
+            font-size: 0.775rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            padding: 0.65rem 0.75rem;
+            white-space: nowrap;
+            border-bottom: 2px solid #cbd5e1;
+        }
+        td {
+            padding: 0.55rem 0.75rem;
+            font-size: 0.825rem;
+            vertical-align: middle;
+            border-bottom: 1px solid #f1f5f9;
+        }
+        .text-right { text-align: right; }
+        .text-center { text-align: center; }
+        .badge-tag {
+            background: #e0f2fe;
+            color: #0369a1;
+            font-weight: 700;
+            font-size: 0.75rem;
+            padding: 0.2rem 0.55rem;
+            border-radius: 4px;
+            display: inline-flex;
+            align-items: center;
+        }
+        .badge-proy {
+            background: #fef3c7;
+            color: #92400e;
+            font-weight: 600;
+            font-size: 0.7rem;
+            padding: 0.15rem 0.4rem;
+            border-radius: 3px;
+            margin-left: 0.25rem;
+        }
+        .celda-proyectada {
+            background-color: #fffbeb !important;
+            color: #b45309 !important;
+            font-style: italic;
+            position: relative;
+        }
+        .celda-negativa {
+            background-color: #fef2f2 !important;
+            color: #dc2626 !important;
+            font-weight: 700 !important;
+        }
+        .btn-export {
+            background-color: #10b981;
+            border-color: #10b981;
+            color: white;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.45rem 1rem;
+            border-radius: 6px;
+            text-decoration: none;
+            font-size: 0.85rem;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .btn-export:hover {
+            background-color: #059669;
+            border-color: #059669;
+            color: white;
+        }
+        .seccion-banner {
+            padding: 0.65rem 1rem;
+            font-weight: 700;
+            font-size: 0.9rem;
+            color: white;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .seccion-ingresos { background: #0284c7; }
+        .seccion-gastos { background: #475569; }
+        .seccion-saldos { background: #6366f1; }
+        .seccion-flujo { background: #0f172a; }
+        .fila-subtotal {
+            background-color: #f8fafc;
+            font-weight: 700;
+            color: #1e293b;
+            border-top: 1px solid #e2e8f0;
+            border-bottom: 1px solid #cbd5e1;
+        }
+        .fila-total-bloque {
+            background-color: #e2e8f0;
+            font-weight: 800;
+            color: #0f172a;
+            border-top: 2px solid #94a3b8;
+        }
+        .alerta-card {
+            background: #fff;
+            border: 1px solid #fca5a5;
+            border-left: 4px solid #ef4444;
+            border-radius: 6px;
+            padding: 0.75rem 1rem;
+            margin-bottom: 0.75rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.85rem;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+        }
+    </style>
+</head>
+<body>
+
+    <header class="header-brand">
+        <div style="display: flex; align-items: center; gap: 2rem; flex-wrap: wrap;">
+            <div class="header-title">
+                <h2>Analizador SIAF - Flujo de Caja</h2>
+                <small>Comparación de Ingresos vs. Gastos, Saldos Operativos y Flujo Acumulado</small>
+            </div>
+            <nav style="display: flex; gap: 0.5rem; align-items: center; margin: 0;">
+                <a href="/" class="nav-module-btn">📊 Gastos SIAF</a>
+                <a href="/ingresos" class="nav-module-btn">💰 Ingresos Municipales</a>
+                <a href="/certificados" class="nav-module-btn">📜 Certificados</a>
+                <a href="/flujo" class="nav-module-btn active">📈 Flujo de Caja</a>
+            </nav>
+        </div>
+        <div>
+            <button class="btn-shutdown" 
+                    hx-post="/shutdown" 
+                    hx-confirm="¿Deseas cerrar la aplicación y detener el servicio?"
+                    hx-swap="none"
+                    onclick="setTimeout(() => { document.body.innerHTML = '<div style=\'text-align:center;padding:5rem;\'><h3>Aplicación finalizada</h3><p>Ya puedes cerrar esta ventana.</p></div>'; }, 300);">
+                Cerrar Aplicación
+            </button>
+        </div>
+    </header>
+
+    <main class="container">
+        <!-- Sección 1: Filtros y Sección 2: Botones de Informes -->
+        <div style="background: white; border-radius: 10px; border: 1px solid #e2e8f0; padding: 1.25rem; margin-bottom: 1.5rem; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.75rem;">
+                <div>
+                    <h3 style="margin: 0; font-size: 1.15rem; color: #0f172a; font-weight: 700;">
+                        🔍 Parámetros y Filtros de Evaluación
+                    </h3>
+                    <small style="color: #64748b;">Ajusta el horizonte temporal, rubros, categorías presupuestarias y fase de gasto</small>
+                </div>
+                <!-- Sección 2: Botones de informes -->
+                <div style="display: flex; gap: 0.5rem; align-items: center;">
+                    <button type="button" 
+                            id="btn-exportar-flujo" 
+                            class="btn-export" 
+                            onclick="exportarExcelFlujo()">
+                        📥 Exportar a Excel
+                    </button>
+                </div>
+            </div>
+
+            <form id="form-filtros-flujo" 
+                  hx-get="/flujo/tabla" 
+                  hx-target="#contenedor-matriz-flujo" 
+                  hx-trigger="change"
+                  hx-indicator="#indicador-carga">
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; align-items: end;">
+                    <!-- Año -->
+                    <div>
+                        <label for="filtro-ano" style="font-weight: 600; font-size: 0.775rem;">Año Fiscal</label>
+                        <select id="filtro-ano" name="ano" style="margin: 0; font-size: 0.85rem;">
+                            {{range .AnosDisponibles}}
+                            <option value="{{.}}" {{if eq . $.Filtro.AnoEje}}selected{{end}}>{{.}}</option>
+                            {{else}}
+                            <option value="2026" selected>2026</option>
+                            {{end}}
+                        </select>
+                    </div>
+
+                    <!-- Mes Límite -->
+                    <div>
+                        <label for="filtro-mes-limite" style="font-weight: 600; font-size: 0.775rem;">Mes Límite de Corte</label>
+                        <select id="filtro-mes-limite" name="mesLimite" style="margin: 0; font-size: 0.85rem;">
+                            <option value="12" {{if eq .Filtro.MesLimite 12}}selected{{end}}>12 - Todo el año (Dic)</option>
+                            <option value="1" {{if eq .Filtro.MesLimite 1}}selected{{end}}>1 - Enero</option>
+                            <option value="2" {{if eq .Filtro.MesLimite 2}}selected{{end}}>2 - Febrero</option>
+                            <option value="3" {{if eq .Filtro.MesLimite 3}}selected{{end}}>3 - Marzo</option>
+                            <option value="4" {{if eq .Filtro.MesLimite 4}}selected{{end}}>4 - Abril</option>
+                            <option value="5" {{if eq .Filtro.MesLimite 5}}selected{{end}}>5 - Mayo</option>
+                            <option value="6" {{if eq .Filtro.MesLimite 6}}selected{{end}}>6 - Junio</option>
+                            <option value="7" {{if eq .Filtro.MesLimite 7}}selected{{end}}>7 - Julio</option>
+                            <option value="8" {{if eq .Filtro.MesLimite 8}}selected{{end}}>8 - Agosto</option>
+                            <option value="9" {{if eq .Filtro.MesLimite 9}}selected{{end}}>9 - Setiembre</option>
+                            <option value="10" {{if eq .Filtro.MesLimite 10}}selected{{end}}>10 - Octubre</option>
+                            <option value="11" {{if eq .Filtro.MesLimite 11}}selected{{end}}>11 - Noviembre</option>
+                        </select>
+                    </div>
+
+                    <!-- Rubro -->
+                    <div>
+                        <label for="filtro-rubro" style="font-weight: 600; font-size: 0.775rem;">Rubro Presupuestal</label>
+                        <select id="filtro-rubro" name="rubro" style="margin: 0; font-size: 0.85rem;">
+                            <option value="todos" {{if or (eq .Filtro.Rubro "") (eq .Filtro.Rubro "todos")}}selected{{end}}>Todos los rubros</option>
+                            {{range .RubrosDisponibles}}
+                            <option value="{{.}}" {{if eq . $.Filtro.Rubro}}selected{{end}}>Rubro {{.}}</option>
+                            {{end}}
+                        </select>
+                    </div>
+
+                    <!-- Tipo Recurso -->
+                    <div>
+                        <label for="filtro-tr" style="font-weight: 600; font-size: 0.775rem;">Tipo de Recurso (TR)</label>
+                        <select id="filtro-tr" name="tipoRecurso" style="margin: 0; font-size: 0.85rem;">
+                            <option value="todos" {{if or (eq .Filtro.TipoRecurso "") (eq .Filtro.TipoRecurso "todos")}}selected{{end}}>Todos los recursos</option>
+                            {{range .TiposRecursoDisponibles}}
+                            <option value="{{.}}" {{if eq . $.Filtro.TipoRecurso}}selected{{end}}>TR {{.}}</option>
+                            {{end}}
+                        </select>
+                    </div>
+
+                    <!-- Categoría Presupuestaria -->
+                    <div>
+                        <label for="filtro-cat" style="font-weight: 600; font-size: 0.775rem;">Categoría</label>
+                        <select id="filtro-cat" name="categoria" style="margin: 0; font-size: 0.85rem;">
+                            <option value="todos" {{if or (eq .Filtro.Categoria "") (eq .Filtro.Categoria "todos")}}selected{{end}}>Todas las categorías</option>
+                            <option value="corriente" {{if eq .Filtro.Categoria "corriente"}}selected{{end}}>Gasto Corriente</option>
+                            <option value="capital" {{if eq .Filtro.Categoria "capital"}}selected{{end}}>Gasto de Capital</option>
+                            <option value="deuda" {{if eq .Filtro.Categoria "deuda"}}selected{{end}}>Servicio de la Deuda</option>
+                        </select>
+                    </div>
+
+                    <!-- Fase de Gasto (Girado default vs Devengado) -->
+                    <div>
+                        <label for="filtro-fase" style="font-weight: 600; font-size: 0.775rem; color: #0284c7;">Fase de Gasto</label>
+                        <select id="filtro-fase" name="fase" style="margin: 0; font-size: 0.85rem; font-weight: 700;">
+                            <option value="G" {{if eq .Filtro.FaseGasto "G"}}selected{{end}}>Girado (G) [Salida de Caja]</option>
+                            <option value="D" {{if eq .Filtro.FaseGasto "D"}}selected{{end}}>Devengado (D) [Obligación]</option>
+                        </select>
+                    </div>
+                </div>
+            </form>
+            <div id="indicador-carga" class="htmx-indicator" style="margin-top: 0.5rem; color: #0284c7; font-size: 0.8rem; font-weight: 600;">
+                ⏳ Actualizando cálculos de flujo de caja...
+            </div>
+        </div>
+
+        <!-- Sección 3: Tabla de Resultados y Sección 4: Alertas (Renderizado dinámico) -->
+        <div id="contenedor-matriz-flujo">
+            {{template "flujo_tabla.html" .Matriz}}
+        </div>
+    </main>
+
+    <script>
+        function exportarExcelFlujo() {
+            const form = document.getElementById('form-filtros-flujo');
+            const params = new URLSearchParams(new FormData(form)).toString();
+            window.location.href = '/flujo/exportar?' + params;
+        }
+    </script>
+</body>
+</html>

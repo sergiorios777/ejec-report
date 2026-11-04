@@ -1,0 +1,392 @@
+package server
+
+import (
+	"encoding/json"
+	"fmt"
+	"html/template"
+	"log"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"ejec-report/internal/ingresos"
+)
+
+func (s *Server) handleIngresosIndex(w http.ResponseWriter, r *http.Request) {
+	if err := s.tmpl.ExecuteTemplate(w, "ingresos.html", nil); err != nil {
+		log.Printf("[SERVER ERROR] Error al renderizar ingresos.html: %v", err)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) handleIngresosUpload(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Método no permitido", http.StatusMethodNotAllowed)
+		return
+	}
+
+	if err := r.ParseMultipartForm(50 << 20); err != nil {
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprintf(w, `<div style="background:#fee2e2;border:1px solid #f87171;color:#b91c1c;padding:1rem;border-radius:8px;">
+			<strong>Error al recibir archivo:</strong> %s
+		</div>`, template.HTMLEscapeString(err.Error()))
+		return
+	}
+
+	modo := r.FormValue("modo")
+	if modo == "" {
+		modo = "reemplazar"
+	}
+
+	file, header, err := r.FormFile("archivo")
+	if err != nil {
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprintf(w, `<div style="background:#fee2e2;border:1px solid #f87171;color:#b91c1c;padding:1rem;border-radius:8px;">
+			Por favor selecciona un archivo .xlsx o .ods de ingresos.
+		</div>`)
+		return
+	}
+	defer file.Close()
+
+	if s.repo == nil {
+		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
+		return
+	}
+
+	ctx := r.Context()
+	_, catMapa, err := s.repo.ObtenerCatalogoRecursos(ctx)
+	if err != nil {
+		log.Printf("[DB ERROR] Error obteniendo catálogo MEF: %v", err)
+	}
+
+	_, reglasMapa, err := s.repo.ObtenerReglasDistribucion(ctx)
+	if err != nil {
+		log.Printf("[DB ERROR] Error obteniendo reglas de distribución: %v", err)
+	}
+
+	items, err := ingresos.ProcesarArchivoIngresos(file, header.Filename, catMapa, reglasMapa)
+	if err != nil {
+		log.Printf("[UPLOAD ERROR] Error procesando archivo de ingresos: %v", err)
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprintf(w, `<div style="background:#fee2e2;border:1px solid #f87171;color:#b91c1c;padding:1rem;border-radius:8px;">
+			<strong>Error al procesar archivo:</strong> %s
+		</div>`, template.HTMLEscapeString(err.Error()))
+		return
+	}
+
+	guardados, err := s.repo.GuardarOReemplazarIngresos(ctx, items, modo)
+	if err != nil {
+		log.Printf("[DB ERROR] Error al guardar ingresos en SQLite: %v", err)
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprintf(w, `<div style="background:#fee2e2;border:1px solid #f87171;color:#b91c1c;padding:1rem;border-radius:8px;">
+			<strong>Error al persistir en base de datos:</strong> %s
+		</div>`, template.HTMLEscapeString(err.Error()))
+		return
+	}
+
+	totalAcred := 0.0
+	for _, it := range items {
+		totalAcred += it.MontoAcreditado
+	}
+
+	w.WriteHeader(http.StatusOK)
+	fmt.Fprintf(w, `<div style="background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;padding:1rem;border-radius:8px;display:flex;justify-content:space-between;align-items:center;">
+		<div>
+			<strong style="font-size:1rem;">✓ Archivo '%s' procesado con éxito</strong>
+			<p style="margin:0.25rem 0 0 0;font-size:0.875rem;">Se procesaron <strong>%d</strong> registros (%d guardados/actualizados bajo modo <em>%s</em>). Monto total: <strong>S/. %s</strong></p>
+		</div>
+		<button type="button" onclick="this.parentElement.remove()" style="background:none;border:none;color:#065f46;font-size:1.2rem;cursor:pointer;padding:0;">✕</button>
+	</div>`, template.HTMLEscapeString(header.Filename), len(items), guardados, modo, FormatoMoneda(totalAcred))
+}
+
+func (s *Server) handleIngresosMatriz(w http.ResponseWriter, r *http.Request) {
+	if s.repo == nil {
+		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
+		return
+	}
+
+	ano := r.URL.Query().Get("ano")
+	rubro := r.URL.Query().Get("rubro")
+
+	matriz, err := s.repo.ConsultarMatrizIngresos(r.Context(), ano, rubro)
+	if err != nil {
+		log.Printf("[SERVER ERROR] Error consultando matriz de ingresos: %v", err)
+		http.Error(w, "Error consultando matriz: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if err := s.tmpl.ExecuteTemplate(w, "ingresos_matriz.html", matriz); err != nil {
+		log.Printf("[RENDER ERROR] Error renderizando ingresos_matriz.html: %v", err)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) handleIngresosGraficoDatos(w http.ResponseWriter, r *http.Request) {
+	if s.repo == nil {
+		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
+		return
+	}
+
+	ano := r.URL.Query().Get("ano")
+	rubro := r.URL.Query().Get("rubro")
+	tr := r.URL.Query().Get("tr")
+
+	datos, err := s.repo.ConsultarDatosGrafico(r.Context(), ano, rubro, tr)
+	if err != nil {
+		log.Printf("[SERVER ERROR] Error consultando datos para gráfico: %v", err)
+		http.Error(w, "Error consultando gráfico: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if err := json.NewEncoder(w).Encode(datos); err != nil {
+		log.Printf("[JSON ERROR] Error serializando gráfico: %v", err)
+	}
+}
+
+func (s *Server) handleIngresosTabla(w http.ResponseWriter, r *http.Request) {
+	if s.repo == nil {
+		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
+		return
+	}
+
+	q := r.URL.Query()
+	pagina, _ := strconv.Atoi(q.Get("page"))
+	if pagina < 1 {
+		pagina = 1
+	}
+
+	mes, _ := strconv.Atoi(q.Get("mes"))
+
+	filtro := ingresos.FiltroIngresos{
+		AnoEje:      q.Get("anoEje"),
+		Mes:         mes,
+		Rubro:       q.Get("rubro"),
+		TipoRecurso: q.Get("tipoRecurso"),
+		TipoIngreso:   q.Get("tipoIngreso"),
+		Origen:        q.Get("origen"),
+		EstaEmbargado: q.Get("estaEmbargado"),
+		Busqueda:      q.Get("busqueda"),
+		Pagina:        pagina,
+		PorPagina:     100,
+	}
+
+	res, err := s.repo.ConsultarIngresosPaginados(r.Context(), filtro)
+	if err != nil {
+		log.Printf("[SERVER ERROR] Error consultando tabla de ingresos: %v", err)
+		http.Error(w, "Error consultando tabla: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if err := s.tmpl.ExecuteTemplate(w, "ingresos_tabla.html", res); err != nil {
+		log.Printf("[RENDER ERROR] Error renderizando ingresos_tabla.html: %v", err)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) handleIngresosNuevo(w http.ResponseWriter, r *http.Request) {
+	data := map[string]interface{}{
+		"Item": nil,
+	}
+	if err := s.tmpl.ExecuteTemplate(w, "ingresos_modal.html", data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) handleIngresosEditar(w http.ResponseWriter, r *http.Request) {
+	if s.repo == nil {
+		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
+		return
+	}
+
+	id, _ := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
+	if id <= 0 {
+		http.Error(w, "ID inválido", http.StatusBadRequest)
+		return
+	}
+
+	it, err := s.repo.ObtenerIngresoPorID(r.Context(), id)
+	if err != nil {
+		http.Error(w, "Registro no encontrado: "+err.Error(), http.StatusNotFound)
+		return
+	}
+
+	data := map[string]interface{}{
+		"Item": it,
+	}
+	if err := s.tmpl.ExecuteTemplate(w, "ingresos_modal.html", data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) handleIngresosGuardar(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Método no permitido", http.StatusMethodNotAllowed)
+		return
+	}
+
+	if s.repo == nil {
+		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
+		return
+	}
+
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Formulario inválido", http.StatusBadRequest)
+		return
+	}
+
+	id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
+	mes, _ := strconv.Atoi(r.FormValue("mes"))
+	if mes < 1 || mes > 12 {
+		mes = 1
+	}
+
+	pctCte, _ := strconv.ParseFloat(r.FormValue("porcentajeCorriente"), 64)
+	pctCap, _ := strconv.ParseFloat(r.FormValue("porcentajeCapital"), 64)
+	mAut, _ := strconv.ParseFloat(r.FormValue("montoAutorizado"), 64)
+	mAcred, _ := strconv.ParseFloat(r.FormValue("montoAcreditado"), 64)
+	mCte, _ := strconv.ParseFloat(r.FormValue("montoCorriente"), 64)
+	mCap, _ := strconv.ParseFloat(r.FormValue("montoCapital"), 64)
+
+	rawEmbargado := r.FormValue("estaEmbargado")
+	estaEmbargado := rawEmbargado == "1" || rawEmbargado == "true" || rawEmbargado == "on"
+
+	it := &ingresos.IngresoItem{
+		ID:                  id,
+		AnoEje:              strings.TrimSpace(r.FormValue("anoEje")),
+		Mes:                 mes,
+		TipoIngreso:         ingresos.NormalizarTipoIngreso(r.FormValue("tipoIngreso")),
+		Rubro:               ingresos.NormalizarRubro(r.FormValue("rubro")),
+		TipoRecurso:         strings.ToUpper(strings.TrimSpace(r.FormValue("tipoRecurso"))),
+		RecursoMEF:          strings.TrimSpace(r.FormValue("recursoMEF")),
+		Origen:              ingresos.NormalizarOrigen(r.FormValue("origen")),
+		MontoAutorizado:     mAut,
+		MontoAcreditado:     mAcred,
+		PorcentajeCorriente: pctCte,
+		PorcentajeCapital:   pctCap,
+		MontoCorriente:      mCte,
+		MontoCapital:        mCap,
+		EsAjusteManual:      r.FormValue("esAjusteManual") == "1",
+		NombreCuenta:        strings.TrimSpace(r.FormValue("nombreCuenta")),
+		EstaEmbargado:       estaEmbargado,
+	}
+
+	if err := s.repo.GuardarIngresoManual(r.Context(), it); err != nil {
+		log.Printf("[DB ERROR] Error guardando ingreso manual: %v", err)
+		http.Error(w, "Error guardando ingreso: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	// Devolver la tabla actualizada
+	res, _ := s.repo.ConsultarIngresosPaginados(r.Context(), ingresos.FiltroIngresos{
+		AnoEje:    it.AnoEje,
+		Pagina:    1,
+		PorPagina: 100,
+	})
+	_ = s.tmpl.ExecuteTemplate(w, "ingresos_tabla.html", res)
+}
+
+func (s *Server) handleIngresosEliminar(w http.ResponseWriter, r *http.Request) {
+	if s.repo == nil {
+		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
+		return
+	}
+
+	id, _ := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
+	if id <= 0 {
+		http.Error(w, "ID inválido", http.StatusBadRequest)
+		return
+	}
+
+	if err := s.repo.EliminarIngreso(r.Context(), id); err != nil {
+		log.Printf("[DB ERROR] Error eliminando ingreso %d: %v", id, err)
+		http.Error(w, "Error eliminando ingreso: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	res, _ := s.repo.ConsultarIngresosPaginados(r.Context(), ingresos.FiltroIngresos{
+		Pagina:    1,
+		PorPagina: 100,
+	})
+	_ = s.tmpl.ExecuteTemplate(w, "ingresos_tabla.html", res)
+}
+
+func (s *Server) handleIngresosReglas(w http.ResponseWriter, r *http.Request) {
+	if s.repo == nil {
+		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
+		return
+	}
+
+	if r.Method == http.MethodPost {
+		if err := r.ParseForm(); err == nil {
+			pctCte, _ := strconv.ParseFloat(r.FormValue("porcentajeCorriente"), 64)
+			pctCap, _ := strconv.ParseFloat(r.FormValue("porcentajeCapital"), 64)
+			regla := &ingresos.ReglaDistribucion{
+				Rubro:               ingresos.NormalizarRubro(r.FormValue("rubro")),
+				TipoRecurso:         strings.ToUpper(strings.TrimSpace(r.FormValue("tipoRecurso"))),
+				PorcentajeCorriente: pctCte,
+				PorcentajeCapital:   pctCap,
+				Descripcion:         strings.TrimSpace(r.FormValue("descripcion")),
+			}
+			if err := s.repo.GuardarReglaDistribucion(r.Context(), regla); err != nil {
+				log.Printf("[DB ERROR] Error guardando regla de distribución: %v", err)
+			}
+		}
+	}
+
+	reglas, _, err := s.repo.ObtenerReglasDistribucion(r.Context())
+	if err != nil {
+		http.Error(w, "Error obteniendo reglas: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	data := map[string]interface{}{
+		"Reglas": reglas,
+	}
+	if err := s.tmpl.ExecuteTemplate(w, "ingresos_reglas_modal.html", data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) handleIngresosExportar(w http.ResponseWriter, r *http.Request) {
+	if s.repo == nil {
+		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
+		return
+	}
+
+	q := r.URL.Query()
+	mes, _ := strconv.Atoi(q.Get("mes"))
+
+	anoEje := strings.TrimSpace(q.Get("anoEje"))
+	if anoEje == "" || anoEje == "todos" {
+		anoEje = "2026"
+	}
+
+	filtro := ingresos.FiltroIngresos{
+		AnoEje:        q.Get("anoEje"),
+		Mes:           mes,
+		Rubro:         q.Get("rubro"),
+		TipoRecurso:   q.Get("tipoRecurso"),
+		TipoIngreso:   q.Get("tipoIngreso"),
+		Origen:        q.Get("origen"),
+		EstaEmbargado: q.Get("estaEmbargado"),
+		EsProyectado:  q.Get("esProyectado"),
+		Busqueda:      q.Get("busqueda"),
+	}
+
+	items, err := s.repo.ConsultarIngresosParaExportar(r.Context(), filtro)
+	if err != nil {
+		log.Printf("[SERVER ERROR] Error consultando ingresos para exportar: %v", err)
+		http.Error(w, "Error consultando ingresos: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	nombreArchivo := fmt.Sprintf("Ingresos_Municipales_%s.xlsx", anoEje)
+	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", nombreArchivo))
+
+	if err := ingresos.ExportarIngresosExcel(items, anoEje, w); err != nil {
+		log.Printf("[SERVER ERROR] Error exportando archivo Excel de ingresos: %v", err)
+	}
+}
+

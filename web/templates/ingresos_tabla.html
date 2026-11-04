@@ -1,0 +1,148 @@
+<!-- Totales del Filtro de Ingresos -->
+<div class="totals-filter-grid">
+    <div class="total-box">
+        <div class="title">Total Registros</div>
+        <div class="amount">{{.Paginacion.TotalRegistros}}</div>
+    </div>
+    <div class="total-box">
+        <div class="title">Monto Acreditado Total</div>
+        <div class="amount" style="color: #0284c7;">S/. {{formatoMoneda .TotalAcreditado}}</div>
+    </div>
+    <div class="total-box">
+        <div class="title">Gasto Corriente Calculado</div>
+        <div class="amount" style="color: #10b981;">S/. {{formatoMoneda .TotalCorriente}}</div>
+    </div>
+    <div class="total-box">
+        <div class="title">Gasto de Capital Calculado</div>
+        <div class="amount" style="color: #8b5cf6;">S/. {{formatoMoneda .TotalCapital}}</div>
+    </div>
+</div>
+
+<!-- Tabla Detallada de Ingresos Paginada -->
+<div class="table-container">
+    <table style="font-size: 0.85rem;">
+        <thead>
+            <tr>
+                <th>Año</th>
+                <th class="text-center">Mes</th>
+                <th class="text-center">Tipo</th>
+                <th>Rubro</th>
+                <th>TR</th>
+                <th>Recurso MEF</th>
+                <th class="text-center">Origen</th>
+                <th>Cuenta / Estado</th>
+                <th class="text-right">M. Acreditado</th>
+                <th class="text-right">% Cte</th>
+                <th class="text-right">Monto Corriente</th>
+                <th class="text-right">% Cap</th>
+                <th class="text-right">Monto Capital</th>
+                <th class="text-center">Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range .Items}}
+            <tr>
+                <td style="font-weight: 600;">{{.AnoEje}}</td>
+                <td class="text-center">
+                    <span style="font-weight: 700; color: #475569;">{{.NombreMes}}</span>
+                    <small style="color: #94a3b8;">({{.Mes}})</small>
+                </td>
+                <td class="text-center">
+                    {{if eq .TipoIngreso "A"}}
+                        <span class="badge-tag" style="background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd;" title="Asignación">A - Asig</span>
+                    {{else if eq .TipoIngreso "I"}}
+                        <span class="badge-tag" style="background: #fef3c7; color: #b45309; border: 1px solid #fde68a;" title="Interés">I - Int</span>
+                    {{else if eq .TipoIngreso "S"}}
+                        <span class="badge-tag" style="background: #f3e8ff; color: #7e22ce; border: 1px solid #e9d5ff;" title="Saldo de Balance">S - Saldo</span>
+                    {{else}}
+                        <span class="badge-tag">{{.TipoIngreso}}</span>
+                    {{end}}
+                </td>
+                <td style="font-weight: 700; color: #0284c7;">RB {{.Rubro}}</td>
+                <td style="font-weight: 700;">TR {{.TipoRecurso}}</td>
+                <td style="color: #64748b;">{{if .RecursoMEF}}{{.RecursoMEF}}{{else}}<span style="color:#cbd5e1;">-</span>{{end}}</td>
+                <td class="text-center">
+                    {{if eq .Origen "CUT"}}
+                        <span style="background: #ecfdf5; color: #047857; font-size: 0.75rem; font-weight: 700; padding: 0.15rem 0.45rem; border-radius: 4px; border: 1px solid #a7f3d0;">CUT</span>
+                    {{else if eq .Origen "BN"}}
+                        <span style="background: #eff6ff; color: #1d4ed8; font-size: 0.75rem; font-weight: 700; padding: 0.15rem 0.45rem; border-radius: 4px; border: 1px solid #bfdbfe;">BN</span>
+                    {{else}}
+                        <span style="background: #fdf2f8; color: #be185d; font-size: 0.75rem; font-weight: 700; padding: 0.15rem 0.45rem; border-radius: 4px; border: 1px solid #fbcfe8;">BP</span>
+                    {{end}}
+                </td>
+                <td>
+                    <div style="font-weight: 600; color: #334155; font-size: 0.8rem; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="{{.NombreCuenta}}">
+                        {{if .NombreCuenta}}{{.NombreCuenta}}{{else}}<span style="color:#94a3b8;">-</span>{{end}}
+                    </div>
+                    {{if .EstaEmbargado}}
+                        <span style="background: #fee2e2; color: #b91c1c; border: 1px solid #f87171; font-size: 0.7rem; font-weight: 800; padding: 0.1rem 0.4rem; border-radius: 4px; display: inline-block; margin-top: 0.15rem;">
+                            🔒 Embargado
+                        </span>
+                    {{end}}
+                </td>
+                <td class="text-right" style="font-weight: 800; color: #0f172a;">
+                    S/. {{formatoMoneda .MontoAcreditado}}
+                </td>
+                <td class="text-right" style="color: #64748b; font-size: 0.8rem;">
+                    {{printf "%.1f" .PorcentajeCorriente}}%
+                </td>
+                <td class="text-right" style="color: #059669; font-weight: 600;">
+                    S/. {{formatoMoneda .MontoCorriente}}
+                </td>
+                <td class="text-right" style="color: #64748b; font-size: 0.8rem;">
+                    {{printf "%.1f" .PorcentajeCapital}}%
+                </td>
+                <td class="text-right" style="color: #7c3aed; font-weight: 600;">
+                    S/. {{formatoMoneda .MontoCapital}}
+                </td>
+                <td class="text-center" style="white-space: nowrap;">
+                    <button type="button" 
+                            class="btn-drilldown" 
+                            style="padding: 0.2rem 0.5rem; font-size: 0.75rem;" 
+                            hx-get="/ingresos/editar?id={{.ID}}" 
+                            hx-target="#modal-ingreso-contenido" 
+                            onclick="abrirModalIngreso()">
+                        ✏️ Editar
+                    </button>
+                    <button type="button" 
+                            class="btn-shutdown" 
+                            style="padding: 0.2rem 0.5rem; font-size: 0.75rem; margin-left: 0.25rem;" 
+                            hx-delete="/ingresos/eliminar?id={{.ID}}" 
+                            hx-confirm="¿Estás seguro de eliminar este registro de ingreso?" 
+                            hx-target="#seccion-tabla" 
+                            hx-indicator="#filtro-indicador">
+                        🗑️
+                    </button>
+                    {{if .EsAjusteManual}}
+                        <span title="Ajuste manual personalizado" style="font-size: 0.8rem; margin-left: 0.25rem; cursor: help;">⚙️</span>
+                    {{end}}
+                </td>
+            </tr>
+            {{else}}
+            <tr>
+                <td colspan="14" style="text-align: center; color: #94a3b8; padding: 2.5rem;">
+                    No se encontraron registros de ingresos que coincidan con los filtros aplicados.
+                </td>
+            </tr>
+            {{end}}
+        </tbody>
+    </table>
+</div>
+
+<!-- Barra de Paginación -->
+{{if gt .Paginacion.TotalPaginas 1}}
+<div class="pagination-bar">
+    <div class="page-info">
+        Mostrando {{.Paginacion.Desde}} - {{.Paginacion.Hasta}} de {{.Paginacion.TotalRegistros}} registros
+    </div>
+    <div class="pagination-controls">
+        <button type="button" class="btn-page" {{if not .Paginacion.TienePrev}}disabled{{end}} onclick="cambiarPaginaIngresos({{.Paginacion.PrevPagina}})">
+            ◀ Anterior
+        </button>
+        <span class="page-info">Página {{.Paginacion.PaginaActual}} de {{.Paginacion.TotalPaginas}}</span>
+        <button type="button" class="btn-page" {{if not .Paginacion.TieneNext}}disabled{{end}} onclick="cambiarPaginaIngresos({{.Paginacion.NextPagina}})">
+            Siguiente ▶
+        </button>
+    </div>
+</div>
+{{end}}

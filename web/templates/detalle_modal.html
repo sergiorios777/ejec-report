@@ -1,0 +1,100 @@
+<!-- Fragmento de detalle de Expediente SIAF para modal HTMX -->
+<div id="modal-detalle-inner">
+    <!-- Encabezado con información del expediente -->
+    <div style="display: flex; justify-content: space-between; align-items: center; background: #f1f5f9; padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem; border: 1px solid #e2e8f0; flex-wrap: wrap; gap: 0.5rem;">
+        <div>
+            <span style="font-size: 0.85rem; color: #64748b; font-weight: 600; text-transform: uppercase;">Expediente SIAF:</span>
+            <strong style="font-size: 1.15rem; color: #0284c7; margin-left: 0.35rem;">{{.Expediente}}</strong>
+            {{if .AnoEje}}
+            <span style="margin-left: 0.75rem; font-size: 0.85rem; color: #475569;">Año: <strong>{{.AnoEje}}</strong></span>
+            {{end}}
+        </div>
+        <div style="font-size: 0.85rem; color: #475569;">
+            {{if .Rubro}}
+            <span style="background: white; border: 1px solid #cbd5e1; padding: 0.2rem 0.5rem; border-radius: 4px; margin-right: 0.5rem;">Rubro: <strong>{{.Rubro}}</strong></span>
+            {{end}}
+            {{if .TipoRecurso}}
+            <span style="background: white; border: 1px solid #cbd5e1; padding: 0.2rem 0.5rem; border-radius: 4px;">TR: <strong>{{.TipoRecurso}}</strong></span>
+            {{end}}
+        </div>
+    </div>
+
+    {{if eq (len .Items) 0}}
+    <div style="text-align: center; padding: 2.5rem 1rem; color: #64748b;">
+        <p style="font-size: 1rem; margin-bottom: 0.25rem;">No se encontraron registros de detalle para este expediente.</p>
+        <small>Es posible que los datos hayan sido importados con una versión previa de la base de datos. Por favor recarga el archivo Formato A.</small>
+    </div>
+    {{else}}
+    <div class="table-container" style="max-height: 55vh; overflow-y: auto;">
+        <table>
+            <thead>
+                <tr>
+                    <th class="text-center">Clasificador</th>
+                    <th class="text-center">Meta</th>
+                    <th class="text-right">Monto (S/.)</th>
+                    <th class="text-right">Compromiso</th>
+                    <th class="text-right">Devengado</th>
+                    <th class="text-right">Girado</th>
+                    <th class="text-right">Saldo C - D</th>
+                    <th class="text-right">Saldo D - G</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{range .Items}}
+                <tr>
+                    <td class="text-center" style="font-family: monospace; font-size: 0.9rem; font-weight: 600; color: #1e293b;">
+                        {{.Clasificador}}
+                    </td>
+                    <td class="text-center">
+                        <kbd style="padding: 0.15rem 0.45rem; font-size: 0.85rem;">{{.SecFunc}}</kbd>
+                    </td>
+                    <td class="text-right" style="font-weight: 600;">{{formatoMoneda .Monto}}</td>
+                    <td class="text-right">{{formatoMoneda .Compromiso}}</td>
+                    <td class="text-right">{{formatoMoneda .Devengado}}</td>
+                    <td class="text-right">{{formatoMoneda .Girado}}</td>
+                    <td class="text-right">
+                        {{if .TieneDiferenciaCompDev}}
+                        <span class="badge-alert">+{{formatoMoneda .SaldoCompDev}}</span>
+                        {{else}}
+                        <span class="badge-ok">{{formatoMoneda .SaldoCompDev}}</span>
+                        {{end}}
+                    </td>
+                    <td class="text-right">
+                        {{if .TieneDiferenciaDevGir}}
+                        <span class="badge-warning">+{{formatoMoneda .SaldoDevGir}}</span>
+                        {{else}}
+                        <span class="badge-ok">{{formatoMoneda .SaldoDevGir}}</span>
+                        {{end}}
+                    </td>
+                </tr>
+                {{end}}
+            </tbody>
+            <tfoot>
+                <tr style="background: #f8fafc; font-weight: 700; border-top: 2px solid #cbd5e1;">
+                    <td colspan="2" style="text-align: right; text-transform: uppercase; font-size: 0.8rem; color: #475569;">
+                        Total del Expediente:
+                    </td>
+                    <td class="text-right">S/. {{formatoMoneda .Totales.Monto}}</td>
+                    <td class="text-right">S/. {{formatoMoneda .Totales.Compromiso}}</td>
+                    <td class="text-right">S/. {{formatoMoneda .Totales.Devengado}}</td>
+                    <td class="text-right">S/. {{formatoMoneda .Totales.Girado}}</td>
+                    <td class="text-right">
+                        {{if gt .Totales.SaldoCompDev 0.0}}
+                        <span class="badge-alert">+{{formatoMoneda .Totales.SaldoCompDev}}</span>
+                        {{else}}
+                        <span class="badge-ok">{{formatoMoneda .Totales.SaldoCompDev}}</span>
+                        {{end}}
+                    </td>
+                    <td class="text-right">
+                        {{if gt .Totales.SaldoDevGir 0.0}}
+                        <span class="badge-warning">+{{formatoMoneda .Totales.SaldoDevGir}}</span>
+                        {{else}}
+                        <span class="badge-ok">{{formatoMoneda .Totales.SaldoDevGir}}</span>
+                        {{end}}
+                    </td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+    {{end}}
+</div>

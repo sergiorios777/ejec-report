@@ -1,0 +1,32 @@
+# Binarios y compilaciones
+/dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+siaf_analizador_linux
+siaf_analizador.exe
+
+# Base de datos SQLite local y temporales
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+siaf_datos.db
+
+# Archivos de datos pesados / muestras locales
+*.xlsx
+*.csv
+
+# Artefactos de pruebas y profiling de Go
+*.test
+*.out
+
+# Editores y SO
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*~
