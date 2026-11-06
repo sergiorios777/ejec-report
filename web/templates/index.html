@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SIAF - Analizador de Ejecución Presupuestaria</title>
     <link rel="stylesheet" href="/static/css/pico.min.css">
+    <link rel="stylesheet" href="/static/css/app.css">
     <script src="/static/js/htmx.min.js"></script>
     <style>
         :root {
@@ -640,6 +641,8 @@
             }
 
             .header-brand,
+            .app-topbar,
+            .app-sidebar,
             #seccion-carga,
             .btn-shutdown,
             .no-print,
@@ -648,6 +651,11 @@
             #vista-analisis-expedientes,
             dialog#modal-detalle {
                 display: none !important;
+            }
+
+            .app-content {
+                padding: 0 !important;
+                max-width: 100% !important;
             }
 
             #vista-resumen-ejecutivo {
@@ -689,30 +697,13 @@
 </head>
 
 <body>
+    <div class="app-wrapper">
+        {{template "topbar" .}}
 
-    <header class="header-brand">
-        <div style="display: flex; align-items: center; gap: 2rem; flex-wrap: wrap;">
-            <div class="header-title">
-                <h2>Analizador SIAF - Formato A</h2>
-                <small>Auditoría de Saldos y Fases de Gasto (Compromiso, Devengado, Girado)</small>
-            </div>
-            <nav style="display: flex; gap: 0.5rem; align-items: center; margin: 0;">
-                <a href="/ingresos" class="nav-module-btn">💰 Ingresos Municipales</a>
-                <a href="/" class="nav-module-btn active">📊 Gastos SIAF</a>
-                <a href="/certificados" class="nav-module-btn">📜 Certificados</a>
-                <a href="/flujo" class="nav-module-btn">📈 Flujo de Caja</a>
-            </nav>
-        </div>
-        <div>
-            <button class="btn-shutdown" hx-post="/shutdown"
-                hx-confirm="¿Deseas cerrar la aplicación y detener el servicio?" hx-swap="none"
-                onclick="setTimeout(() => { document.body.innerHTML = '<div style=\'text-align:center;padding:5rem;\'><h3>Aplicación finalizada</h3><p>Ya puedes cerrar esta ventana.</p></div>'; }, 300);">
-                Cerrar Aplicación
-            </button>
-        </div>
-    </header>
+        <div class="app-container">
+            {{template "sidebar" .}}
 
-    <main class="container">
+            <main class="app-content">
         <!-- Zona de Carga Inicial -->
         <section id="seccion-carga" style="margin-bottom: 2rem;">
             <form id="form-upload" hx-post="/upload" hx-encoding="multipart/form-data" hx-target="#contenido-resultados"
@@ -769,7 +760,9 @@
             </div>
             {{end}}
         </section>
-    </main>
+            </main>
+        </div>
+    </div>
 
     <!-- Modal Emergente de Detalle de Expediente -->
     <dialog id="modal-detalle">

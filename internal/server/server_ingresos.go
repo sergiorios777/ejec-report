@@ -13,7 +13,10 @@ import (
 )
 
 func (s *Server) handleIngresosIndex(w http.ResponseWriter, r *http.Request) {
-	if err := s.tmpl.ExecuteTemplate(w, "ingresos.html", nil); err != nil {
+	data := map[string]interface{}{
+		"ModuloActivo": "ingresos",
+	}
+	if err := s.tmpl.ExecuteTemplate(w, "ingresos.html", data); err != nil {
 		log.Printf("[SERVER ERROR] Error al renderizar ingresos.html: %v", err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
@@ -83,6 +86,8 @@ func (s *Server) handleIngresosUpload(w http.ResponseWriter, r *http.Request) {
 		</div>`, template.HTMLEscapeString(err.Error()))
 		return
 	}
+
+	_ = s.repo.RegistrarCarga(ctx, "ingresos_modelo", header.Filename, guardados, "OK", "")
 
 	totalAcred := 0.0
 	for _, it := range items {

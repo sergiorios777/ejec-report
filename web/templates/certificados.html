@@ -1,10 +1,12 @@
 <!DOCTYPE html>
 <html lang="es" data-theme="light">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SIAF - Módulo de Certificados y Compromiso Anual</title>
     <link rel="stylesheet" href="/static/css/pico.min.css">
+    <link rel="stylesheet" href="/static/css/app.css">
     <script src="/static/js/htmx.min.js"></script>
     <script src="/static/js/chart.min.js"></script>
     <style>
@@ -13,10 +15,12 @@
             --primary: #0284c7;
             --primary-hover: #0369a1;
         }
+
         body {
             padding-bottom: 3rem;
             background-color: #f8fafc;
         }
+
         .header-brand {
             display: flex;
             justify-content: space-between;
@@ -29,16 +33,19 @@
             padding-right: 1.5rem;
             box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05);
         }
+
         .header-title h2 {
             margin: 0;
             font-size: 1.35rem;
             color: #0f172a;
             font-weight: 700;
         }
+
         .header-title small {
             color: #64748b;
             font-size: 0.85rem;
         }
+
         .nav-module-btn {
             text-decoration: none;
             font-weight: 700;
@@ -53,16 +60,19 @@
             align-items: center;
             gap: 0.35rem;
         }
+
         .nav-module-btn:hover {
             color: #0284c7;
             background: #f0f9ff;
             border-color: #bae6fd;
         }
+
         .nav-module-btn.active {
             color: #ffffff !important;
             background: #0284c7 !important;
             border-color: #0284c7 !important;
         }
+
         .drop-zone {
             border: 2px dashed #94a3b8;
             border-radius: 12px;
@@ -71,30 +81,36 @@
             background: #ffffff;
             transition: all 0.2s ease;
             cursor: pointer;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
         }
-        .drop-zone:hover, .drop-zone.dragover {
+
+        .drop-zone:hover,
+        .drop-zone.dragover {
             border-color: #0284c7;
             background: #f0f9ff;
         }
+
         .drop-zone-icon {
             font-size: 2.5rem;
             margin-bottom: 0.5rem;
             color: #0284c7;
         }
+
         .stats-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
             gap: 1rem;
             margin-bottom: 1.5rem;
         }
+
         .stat-card {
             background: white;
             border-radius: 10px;
             padding: 1.1rem;
             border: 1px solid #e2e8f0;
-            box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
         }
+
         .stat-card .label {
             font-size: 0.775rem;
             text-transform: uppercase;
@@ -103,28 +119,34 @@
             font-weight: 700;
             margin-bottom: 0.35rem;
         }
+
         .stat-card .value {
             font-size: 1.5rem;
             font-weight: 700;
             color: #0f172a;
         }
+
         .table-container {
             background: white;
             border-radius: 10px;
             border: 1px solid #e2e8f0;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
             overflow-x: auto;
             margin-bottom: 1.5rem;
         }
+
         table {
             margin-bottom: 0;
             width: 100%;
             border-collapse: collapse;
         }
-        th, td {
+
+        th,
+        td {
             padding: 0.65rem 0.85rem;
             border-bottom: 1px solid #f1f5f9;
         }
+
         th {
             background-color: #f8fafc;
             color: #475569;
@@ -133,12 +155,15 @@
             text-transform: uppercase;
             letter-spacing: 0.04em;
         }
+
         .text-right {
             text-align: right;
         }
+
         .text-center {
             text-align: center;
         }
+
         .btn-shutdown {
             background-color: #fee2e2 !important;
             color: #b91c1c !important;
@@ -151,10 +176,12 @@
             transition: all 0.15s ease;
             margin: 0;
         }
+
         .btn-shutdown:hover {
             background-color: #fecaca !important;
             color: #991b1b !important;
         }
+
         .badge-tag {
             background-color: #0f172a;
             color: white;
@@ -165,6 +192,7 @@
             text-transform: uppercase;
             letter-spacing: 0.05em;
         }
+
         .btn-drilldown {
             background-color: #e0f2fe;
             color: #0284c7;
@@ -177,11 +205,13 @@
             margin: 0;
             transition: all 0.15s ease;
         }
+
         .btn-drilldown:hover {
             background-color: #0284c7;
             color: white;
             border-color: #0284c7;
         }
+
         .btn-drilldown-ca {
             background-color: #fef3c7;
             color: #92400e;
@@ -198,11 +228,13 @@
             align-items: center;
             gap: 0.25rem;
         }
+
         .btn-drilldown-ca:hover {
             background-color: #d97706;
             color: white;
             border-color: #d97706;
         }
+
         .btn-drilldown-exp {
             background-color: #f0fdf4;
             color: #166534;
@@ -219,11 +251,13 @@
             align-items: center;
             gap: 0.25rem;
         }
+
         .btn-drilldown-exp:hover {
             background-color: #166534;
             color: white;
             border-color: #166534;
         }
+
         .btn-export-pdf {
             background-color: #ef4444;
             color: white;
@@ -237,11 +271,13 @@
             align-items: center;
             gap: 0.35rem;
         }
+
         .btn-export-pdf:hover {
             background-color: #dc2626;
             color: white;
             border-color: #b91c1c;
         }
+
         .btn-link-expediente {
             color: #0284c7;
             text-decoration: underline;
@@ -252,9 +288,11 @@
             padding: 0;
             font-size: inherit;
         }
+
         .btn-link-expediente:hover {
             color: #0369a1;
         }
+
         .btn-pagination {
             background: white;
             border: 1px solid #cbd5e1;
@@ -267,14 +305,17 @@
             margin: 0;
             transition: all 0.15s ease;
         }
+
         .btn-pagination:hover:not(:disabled) {
             background: #f1f5f9;
             color: #0f172a;
         }
+
         .btn-pagination:disabled {
             opacity: 0.5;
             cursor: not-allowed;
         }
+
         /* Pestañas de Navegación */
         .nav-tabs-container {
             display: flex;
@@ -283,6 +324,7 @@
             border-bottom: 2px solid #e2e8f0;
             padding-bottom: 0;
         }
+
         .nav-tab-btn {
             background: none;
             border: none;
@@ -296,29 +338,34 @@
             margin: 0;
             transition: all 0.2s ease;
         }
+
         .nav-tab-btn:hover {
             color: #0284c7;
             background-color: #f1f5f9;
         }
+
         .nav-tab-btn.active {
             color: #0284c7;
             border-bottom-color: #0284c7;
             background-color: #f0f9ff;
         }
+
         .filter-card {
             background: white;
             border-radius: 10px;
             padding: 1.2rem;
             border: 1px solid #e2e8f0;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
             margin-bottom: 1.5rem;
         }
+
         /* Modal */
         dialog#modal-detalle-cert {
             align-items: center;
             justify-content: center;
             padding: 1rem;
         }
+
         dialog#modal-detalle-cert article {
             max-width: 1100px;
             width: 95vw;
@@ -331,6 +378,7 @@
             border-radius: 12px;
             border: 1px solid #cbd5e1;
         }
+
         dialog#modal-detalle-cert header {
             display: flex;
             justify-content: space-between;
@@ -340,12 +388,14 @@
             background: #ffffff;
             border-bottom: 1px solid #e2e8f0;
         }
+
         .modal-body {
             padding: 1.25rem 1.5rem;
             overflow-y: auto;
             flex: 1;
             background: #f8fafc;
         }
+
         .btn-modal-close {
             background: none !important;
             border: none !important;
@@ -356,344 +406,398 @@
             padding: 0.25rem 0.5rem !important;
             margin: 0 !important;
         }
+
         .btn-modal-close:hover {
             color: #0f172a;
         }
+
         /* Resumen Retráctil */
         details.resumen-retractil summary {
             cursor: pointer;
             user-select: none;
             transition: background 0.15s ease;
         }
+
         details.resumen-retractil summary:hover {
             background-color: #f1f5f9 !important;
         }
+
         details.resumen-retractil summary::-webkit-details-marker {
             margin-right: 0.5rem;
         }
     </style>
 </head>
+
 <body>
+    <div class="app-wrapper">
+        {{template "topbar" .}}
 
-    <header class="header-brand">
-        <div style="display: flex; align-items: center; gap: 2rem; flex-wrap: wrap;">
-            <div class="header-title">
-                <h2>Módulo de Certificados y Compromiso Anual</h2>
-                <small>Ejecución Presupuestaria Integral (CE, CA, C, D, G) y Saldos por Etapa</small>
-            </div>
-            <nav style="display: flex; gap: 0.5rem; align-items: center; margin: 0;">
-                <a href="/" class="nav-module-btn">📊 Gastos SIAF</a>
-                <a href="/ingresos" class="nav-module-btn">💰 Ingresos Municipales</a>
-                <a href="/certificados" class="nav-module-btn active">📜 Certificados</a>
-                <a href="/flujo" class="nav-module-btn">📈 Flujo de Caja</a>
-            </nav>
-        </div>
-        <div>
-            <button class="btn-shutdown" 
-                    hx-post="/shutdown" 
-                    hx-confirm="¿Deseas cerrar la aplicación y detener el servicio?"
-                    hx-swap="none"
-                    onclick="setTimeout(() => { document.body.innerHTML = '<div style=\'text-align:center;padding:5rem;\'><h3>Aplicación finalizada</h3><p>Ya puedes cerrar esta ventana.</p></div>'; }, 300);">
-                Cerrar Aplicación
-            </button>
-        </div>
-    </header>
+        <div class="app-container">
+            {{template "sidebar" .}}
 
-    <main class="container">
-        <!-- Zona de Carga CSV HOGI MEF -->
-        <section id="seccion-carga-cert" style="margin-bottom: 1.75rem;">
-            <form id="form-upload-cert" 
-                  hx-post="/certificados/upload" 
-                  hx-encoding="multipart/form-data" 
-                  hx-target="#mensaje-upload-cert" 
-                  hx-indicator="#indicador-carga-cert"
-                  hx-on::after-request="if(event.detail.successful){ htmx.trigger(document.body, 'certificadosActualizados'); setTimeout(() => window.location.reload(), 1200); }">
-                
-                <input type="file" id="file-input-cert" name="archivo" accept=".csv" style="display:none;" onchange="manejarSeleccionCertificado(this)">
+            <main class="app-content">
+                <!-- Zona de Carga CSV HOGI MEF -->
+                <section id="seccion-carga-cert" style="margin-bottom: 1.75rem;">
+                    <form id="form-upload-cert" hx-post="/certificados/upload" hx-encoding="multipart/form-data"
+                        hx-target="#mensaje-upload-cert" hx-indicator="#indicador-carga-cert"
+                        hx-on::after-request="if(event.detail.successful){ htmx.trigger(document.body, 'certificadosActualizados'); setTimeout(() => window.location.reload(), 1200); }">
 
-                <div class="drop-zone" id="drop-zone-cert" onclick="document.getElementById('file-input-cert').click()">
-                    <div class="drop-zone-icon">📜</div>
-                    <h4 id="drop-title" style="margin-bottom: 0.4rem; color: #1e293b;">Arrastra aquí tu archivo CSV de Certificaciones HOGI MEF</h4>
-                    <p id="drop-subtitle" style="color: #64748b; font-size: 0.9rem; margin-bottom: 0.5rem;">
-                        Archivo esperado: <code>PCA_Certificaciones_Compromiso_xxxxxxx.csv</code> (separado por comas)
-                    </p>
-                </div>
+                        <input type="file" id="file-input-cert" name="archivo" accept=".csv" style="display:none;"
+                            onchange="manejarSeleccionCertificado(this)">
 
-                <div id="info-archivo-cert" style="display:none; margin-top: 1rem; text-align: center;">
-                    <div style="background: #e0f2fe; border: 1px solid #bae6fd; border-radius: 8px; padding: 0.6rem 1.25rem; display: inline-flex; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem;">
-                        <span style="font-weight: 600; color: #0369a1;" id="nombre-archivo-cert"></span>
-                        <button type="button" onclick="document.getElementById('file-input-cert').click()" style="background: none; border: none; color: #0284c7; text-decoration: underline; cursor: pointer; padding: 0; font-size: 0.85rem; margin: 0;">
-                            Cambiar archivo
-                        </button>
-                    </div>
-                    <div>
-                        <button type="submit" id="btn-procesar-cert" class="primary" style="max-width: 320px; margin: 0 auto; font-size: 1rem; font-weight: 700; padding: 0.65rem 1.75rem;">
-                            ⚡ Importar y Procesar Certificados
-                        </button>
-                    </div>
-                </div>
-            </form>
-
-            <div id="indicador-carga-cert" class="htmx-indicator" style="text-align: center; margin-top: 1rem; display:none;">
-                <article aria-busy="true" style="display: inline-block; padding: 1rem 2.5rem; background: white; border-radius: 10px; border: 1px solid #e2e8f0;">
-                    <strong style="color: #0284c7;">Procesando archivo CSV de certificaciones MEF...</strong>
-                </article>
-            </div>
-
-            <div id="mensaje-upload-cert" style="margin-top: 1rem;"></div>
-        </section>
-
-        <!-- Resumen Retráctil Global: Matriz Anual y Gráfico de Fases -->
-        <details class="resumen-retractil" open style="margin-bottom: 2rem; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); overflow: hidden;">
-            <summary style="font-size: 1.05rem; font-weight: 700; color: #0f172a; padding: 0.9rem 1.25rem; background: #f8fafc; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between;">
-                <span>📊 Resumen Global Anual (Matriz Rubro x Genérica y Gráfico Comparativo)</span>
-                <small style="font-size: 0.8rem; font-weight: normal; color: #64748b;">(Clic para expandir / contraer)</small>
-            </summary>
-            <div style="padding: 1.25rem;">
-                <!-- 1. Matriz Anual Rubro x Genérica -->
-                <section id="contenedor-matriz-certificados" 
-                         hx-get="/certificados/matriz?ano={{.AnoEje}}" 
-                         hx-trigger="certificadosActualizados from:body"
-                         hx-swap="innerHTML">
-                    {{template "certificados_matriz.html" .}}
-                </section>
-
-                <!-- 2. Gráfico Interactivo de Fases con Chart.js -->
-                <section class="table-container" style="padding: 1.5rem; margin-bottom: 0;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.25rem;">
-                        <div>
-                            <h4 style="margin: 0; font-size: 1.05rem; color: #0f172a; font-weight: 700;">
-                                📈 Comparativa de Fases de Ejecución: CE vs CA vs C vs D vs G
-                            </h4>
-                            <small style="color: #64748b;">Selecciona el Rubro y la Genérica para comparar visualmente los montos y evaluar saldos</small>
+                        <div class="drop-zone" id="drop-zone-cert"
+                            onclick="document.getElementById('file-input-cert').click()">
+                            <div class="drop-zone-icon">📜</div>
+                            <h4 id="drop-title" style="margin-bottom: 0.4rem; color: #1e293b;">Arrastra aquí tu archivo
+                                CSV de Certificaciones HOGI MEF</h4>
+                            <p id="drop-subtitle" style="color: #64748b; font-size: 0.9rem; margin-bottom: 0.5rem;">
+                                Archivo esperado: <code>PCA_Certificaciones_Compromiso_xxxxxxx.csv</code> (separado por
+                                comas)
+                            </p>
                         </div>
 
-                        <!-- Selectores dinámicos del gráfico -->
-                        <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
-                            <div style="display: flex; align-items: center; gap: 0.35rem;">
-                                <label for="grafico-rubro" style="font-size: 0.8rem; font-weight: 700; margin: 0; color: #475569;">Rubro:</label>
-                                <select id="grafico-rubro" onchange="actualizarGraficoCertificados()" style="margin: 0; padding: 0.35rem 0.65rem; font-size: 0.85rem; width: auto; font-weight: 600;">
-                                    {{range .RubrosDisponibles}}
-                                    <option value="{{.}}" {{if eq . "07"}}selected{{end}}>Rubro {{.}}{{with index $.NombresRubros .}} - {{.}}{{end}}</option>
-                                    {{else}}
-                                    <option value="07" selected>Rubro 07 - FONCOMUN</option>
-                                    {{end}}
-                                </select>
-                            </div>
-
-                            <div style="display: flex; align-items: center; gap: 0.35rem;">
-                                <label for="grafico-generica" style="font-size: 0.8rem; font-weight: 700; margin: 0; color: #475569;">Genérica:</label>
-                                <select id="grafico-generica" onchange="actualizarGraficoCertificados()" style="margin: 0; padding: 0.35rem 0.65rem; font-size: 0.85rem; width: auto; font-weight: 600;">
-                                    {{range .GenericasDisponibles}}
-                                    <option value="{{.}}" {{if eq . "2.3"}}selected{{end}}>Genérica {{.}}{{with index $.NombresGenericas .}} - {{.}}{{end}}</option>
-                                    {{else}}
-                                    <option value="2.3" selected>Genérica 2.3 - Bienes y Servicios</option>
-                                    {{end}}
-                                </select>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div style="position: relative; height: 320px; width: 100%;">
-                        <canvas id="chart-certificados"></canvas>
-                    </div>
-                </section>
-            </div>
-        </details>
-
-        <!-- Navegación entre Pestañas -->
-        <div class="nav-tabs-container">
-            <button type="button" 
-                    id="tab-btn-resumen" 
-                    class="nav-tab-btn active" 
-                    onclick="cambiarPestana('resumen')">
-                📋 Pestaña 1: Certificados
-            </button>
-            <button type="button" 
-                    id="tab-btn-compromisos" 
-                    class="nav-tab-btn" 
-                    onclick="cambiarPestana('compromisos')">
-                📑 Pestaña 2: Compromisos Anuales (CA)
-            </button>
-            <button type="button" 
-                    id="tab-btn-expedientes" 
-                    class="nav-tab-btn" 
-                    onclick="cambiarPestana('expedientes')">
-                🔍 Pestaña 3: Expedientes SIAF
-            </button>
-        </div>
-
-        <!-- CONTENIDO PESTAÑA 1: CERTIFICADOS -->
-        <div id="tab-content-resumen">
-
-            <!-- 3. Filtros y Lista Paginada de Certificados -->
-            <section>
-                <div class="filter-card">
-                    <form id="form-filtros-certificados" 
-                          hx-get="/certificados/tabla" 
-                          hx-target="#contenedor-tabla-certificados"
-                          hx-indicator="#indicador-filtrado"
-                          style="margin: 0;">
-                        
-                        <input type="hidden" name="pagina" id="filtro-cert-page" value="1">
-                        <input type="hidden" name="porPagina" value="100">
-
-                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1rem; align-items: flex-end;">
-                            <div>
-                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Año Fiscal</label>
-                                <input type="text" name="ano" id="filtro-ano" value="{{.AnoEje}}" placeholder="Todos" onchange="resetPaginaCert()" style="margin: 0;">
-                            </div>
-
-                            <div>
-                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Rubro</label>
-                                <select name="rubro" id="filtro-rubro" onchange="resetPaginaCert()" style="margin: 0;">
-                                    <option value="">Todos los Rubros</option>
-                                    {{range .RubrosDisponibles}}
-                                    <option value="{{.}}">Rubro {{.}}{{with index $.NombresRubros .}} - {{.}}{{end}}</option>
-                                    {{end}}
-                                </select>
-                            </div>
-
-                            <div>
-                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Meta (Sec.Func.)</label>
-                                <input type="text" name="secFunc" id="filtro-secfunc" placeholder="Ej. 35, 62..." onchange="resetPaginaCert()" style="margin: 0;">
-                            </div>
-
-                            <div>
-                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Genérica</label>
-                                <select name="generica" id="filtro-generica" onchange="resetPaginaCert()" style="margin: 0;">
-                                    <option value="">Todas</option>
-                                    {{range .GenericasDisponibles}}
-                                    <option value="{{.}}">Genérica {{.}}{{with index $.NombresGenericas .}} - {{.}}{{end}}</option>
-                                    {{end}}
-                                </select>
-                            </div>
-
-                            <div>
-                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Etapa con Saldo</label>
-                                <select name="saldo" id="filtro-saldo" onchange="resetPaginaCert()" style="margin: 0;">
-                                    <option value="">Todos los Saldos</option>
-                                    <option value="ca_c">Saldo CA - C (Pendiente Comp. Mensual)</option>
-                                    <option value="ce_ca">Saldo CE - CA (Pendiente Comp. Anual)</option>
-                                    <option value="c_d">Saldo C - D (Pendiente Devengado)</option>
-                                    <option value="d_g">Saldo D - G (Pendiente Giro)</option>
-                                    <option value="con_saldo">Cualquier Saldo Pendiente</option>
-                                </select>
-                            </div>
-
-                            <div>
-                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">N° Certificado</label>
-                                <input type="text" name="busqueda" id="filtro-busqueda" placeholder="Buscar número..." oninput="resetPaginaCert()" style="margin: 0;">
-                            </div>
-
-                            <div style="display: flex; gap: 0.35rem; align-items: flex-end;">
-                                <button type="submit" class="primary" style="margin: 0; padding: 0.55rem 0.85rem; font-weight: 700;">
-                                    Filtrar
+                        <div id="info-archivo-cert" style="display:none; margin-top: 1rem; text-align: center;">
+                            <div
+                                style="background: #e0f2fe; border: 1px solid #bae6fd; border-radius: 8px; padding: 0.6rem 1.25rem; display: inline-flex; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem;">
+                                <span style="font-weight: 600; color: #0369a1;" id="nombre-archivo-cert"></span>
+                                <button type="button" onclick="document.getElementById('file-input-cert').click()"
+                                    style="background: none; border: none; color: #0284c7; text-decoration: underline; cursor: pointer; padding: 0; font-size: 0.85rem; margin: 0;">
+                                    Cambiar archivo
                                 </button>
-                                <button type="button" onclick="limpiarFiltrosCert()" style="margin: 0; background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; padding: 0.55rem 0.75rem;" title="Limpiar filtros">
-                                    ✕
-                                </button>
-                                <button type="button" class="btn-export-pdf" onclick="exportarPDFCertificados()" style="margin: 0; padding: 0.55rem 0.85rem;" title="Descargar reporte en PDF con los filtros actuales">
-                                    📄 PDF
+                            </div>
+                            <div>
+                                <button type="submit" id="btn-procesar-cert" class="primary"
+                                    style="max-width: 320px; margin: 0 auto; font-size: 1rem; font-weight: 700; padding: 0.65rem 1.75rem;">
+                                    ⚡ Importar y Procesar Certificados
                                 </button>
                             </div>
                         </div>
-
-                        <!-- Bloque de Filtros de Búsqueda Especial -->
-                        <details class="filtro-especial-container" style="margin-top: 1rem; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 0.6rem 1rem; background: #f8fafc;">
-                            <summary style="font-weight: 700; color: #0369a1; cursor: pointer; user-select: none; font-size: 0.88rem; display: flex; align-items: center; justify-content: space-between;">
-                                <span>🔍 Búsqueda Especial (Proveedor, Clasificador, Tipo Op., Proyecto, Fechas, Expedientes, Glosa)</span>
-                                <small style="font-size: 0.75rem; color: #64748b; font-weight: normal;">(Clic para desplegar / ocultar)</small>
-                            </summary>
-                            <div style="margin-top: 0.85rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.85rem;">
-                                <div>
-                                    <label style="font-size: 0.775rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Proveedor (RUC o Nombre)</label>
-                                    <input type="text" name="proveedor" id="filtro-cert-proveedor" placeholder="RUC o Razón Social..." oninput="resetPaginaCert()" style="margin: 0; font-size: 0.85rem;">
-                                </div>
-
-                                <div>
-                                    <label style="font-size: 0.775rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Clasificador de Gasto</label>
-                                    <input type="text" name="clasificador" id="filtro-cert-clasificador" placeholder="Ej. 2.3.2.9.1.1" oninput="resetPaginaCert()" style="margin: 0; font-size: 0.85rem;">
-                                </div>
-
-                                <div>
-                                    <label style="font-size: 0.775rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Tipo de Operación</label>
-                                    <select name="tipoOperacion" id="filtro-cert-tipo-op" onchange="resetPaginaCert()" style="margin: 0; font-size: 0.85rem;">
-                                        <option value="" selected>Todos los tipos</option>
-                                        <option value="A">A - Encargo Interno</option>
-                                        <option value="AV">AV - Encargo para Viáticos</option>
-                                        <option value="C">C - Fondo Fijo Caja Chica</option>
-                                        <option value="N">N - Bienes y Servicios</option>
-                                        <option value="OG">OG - Otros Gastos Indefinidos</option>
-                                        <option value="ON">ON - Planillas</option>
-                                        <option value="PD">PD - Pago de Deuda Pública</option>
-                                        <option value="RC">RC - Fondo Caja Chica (Rendición)</option>
-                                        <option value="S">S - Sin Clasificador</option>
-                                        <option value="TF">TF - Transferencia Financiera</option>
-                                        <option value="YG">YG - Operación Gasto Ingreso</option>
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label style="font-size: 0.775rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Proyecto (Prod pry)</label>
-                                    <input type="text" name="prodPry" id="filtro-cert-prod-pry" placeholder="Ej. 3000840..." oninput="resetPaginaCert()" style="margin: 0; font-size: 0.85rem;">
-                                </div>
-
-                                <div>
-                                    <label style="font-size: 0.775rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Fecha Proceso Desde</label>
-                                    <input type="date" name="fechaDesde" id="filtro-cert-fecha-desde" onchange="resetPaginaCert()" style="margin: 0; font-size: 0.85rem;">
-                                </div>
-
-                                <div>
-                                    <label style="font-size: 0.775rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Fecha Proceso Hasta</label>
-                                    <input type="date" name="fechaHasta" id="filtro-cert-fecha-hasta" onchange="resetPaginaCert()" style="margin: 0; font-size: 0.85rem;">
-                                </div>
-
-                                <div>
-                                    <label style="font-size: 0.775rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Expedientes (hasta 10)</label>
-                                    <input type="text" name="expedientes" id="filtro-cert-expedientes" placeholder="Ej. 270, 287 (por comas)" oninput="resetPaginaCert()" style="margin: 0; font-size: 0.85rem;">
-                                </div>
-
-                                <div style="grid-column: span 2;">
-                                    <label style="font-size: 0.775rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Texto de la Glosa</label>
-                                    <input type="text" name="glosa" id="filtro-cert-glosa" placeholder="Buscar palabras en la glosa..." oninput="resetPaginaCert()" style="margin: 0; font-size: 0.85rem;">
-                                </div>
-                            </div>
-                        </details>
                     </form>
 
-                    <div id="indicador-filtrado" class="htmx-indicator" style="text-align: center; margin-top: 0.75rem; display:none;">
-                        <span aria-busy="true" style="color: #0284c7; font-size: 0.85rem; font-weight: 600;">Actualizando resultados...</span>
+                    <div id="indicador-carga-cert" class="htmx-indicator"
+                        style="text-align: center; margin-top: 1rem; display:none;">
+                        <article aria-busy="true"
+                            style="display: inline-block; padding: 1rem 2.5rem; background: white; border-radius: 10px; border: 1px solid #e2e8f0;">
+                            <strong style="color: #0284c7;">Procesando archivo CSV de certificaciones MEF...</strong>
+                        </article>
+                    </div>
+
+                    <div id="mensaje-upload-cert" style="margin-top: 1rem;"></div>
+                </section>
+
+                <!-- Resumen Retráctil Global: Matriz Anual y Gráfico de Fases -->
+                <details class="resumen-retractil" open
+                    style="margin-bottom: 2rem; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); overflow: hidden;">
+                    <summary
+                        style="font-size: 1.05rem; font-weight: 700; color: #0f172a; padding: 0.9rem 1.25rem; background: #f8fafc; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between;">
+                        <span>📊 Resumen Global Anual (Matriz Rubro x Genérica y Gráfico Comparativo)</span>
+                        <small style="font-size: 0.8rem; font-weight: normal; color: #64748b;">(Clic para expandir /
+                            contraer)</small>
+                    </summary>
+                    <div style="padding: 1.25rem;">
+                        <!-- 1. Matriz Anual Rubro x Genérica -->
+                        <section id="contenedor-matriz-certificados" hx-get="/certificados/matriz?ano={{.AnoEje}}"
+                            hx-trigger="certificadosActualizados from:body" hx-swap="innerHTML">
+                            {{template "certificados_matriz.html" .}}
+                        </section>
+
+                        <!-- 2. Gráfico Interactivo de Fases con Chart.js -->
+                        <section class="table-container" style="padding: 1.5rem; margin-bottom: 0;">
+                            <div
+                                style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.25rem;">
+                                <div>
+                                    <h4 style="margin: 0; font-size: 1.05rem; color: #0f172a; font-weight: 700;">
+                                        📈 Comparativa de Fases de Ejecución: CE vs CA vs C vs D vs G
+                                    </h4>
+                                    <small style="color: #64748b;">Selecciona el Rubro y la Genérica para comparar
+                                        visualmente los montos y evaluar saldos</small>
+                                </div>
+
+                                <!-- Selectores dinámicos del gráfico -->
+                                <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
+                                    <div style="display: flex; align-items: center; gap: 0.35rem;">
+                                        <label for="grafico-rubro"
+                                            style="font-size: 0.8rem; font-weight: 700; margin: 0; color: #475569;">Rubro:</label>
+                                        <select id="grafico-rubro" onchange="actualizarGraficoCertificados()"
+                                            style="margin: 0; padding: 0.35rem 0.65rem; font-size: 0.85rem; width: auto; font-weight: 600;">
+                                            {{range .RubrosDisponibles}}
+                                            <option value="{{.}}" {{if eq . "07" }}selected{{end}}>Rubro {{.}}{{with
+                                                index $.NombresRubros .}} - {{.}}{{end}}</option>
+                                            {{else}}
+                                            <option value="07" selected>Rubro 07 - FONCOMUN</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div style="display: flex; align-items: center; gap: 0.35rem;">
+                                        <label for="grafico-generica"
+                                            style="font-size: 0.8rem; font-weight: 700; margin: 0; color: #475569;">Genérica:</label>
+                                        <select id="grafico-generica" onchange="actualizarGraficoCertificados()"
+                                            style="margin: 0; padding: 0.35rem 0.65rem; font-size: 0.85rem; width: auto; font-weight: 600;">
+                                            {{range .GenericasDisponibles}}
+                                            <option value="{{.}}" {{if eq . "2.3" }}selected{{end}}>Genérica {{.}}{{with
+                                                index $.NombresGenericas .}} - {{.}}{{end}}</option>
+                                            {{else}}
+                                            <option value="2.3" selected>Genérica 2.3 - Bienes y Servicios</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div style="position: relative; height: 320px; width: 100%;">
+                                <canvas id="chart-certificados"></canvas>
+                            </div>
+                        </section>
+                    </div>
+                </details>
+
+                <!-- Navegación entre Pestañas -->
+                <div class="nav-tabs-container">
+                    <button type="button" id="tab-btn-resumen" class="nav-tab-btn active"
+                        onclick="cambiarPestana('resumen')">
+                        📋 Pestaña 1: Certificados
+                    </button>
+                    <button type="button" id="tab-btn-compromisos" class="nav-tab-btn"
+                        onclick="cambiarPestana('compromisos')">
+                        📑 Pestaña 2: Compromisos Anuales (CA)
+                    </button>
+                    <button type="button" id="tab-btn-expedientes" class="nav-tab-btn"
+                        onclick="cambiarPestana('expedientes')">
+                        🔍 Pestaña 3: Expedientes SIAF
+                    </button>
+                </div>
+
+                <!-- CONTENIDO PESTAÑA 1: CERTIFICADOS -->
+                <div id="tab-content-resumen">
+
+                    <!-- 3. Filtros y Lista Paginada de Certificados -->
+                    <section>
+                        <div class="filter-card">
+                            <form id="form-filtros-certificados" hx-get="/certificados/tabla"
+                                hx-target="#contenedor-tabla-certificados" hx-indicator="#indicador-filtrado"
+                                style="margin: 0;">
+
+                                <input type="hidden" name="pagina" id="filtro-cert-page" value="1">
+                                <input type="hidden" name="porPagina" value="100">
+
+                                <div
+                                    style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1rem; align-items: flex-end;">
+                                    <div>
+                                        <label
+                                            style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Año
+                                            Fiscal</label>
+                                        <input type="text" name="ano" id="filtro-ano" value="{{.AnoEje}}"
+                                            placeholder="Todos" onchange="resetPaginaCert()" style="margin: 0;">
+                                    </div>
+
+                                    <div>
+                                        <label
+                                            style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Rubro</label>
+                                        <select name="rubro" id="filtro-rubro" onchange="resetPaginaCert()"
+                                            style="margin: 0;">
+                                            <option value="">Todos los Rubros</option>
+                                            {{range .RubrosDisponibles}}
+                                            <option value="{{.}}">Rubro {{.}}{{with index $.NombresRubros .}} -
+                                                {{.}}{{end}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label
+                                            style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Meta
+                                            (Sec.Func.)</label>
+                                        <input type="text" name="secFunc" id="filtro-secfunc"
+                                            placeholder="Ej. 35, 62..." onchange="resetPaginaCert()" style="margin: 0;">
+                                    </div>
+
+                                    <div>
+                                        <label
+                                            style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Genérica</label>
+                                        <select name="generica" id="filtro-generica" onchange="resetPaginaCert()"
+                                            style="margin: 0;">
+                                            <option value="">Todas</option>
+                                            {{range .GenericasDisponibles}}
+                                            <option value="{{.}}">Genérica {{.}}{{with index $.NombresGenericas .}} -
+                                                {{.}}{{end}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label
+                                            style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Etapa
+                                            con Saldo</label>
+                                        <select name="saldo" id="filtro-saldo" onchange="resetPaginaCert()"
+                                            style="margin: 0;">
+                                            <option value="">Todos los Saldos</option>
+                                            <option value="ca_c">Saldo CA - C (Pendiente Comp. Mensual)</option>
+                                            <option value="ce_ca">Saldo CE - CA (Pendiente Comp. Anual)</option>
+                                            <option value="c_d">Saldo C - D (Pendiente Devengado)</option>
+                                            <option value="d_g">Saldo D - G (Pendiente Giro)</option>
+                                            <option value="con_saldo">Cualquier Saldo Pendiente</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label
+                                            style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">N°
+                                            Certificado</label>
+                                        <input type="text" name="busqueda" id="filtro-busqueda"
+                                            placeholder="Buscar número..." oninput="resetPaginaCert()"
+                                            style="margin: 0;">
+                                    </div>
+
+                                    <div style="display: flex; gap: 0.35rem; align-items: flex-end;">
+                                        <button type="submit" class="primary"
+                                            style="margin: 0; padding: 0.55rem 0.85rem; font-weight: 700;">
+                                            Filtrar
+                                        </button>
+                                        <button type="button" onclick="limpiarFiltrosCert()"
+                                            style="margin: 0; background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; padding: 0.55rem 0.75rem;"
+                                            title="Limpiar filtros">
+                                            ✕
+                                        </button>
+                                        <button type="button" class="btn-export-pdf" onclick="exportarPDFCertificados()"
+                                            style="margin: 0; padding: 0.55rem 0.85rem;"
+                                            title="Descargar reporte en PDF con los filtros actuales">
+                                            📄 PDF
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Bloque de Filtros de Búsqueda Especial -->
+                                <details class="filtro-especial-container"
+                                    style="margin-top: 1rem; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 0.6rem 1rem; background: #f8fafc;">
+                                    <summary
+                                        style="font-weight: 700; color: #0369a1; cursor: pointer; user-select: none; font-size: 0.88rem; display: flex; align-items: center; justify-content: space-between;">
+                                        <span>🔍 Búsqueda Especial (Proveedor, Clasificador, Tipo Op., Proyecto, Fechas,
+                                            Expedientes, Glosa)</span>
+                                        <small style="font-size: 0.75rem; color: #64748b; font-weight: normal;">(Clic
+                                            para desplegar / ocultar)</small>
+                                    </summary>
+                                    <div
+                                        style="margin-top: 0.85rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.85rem;">
+                                        <div>
+                                            <label
+                                                style="font-size: 0.775rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Proveedor
+                                                (RUC o Nombre)</label>
+                                            <input type="text" name="proveedor" id="filtro-cert-proveedor"
+                                                placeholder="RUC o Razón Social..." oninput="resetPaginaCert()"
+                                                style="margin: 0; font-size: 0.85rem;">
+                                        </div>
+
+                                        <div>
+                                            <label
+                                                style="font-size: 0.775rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Clasificador
+                                                de Gasto</label>
+                                            <input type="text" name="clasificador" id="filtro-cert-clasificador"
+                                                placeholder="Ej. 2.3.2.9.1.1" oninput="resetPaginaCert()"
+                                                style="margin: 0; font-size: 0.85rem;">
+                                        </div>
+
+                                        <div>
+                                            <label
+                                                style="font-size: 0.775rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Tipo
+                                                de Operación</label>
+                                            <select name="tipoOperacion" id="filtro-cert-tipo-op"
+                                                onchange="resetPaginaCert()" style="margin: 0; font-size: 0.85rem;">
+                                                <option value="" selected>Todos los tipos</option>
+                                                <option value="A">A - Encargo Interno</option>
+                                                <option value="AV">AV - Encargo para Viáticos</option>
+                                                <option value="C">C - Fondo Fijo Caja Chica</option>
+                                                <option value="N">N - Bienes y Servicios</option>
+                                                <option value="OG">OG - Otros Gastos Indefinidos</option>
+                                                <option value="ON">ON - Planillas</option>
+                                                <option value="PD">PD - Pago de Deuda Pública</option>
+                                                <option value="RC">RC - Fondo Caja Chica (Rendición)</option>
+                                                <option value="S">S - Sin Clasificador</option>
+                                                <option value="TF">TF - Transferencia Financiera</option>
+                                                <option value="YG">YG - Operación Gasto Ingreso</option>
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label
+                                                style="font-size: 0.775rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Proyecto
+                                                (Prod pry)</label>
+                                            <input type="text" name="prodPry" id="filtro-cert-prod-pry"
+                                                placeholder="Ej. 3000840..." oninput="resetPaginaCert()"
+                                                style="margin: 0; font-size: 0.85rem;">
+                                        </div>
+
+                                        <div>
+                                            <label
+                                                style="font-size: 0.775rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Fecha
+                                                Proceso Desde</label>
+                                            <input type="date" name="fechaDesde" id="filtro-cert-fecha-desde"
+                                                onchange="resetPaginaCert()" style="margin: 0; font-size: 0.85rem;">
+                                        </div>
+
+                                        <div>
+                                            <label
+                                                style="font-size: 0.775rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Fecha
+                                                Proceso Hasta</label>
+                                            <input type="date" name="fechaHasta" id="filtro-cert-fecha-hasta"
+                                                onchange="resetPaginaCert()" style="margin: 0; font-size: 0.85rem;">
+                                        </div>
+
+                                        <div>
+                                            <label
+                                                style="font-size: 0.775rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Expedientes
+                                                (hasta 10)</label>
+                                            <input type="text" name="expedientes" id="filtro-cert-expedientes"
+                                                placeholder="Ej. 270, 287 (por comas)" oninput="resetPaginaCert()"
+                                                style="margin: 0; font-size: 0.85rem;">
+                                        </div>
+
+                                        <div style="grid-column: span 2;">
+                                            <label
+                                                style="font-size: 0.775rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Texto
+                                                de la Glosa</label>
+                                            <input type="text" name="glosa" id="filtro-cert-glosa"
+                                                placeholder="Buscar palabras en la glosa..." oninput="resetPaginaCert()"
+                                                style="margin: 0; font-size: 0.85rem;">
+                                        </div>
+                                    </div>
+                                </details>
+                            </form>
+
+                            <div id="indicador-filtrado" class="htmx-indicator"
+                                style="text-align: center; margin-top: 0.75rem; display:none;">
+                                <span aria-busy="true"
+                                    style="color: #0284c7; font-size: 0.85rem; font-weight: 600;">Actualizando
+                                    resultados...</span>
+                            </div>
+                        </div>
+
+                        <!-- Contenedor dinámico de la tabla paginada de certificados -->
+                        <div id="contenedor-tabla-certificados" hx-trigger="certificadosActualizados from:body"
+                            hx-get="/certificados/tabla?ano={{.AnoEje}}&pagina=1&porPagina=100">
+                            {{template "certificados_tabla.html" (dict "Resultado" .Tabla "Filtro" .Filtro)}}
+                        </div>
+                    </section>
+                </div>
+
+                <!-- CONTENIDO PESTAÑA 2: COMPROMISOS ANUALES (CA) -->
+                <div id="tab-content-compromisos" style="display: none;">
+                    <div id="contenido-tab-compromisos" hx-get="/certificados/compromisos?ano={{.AnoEje}}"
+                        hx-trigger="load">
+                        {{template "certificados_compromisos.html" (dict "Certificado" 0 "AnoEje" .AnoEje)}}
                     </div>
                 </div>
 
-                <!-- Contenedor dinámico de la tabla paginada de certificados -->
-                <div id="contenedor-tabla-certificados" 
-                     hx-trigger="certificadosActualizados from:body" 
-                     hx-get="/certificados/tabla?ano={{.AnoEje}}&pagina=1&porPagina=100">
-                    {{template "certificados_tabla.html" (dict "Resultado" .Tabla "Filtro" .Filtro)}}
+                <!-- CONTENIDO PESTAÑA 3: EXPEDIENTES SIAF -->
+                <div id="tab-content-expedientes" style="display: none;">
+                    <div id="contenido-tab-expedientes" hx-get="/certificados/expedientes?ano={{.AnoEje}}"
+                        hx-trigger="load">
+                        {{template "certificados_expedientes.html" (dict "Certificado" 0 "AnoEje" .AnoEje)}}
+                    </div>
                 </div>
-            </section>
+            </main>
         </div>
-
-        <!-- CONTENIDO PESTAÑA 2: COMPROMISOS ANUALES (CA) -->
-        <div id="tab-content-compromisos" style="display: none;">
-            <div id="contenido-tab-compromisos" 
-                 hx-get="/certificados/compromisos?ano={{.AnoEje}}" 
-                 hx-trigger="load">
-                {{template "certificados_compromisos.html" (dict "Certificado" 0 "AnoEje" .AnoEje)}}
-            </div>
-        </div>
-
-        <!-- CONTENIDO PESTAÑA 3: EXPEDIENTES SIAF -->
-        <div id="tab-content-expedientes" style="display: none;">
-            <div id="contenido-tab-expedientes" 
-                 hx-get="/certificados/expedientes?ano={{.AnoEje}}" 
-                 hx-trigger="load">
-                {{template "certificados_expedientes.html" (dict "Certificado" 0 "AnoEje" .AnoEje)}}
-            </div>
-        </div>
-    </main>
+    </div>
 
     <!-- Modal Detalle Certificado por Clasificador y Meta -->
     <dialog id="modal-detalle-cert">
@@ -881,7 +985,7 @@
         // Modal de detalle
         const modalDetalle = document.getElementById('modal-detalle-cert');
         if (modalDetalle) {
-            modalDetalle.addEventListener('click', function(e) {
+            modalDetalle.addEventListener('click', function (e) {
                 if (e.target === this) {
                     if (typeof this.close === 'function') this.close();
                     else this.removeAttribute('open');
@@ -936,7 +1040,7 @@
                         legend: { display: true, position: 'top' },
                         tooltip: {
                             callbacks: {
-                                label: function(context) {
+                                label: function (context) {
                                     return ' S/. ' + Number(context.raw).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                                 }
                             }
@@ -946,7 +1050,7 @@
                         y: {
                             beginAtZero: true,
                             ticks: {
-                                callback: function(value) {
+                                callback: function (value) {
                                     return 'S/. ' + Number(value).toLocaleString('es-PE');
                                 }
                             }
@@ -992,4 +1096,5 @@
         }
     </script>
 </body>
+
 </html>

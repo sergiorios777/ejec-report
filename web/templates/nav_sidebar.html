@@ -1,0 +1,38 @@
+{{define "sidebar"}}
+<aside class="app-sidebar">
+    <nav class="sidebar-nav">
+        <div class="sidebar-section-title">Módulos de Análisis</div>
+        <a href="/" class="sidebar-link {{if eq .ModuloActivo "gastos"}}active{{end}}">
+            <span class="icon">📊</span>
+            <span>Gastos SIAF</span>
+        </a>
+        <a href="/certificados" class="sidebar-link {{if eq .ModuloActivo "certificados"}}active{{end}}">
+            <span class="icon">📜</span>
+            <span>Certificados y CA</span>
+        </a>
+        <a href="/ingresos" class="sidebar-link {{if eq .ModuloActivo "ingresos"}}active{{end}}">
+            <span class="icon">💰</span>
+            <span>Ingresos Municipales</span>
+        </a>
+        <a href="/flujo" class="sidebar-link {{if eq .ModuloActivo "flujo"}}active{{end}}">
+            <span class="icon">📈</span>
+            <span>Flujo de Caja</span>
+        </a>
+
+        <div class="sidebar-section-title">Gestión y Salidas</div>
+        <a href="/carga" class="sidebar-link {{if eq .ModuloActivo "carga"}}active{{end}}">
+            <span class="icon">📁</span>
+            <span>Carga de Archivos</span>
+        </a>
+        <a href="/reportes" class="sidebar-link {{if eq .ModuloActivo "reportes"}}active{{end}}">
+            <span class="icon">📑</span>
+            <span>Reportes</span>
+        </a>
+    </nav>
+
+    <div class="sidebar-footer">
+        <strong>Ejec-Report SIAF</strong><br>
+        <span style="font-size: 0.7rem; color: #94a3b8;">Control Presupuestal v2.0</span>
+    </div>
+</aside>
+{{end}}

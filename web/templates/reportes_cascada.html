@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SIAF - Exportación Reporte Cascada</title>
+    <link rel="stylesheet" href="/static/css/pico.min.css">
+    <link rel="stylesheet" href="/static/css/app.css">
+    <script src="/static/js/htmx.min.js"></script>
+</head>
+
+<body>
+    <div class="app-wrapper">
+        {{template "topbar" .}}
+
+        <div class="app-container">
+            {{template "sidebar" .}}
+
+            <main class="app-content">
+                <div style="margin-bottom: 1rem;">
+                    <a href="/reportes" style="text-decoration: none; color: #0284c7; font-weight: 600; font-size: 0.85rem;">
+                        ← Volver al Catálogo de Reportes
+                    </a>
+                </div>
+
+                <div class="page-header-box">
+                    <h2>📑 Reporte en Cascada: Certificado, Compromiso Anual y Expedientes SIAF</h2>
+                    <p>Configura los filtros de búsqueda y exporta directamente el documento estructurado en 3 niveles.</p>
+                </div>
+
+                <!-- Banner Informativo -->
+                <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 0.85rem 1.25rem; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 0.75rem; color: #166534; font-size: 0.85rem;">
+                    <span style="font-size: 1.25rem;">ℹ️</span>
+                    <div>
+                        <strong>Exportación Directa:</strong> Esta vista no renderiza la tabla en pantalla para optimizar rendimiento. El procesamiento se ejecuta en streaming y genera el archivo seleccionado listo para auditoría.
+                    </div>
+                </div>
+
+                <form id="form-cascada" method="GET">
+                    <!-- Sección 1: Filtros de Consulta -->
+                    <div class="content-card">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.75rem;">
+                            <h3 style="margin: 0; font-size: 1.1rem; font-weight: 700; color: #0f172a;">
+                                🔍 Filtros de Selección
+                            </h3>
+                            <button type="button" onclick="window.location.href='/reportes/cascada';" style="background: none; border: none; color: #64748b; font-size: 0.8rem; cursor: pointer; text-decoration: underline;">
+                                Restablecer filtros
+                            </button>
+                        </div>
+
+                        <!-- Filtros Principales -->
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Año de Ejecución:</label>
+                                <select name="ano" id="filtro-ano" onchange="window.location.href='/reportes/cascada?ano=' + this.value" style="font-size: 0.85rem; margin: 0;">
+                                    <option value="">-- Todos los Años --</option>
+                                    {{range .Anos}}
+                                        <option value="{{.}}" {{if eq . $.AnoSeleccionado}}selected{{end}}>Año {{.}}</option>
+                                    {{end}}
+                                </select>
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Rubro de Financiamiento:</label>
+                                <select name="rubro" style="font-size: 0.85rem; margin: 0;">
+                                    <option value="">-- Todos los Rubros --</option>
+                                    {{range .Rubros}}
+                                        <option value="{{.}}">Rubro {{.}}</option>
+                                    {{end}}
+                                </select>
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Genérica de Gasto:</label>
+                                <select name="generica" style="font-size: 0.85rem; margin: 0;">
+                                    <option value="">-- Todas las Genéricas --</option>
+                                    {{range .Genericas}}
+                                        <option value="{{.}}">Genérica {{.}}</option>
+                                    {{end}}
+                                </select>
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Secuencia Funcional (Meta):</label>
+                                <select name="secFunc" style="font-size: 0.85rem; margin: 0;">
+                                    <option value="">-- Todas las Metas --</option>
+                                    {{range .SecFuncs}}
+                                        <option value="{{.}}">Meta {{.}}</option>
+                                    {{end}}
+                                </select>
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Etapa con Saldo:</label>
+                                <select name="saldo" id="filtro-saldo" style="font-size: 0.85rem; margin: 0;">
+                                    <option value="">Todos los Saldos</option>
+                                    <option value="ca_c">Saldo CA - C (Pendiente Comp. Mensual)</option>
+                                    <option value="ce_ca">Saldo CE - CA (Pendiente Comp. Anual)</option>
+                                    <option value="c_d">Saldo C - D (Pendiente Devengado)</option>
+                                    <option value="d_g">Saldo D - G (Pendiente Giro)</option>
+                                    <option value="con_saldo">Cualquier Saldo Pendiente</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Filtros Específicos y Avanzados -->
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-top: 1rem;">
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700;">N° de Certificado:</label>
+                                <input type="text" name="busqueda" placeholder="Ej. 289" style="font-size: 0.85rem;">
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700;">Proveedor (RUC o Razón Social):</label>
+                                <input type="text" name="proveedor" placeholder="Buscar por RUC o Nombre" style="font-size: 0.85rem;">
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700;">Clasificador de Gasto:</label>
+                                <input type="text" name="clasificador" placeholder="Ej. 2.3.2.9.1.1" style="font-size: 0.85rem;">
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700;">Tipo de Operación:</label>
+                                <input type="text" name="tipoOperacion" placeholder="Ej. N, A, AV" style="font-size: 0.85rem;">
+                            </div>
+                        </div>
+
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-top: 1rem;">
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700;">Fecha Desde:</label>
+                                <input type="date" name="fechaDesde" style="font-size: 0.85rem;">
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700;">Fecha Hasta:</label>
+                                <input type="date" name="fechaHasta" style="font-size: 0.85rem;">
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700;">Expedientes SIAF (hasta 10):</label>
+                                <input type="text" name="expedientes" placeholder="Separados por comas ej: 268, 269" style="font-size: 0.85rem;">
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700;">Palabra clave en Glosa:</label>
+                                <input type="text" name="glosa" placeholder="Buscar texto en glosa" style="font-size: 0.85rem;">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Sección 2: Botones de Exportación -->
+                    <div class="content-card" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; background: #f8fafc;">
+                        <div>
+                            <h4 style="margin: 0 0 0.25rem 0; font-size: 1rem; color: #0f172a;">Formato de Salida</h4>
+                            <small style="color: #64748b;">Elige el formato deseado para generar el reporte con los filtros configurados arriba.</small>
+                        </div>
+
+                        <div style="display: flex; gap: 1rem; align-items: center;">
+                            <!-- Botón Excel -->
+                            <button type="submit" formaction="/reportes/cascada/excel" class="btn-export-excel">
+                                <span style="font-size: 1.15rem;">📗</span>
+                                <span>Exportar a Excel (.xlsx)</span>
+                            </button>
+
+                            <!-- Botón PDF con target="_blank" -->
+                            <button type="submit" formaction="/reportes/cascada/pdf" formtarget="_blank" class="btn-export-pdf">
+                                <span style="font-size: 1.15rem;">📕</span>
+                                <span>Exportar a PDF (.pdf)</span>
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </main>
+        </div>
+    </div>
+</body>
+</html>

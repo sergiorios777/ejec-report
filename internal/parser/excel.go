@@ -30,7 +30,11 @@ type HeaderMap struct {
 	ColTipoOperacion       int
 	ColProveedor            int
 	ColNombreProveedor      int
+	ColCodDoc               int
+	ColNumDoc               int
+	ColAnoProceso           int
 	ColMesProceso           int
+	ColDiaProceso           int
 	ColProdPry              int
 	ColFechaAprobacion      int
 }
@@ -190,7 +194,11 @@ func detectarEncabezados(cols []string) (*HeaderMap, bool) {
 		ColTipoOperacion:        -1,
 		ColProveedor:            -1,
 		ColNombreProveedor:      -1,
+		ColCodDoc:               -1,
+		ColNumDoc:               -1,
+		ColAnoProceso:           -1,
 		ColMesProceso:           -1,
+		ColDiaProceso:           -1,
 		ColProdPry:              -1,
 		ColFechaAprobacion:      -1,
 	}
@@ -263,9 +271,25 @@ func detectarEncabezados(cols []string) (*HeaderMap, bool) {
 			if hm.ColCertificado == -1 {
 				hm.ColCertificado = i
 			}
+		case (norm == "COD. DOC." || norm == "COD. DOC" || norm == "COD DOC" || norm == "COD_DOC" || norm == "COD.DOC" || norm == "CODIGO DOCUMENTO") && !strings.Contains(norm, "DOC. B") && !strings.Contains(norm, "DOC B"):
+			if hm.ColCodDoc == -1 {
+				hm.ColCodDoc = i
+			}
+		case (norm == "NUM. DOC." || norm == "NUM. DOC" || norm == "NUM DOC" || norm == "NUM_DOC" || norm == "NUM.DOC" || norm == "NUMERO DOCUMENTO") && !strings.Contains(norm, "DOC. B") && !strings.Contains(norm, "DOC B"):
+			if hm.ColNumDoc == -1 {
+				hm.ColNumDoc = i
+			}
+		case (strings.Contains(norm, "AÑO") || strings.Contains(norm, "ANO")) && (strings.Contains(norm, "PROCESO") || strings.Contains(norm, "PROC")):
+			if hm.ColAnoProceso == -1 {
+				hm.ColAnoProceso = i
+			}
 		case (strings.Contains(norm, "MES") && (strings.Contains(norm, "PROCESO") || strings.Contains(norm, "PROC"))) || norm == "MES PROCESO" || norm == "MES PROC":
 			if hm.ColMesProceso == -1 {
 				hm.ColMesProceso = i
+			}
+		case (strings.Contains(norm, "DÍA") || strings.Contains(norm, "DIA")) && (strings.Contains(norm, "PROCESO") || strings.Contains(norm, "PROC")):
+			if hm.ColDiaProceso == -1 {
+				hm.ColDiaProceso = i
 			}
 		case strings.Contains(norm, "PROD PRY") || strings.Contains(norm, "PROD. PRY") || strings.Contains(norm, "PROD/PRY") || norm == "PROD PRY" || strings.Contains(norm, "PRODUCTO"):
 			if hm.ColProdPry == -1 {
@@ -289,6 +313,12 @@ func detectarEncabezados(cols []string) (*HeaderMap, bool) {
 		}
 		if hm.ColRubro == -1 && len(cols) > 17 {
 			hm.ColRubro = 17
+		}
+		if hm.ColCodDoc == -1 && len(cols) > 20 {
+			hm.ColCodDoc = 20
+		}
+		if hm.ColNumDoc == -1 && len(cols) > 21 {
+			hm.ColNumDoc = 21
 		}
 		if hm.ColTipoRecurso == -1 && len(cols) > 24 {
 			hm.ColTipoRecurso = 24
@@ -323,8 +353,14 @@ func detectarEncabezados(cols []string) (*HeaderMap, bool) {
 		if hm.ColProdPry == -1 && len(cols) > 53 {
 			hm.ColProdPry = 53
 		}
+		if hm.ColAnoProceso == -1 && len(cols) > 61 {
+			hm.ColAnoProceso = 61
+		}
 		if hm.ColMesProceso == -1 && len(cols) > 62 {
 			hm.ColMesProceso = 62
+		}
+		if hm.ColDiaProceso == -1 && len(cols) > 63 {
+			hm.ColDiaProceso = 63
 		}
 		if hm.ColEstadoEnvio == -1 && len(cols) > 65 {
 			hm.ColEstadoEnvio = 65
@@ -533,6 +569,14 @@ func ProcesarFormatoA(r io.Reader, nombreArchivo string) (*ResumenSIAF, error) {
 		nombreProveedor := strings.TrimSpace(getCol(hm.ColNombreProveedor))
 		prodPry := strings.TrimSpace(getCol(hm.ColProdPry))
 		fechaAprobacion := NormalizarFecha(getCol(hm.ColFechaAprobacion))
+		if fechaAprobacion == "" {
+			a, _ := strconv.Atoi(strings.TrimSpace(getCol(hm.ColAnoProceso)))
+			m, _ := strconv.Atoi(strings.TrimSpace(getCol(hm.ColMesProceso)))
+			d, _ := strconv.Atoi(strings.TrimSpace(getCol(hm.ColDiaProceso)))
+			if a >= 1900 && a <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31 {
+				fechaAprobacion = fmt.Sprintf("%04d-%02d-%02d", a, m, d)
+			}
+		}
 
 		keyDetalle := fmt.Sprintf("%s|%s|%s|%s|%s|%s|%d|%d", anoEje, expediente, rubro, tipoRecurso, clasif, secFunc, certNum, certSecNum)
 		detItem, existeDet := acumuladorDetalle[keyDetalle]
@@ -575,11 +619,49 @@ func ProcesarFormatoA(r io.Reader, nombreArchivo string) (*ResumenSIAF, error) {
 		switch {
 		case strings.HasPrefix(fase, "C"):
 			detItem.Compromiso += monto
+			codDoc := getCol(hm.ColCodDoc)
+			numDoc := getCol(hm.ColNumDoc)
+			if detItem.CodDocC == "" && codDoc != "" {
+				detItem.CodDocC = codDoc
+			}
+			if detItem.NumDocC == "" && numDoc != "" {
+				detItem.NumDocC = numDoc
+			}
+			if fechaAprobacion != "" && (detItem.FechaC == "" || fechaAprobacion > detItem.FechaC) {
+				detItem.FechaC = fechaAprobacion
+			}
 		case strings.HasPrefix(fase, "D"):
 			detItem.Devengado += monto
+			codDoc := getCol(hm.ColCodDoc)
+			numDoc := getCol(hm.ColNumDoc)
+			if detItem.CodDocD == "" && codDoc != "" {
+				detItem.CodDocD = codDoc
+			}
+			if detItem.NumDocD == "" && numDoc != "" {
+				detItem.NumDocD = numDoc
+			}
+			if fechaAprobacion != "" && (detItem.FechaD == "" || fechaAprobacion > detItem.FechaD) {
+				detItem.FechaD = fechaAprobacion
+			}
 		case strings.HasPrefix(fase, "G"):
 			detItem.Girado += monto
+			if fechaAprobacion != "" && (detItem.FechaG == "" || fechaAprobacion > detItem.FechaG) {
+				detItem.FechaG = fechaAprobacion
+			}
 		}
+
+		// Actualizar fecha más reciente entre todas las fases registradas
+		maxFecha := detItem.FechaAprobacion
+		if detItem.FechaC > maxFecha {
+			maxFecha = detItem.FechaC
+		}
+		if detItem.FechaD > maxFecha {
+			maxFecha = detItem.FechaD
+		}
+		if detItem.FechaG > maxFecha {
+			maxFecha = detItem.FechaG
+		}
+		detItem.FechaMasReciente = maxFecha
 
 		// 3. Acumulador de gastos mensuales para el flujo de caja
 		mesProcStr := getCol(hm.ColMesProceso)

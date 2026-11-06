@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SIAF - Carga Centralizada de Archivos</title>
+    <link rel="stylesheet" href="/static/css/pico.min.css">
+    <link rel="stylesheet" href="/static/css/app.css">
+    <script src="/static/js/htmx.min.js"></script>
+</head>
+
+<body>
+    <div class="app-wrapper">
+        {{template "topbar" .}}
+
+        <div class="app-container">
+            {{template "sidebar" .}}
+
+            <main class="app-content">
+                <div class="page-header-box">
+                    <h2>📁 Centro de Carga y Procesamiento de Archivos</h2>
+                    <p>Carga y actualiza las fuentes de datos del SIAF y de ingresos municipales. Cada archivo alimenta directamente los módulos correspondientes.</p>
+                </div>
+
+                <div class="upload-grid">
+                    <!-- Tarjeta 1: Gastos SIAF (Formato A) -->
+                    <div class="upload-card">
+                        <div>
+                            <div class="upload-card-header">
+                                <div class="upload-card-title">
+                                    <h3>📊 Gastos SIAF</h3>
+                                    <small>Formato A SIAF (.xlsx)</small>
+                                </div>
+                                <span class="badge badge-info">Módulo Gastos</span>
+                            </div>
+
+                            <div class="upload-info-line">
+                                <span>🕒 <strong>Última carga:</strong></span>
+                                <span>
+                                    {{if .Cargas.gastos_siaf}}
+                                        {{.Cargas.gastos_siaf.FechaCargaStr}} ({{.Cargas.gastos_siaf.NombreArchivo}})
+                                    {{else}}
+                                        <em>Sin carga registrada</em>
+                                    {{end}}
+                                </span>
+                            </div>
+
+                            <form id="form-upload-gastos" hx-post="/upload" hx-target="#status-gastos" hx-encoding="multipart/form-data" hx-indicator="#loading-gastos">
+                                <div class="drop-zone" onclick="document.getElementById('input-gastos').click();">
+                                    <div class="drop-zone-icon">📥</div>
+                                    <p style="margin-bottom: 0.25rem; font-weight: 600;">Haz clic o arrastra aquí el Formato A</p>
+                                    <small style="color: #64748b;">Formatos aceptados: .xlsx (hasta 150 MB)</small>
+                                    <input type="file" id="input-gastos" name="archivo" accept=".xlsx" style="display:none;" onchange="this.form.requestSubmit();">
+                                </div>
+                            </form>
+                            <div id="loading-gastos" class="htmx-indicator" style="text-align: center; margin-top: 0.75rem; color: #0284c7;">
+                                <small>⏳ Procesando Formato A SIAF... por favor espera.</small>
+                            </div>
+                        </div>
+                        <div id="status-gastos" style="margin-top: 1rem;"></div>
+                    </div>
+
+                    <!-- Tarjeta 2: Certificados MEF -->
+                    <div class="upload-card">
+                        <div>
+                            <div class="upload-card-header">
+                                <div class="upload-card-title">
+                                    <h3>📜 Certificaciones y CA</h3>
+                                    <small>PCA_Certificaciones_Compromisos_* (.csv)</small>
+                                </div>
+                                <span class="badge badge-info">Módulo Certificados</span>
+                            </div>
+
+                            <div class="upload-info-line">
+                                <span>🕒 <strong>Última carga:</strong></span>
+                                <span>
+                                    {{if .Cargas.certificados_mef}}
+                                        {{.Cargas.certificados_mef.FechaCargaStr}} ({{.Cargas.certificados_mef.NombreArchivo}})
+                                    {{else}}
+                                        <em>Sin carga registrada</em>
+                                    {{end}}
+                                </span>
+                            </div>
+
+                            <form id="form-upload-cert" hx-post="/certificados/upload" hx-target="#status-cert" hx-encoding="multipart/form-data" hx-indicator="#loading-cert">
+                                <div class="drop-zone" onclick="document.getElementById('input-cert').click();">
+                                    <div class="drop-zone-icon">📜</div>
+                                    <p style="margin-bottom: 0.25rem; font-weight: 600;">Haz clic o arrastra el CSV de Certificados</p>
+                                    <small style="color: #64748b;">Formatos aceptados: .csv oficial MEF</small>
+                                    <input type="file" id="input-cert" name="archivo" accept=".csv" style="display:none;" onchange="this.form.requestSubmit();">
+                                </div>
+                            </form>
+                            <div id="loading-cert" class="htmx-indicator" style="text-align: center; margin-top: 0.75rem; color: #0284c7;">
+                                <small>⏳ Procesando Certificados MEF... por favor espera.</small>
+                            </div>
+                        </div>
+                        <div id="status-cert" style="margin-top: 1rem;"></div>
+                    </div>
+
+                    <!-- Tarjeta 3: Ingresos Municipales (Modelo) -->
+                    <div class="upload-card">
+                        <div>
+                            <div class="upload-card-header">
+                                <div class="upload-card-title">
+                                    <h3>💰 Ingresos Municipales</h3>
+                                    <small>Formato de ingresos según modelo (.xlsx, .ods)</small>
+                                </div>
+                                <span class="badge badge-info">Módulo Ingresos</span>
+                            </div>
+
+                            <div class="upload-info-line">
+                                <span>🕒 <strong>Última carga:</strong></span>
+                                <span>
+                                    {{if .Cargas.ingresos_modelo}}
+                                        {{.Cargas.ingresos_modelo.FechaCargaStr}} ({{.Cargas.ingresos_modelo.NombreArchivo}})
+                                    {{else}}
+                                        <em>Sin carga registrada</em>
+                                    {{end}}
+                                </span>
+                            </div>
+
+                            <form id="form-upload-ingresos" hx-post="/ingresos/upload" hx-target="#status-ingresos" hx-encoding="multipart/form-data" hx-indicator="#loading-ingresos">
+                                <div class="drop-zone" onclick="document.getElementById('input-ingresos').click();">
+                                    <div class="drop-zone-icon">💰</div>
+                                    <p style="margin-bottom: 0.25rem; font-weight: 600;">Haz clic o arrastra archivo de Ingresos</p>
+                                    <small style="color: #64748b;">Formatos aceptados: .xlsx, .ods</small>
+                                    <input type="file" id="input-ingresos" name="archivo" accept=".xlsx,.ods" style="display:none;" onchange="this.form.requestSubmit();">
+                                </div>
+                            </form>
+                            <div id="loading-ingresos" class="htmx-indicator" style="text-align: center; margin-top: 0.75rem; color: #0284c7;">
+                                <small>⏳ Procesando Ingresos Municipales... por favor espera.</small>
+                            </div>
+                        </div>
+                        <div id="status-ingresos" style="margin-top: 1rem;"></div>
+                    </div>
+
+                    <!-- Tarjeta 4: Formato B SIAF (Por implementar) -->
+                    <div class="upload-card disabled">
+                        <div>
+                            <div class="upload-card-header">
+                                <div class="upload-card-title">
+                                    <h3>🏛️ Ingresos SIAF (Formato B)</h3>
+                                    <small>Formato B SIAF (.xlsx)</small>
+                                </div>
+                                <span class="badge badge-warning">Próximamente</span>
+                            </div>
+
+                            <div class="upload-info-line">
+                                <span>🕒 <strong>Estado:</strong></span>
+                                <span><em>En planificación para próxima versión</em></span>
+                            </div>
+
+                            <div class="drop-zone" style="cursor: not-allowed; background: #f1f5f9;">
+                                <div class="drop-zone-icon" style="color: #94a3b8;">🔒</div>
+                                <p style="margin-bottom: 0.25rem; font-weight: 600; color: #64748b;">Carga no disponible aún</p>
+                                <small style="color: #94a3b8;">El procesamiento automático del Formato B está en desarrollo.</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+</body>
+</html>

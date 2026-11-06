@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Módulo de Ingresos Municipales - SIAF</title>
     <link rel="stylesheet" href="/static/css/pico.min.css">
+    <link rel="stylesheet" href="/static/css/app.css">
     <script src="/static/js/htmx.min.js"></script>
     <script src="/static/js/chart.min.js"></script>
     <style>
@@ -310,32 +311,13 @@
     </style>
 </head>
 <body>
+    <div class="app-wrapper">
+        {{template "topbar" .}}
 
-    <header class="header-brand">
-        <div style="display: flex; align-items: center; gap: 2rem; flex-wrap: wrap;">
-            <div class="header-title">
-                <h2>Módulo de Ingresos Municipales</h2>
-                <small>Gestión de Asignaciones, Intereses, Saldos y Distribución Corriente / Capital</small>
-            </div>
-            <nav style="display: flex; gap: 0.5rem; align-items: center; margin: 0;">
-                <a href="/" class="nav-module-btn">📊 Gastos SIAF</a>
-                <a href="/ingresos" class="nav-module-btn active">💰 Ingresos Municipales</a>
-                <a href="/certificados" class="nav-module-btn">📜 Certificados</a>
-                <a href="/flujo" class="nav-module-btn">📈 Flujo de Caja</a>
-            </nav>
-        </div>
-        <div>
-            <button class="btn-shutdown" 
-                    hx-post="/shutdown" 
-                    hx-confirm="¿Deseas cerrar la aplicación y detener el servicio?"
-                    hx-swap="none"
-                    onclick="setTimeout(() => { document.body.innerHTML = '<div style=\'text-align:center;padding:5rem;\'><h3>Aplicación finalizada</h3><p>Ya puedes cerrar esta ventana.</p></div>'; }, 300);">
-                Cerrar Aplicación
-            </button>
-        </div>
-    </header>
+        <div class="app-container">
+            {{template "sidebar" .}}
 
-    <main class="container">
+            <main class="app-content">
         <!-- Zona de Importación Excel (.xlsx) / LibreOffice (.ods) -->
         <section id="seccion-carga" style="margin-bottom: 2rem;">
             <form id="form-upload-ingresos" 
@@ -565,7 +547,9 @@
                 <p>Cargando registros de ingresos...</p>
             </div>
         </section>
-    </main>
+            </main>
+        </div>
+    </div>
 
     <!-- Modal para Nuevo / Editar Ingreso -->
     <dialog id="modal-ingreso">

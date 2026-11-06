@@ -79,7 +79,7 @@ func GenerarReportePDF(anoEje string, filtroDesc string, items []*CertificadoRes
 
 		pdf.SetFont("Arial", "I", 8)
 		pdf.SetTextColor(71, 85, 105)
-		pdf.CellFormat(153, 5, tr("Hecho para CPC Liz Gómez Peña"), "", 0, "R", false, 0, "")
+		pdf.CellFormat(153, 5, tr("SURB"), "", 0, "R", false, 0, "")
 	})
 
 	// Anchos de columnas calibrados para exactamente 273 mm útiles

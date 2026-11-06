@@ -1,0 +1,20 @@
+{{define "topbar"}}
+<header class="app-topbar">
+    <div class="brand-container">
+        <div class="brand-logo">ER</div>
+        <div class="brand-titles">
+            <h1>SIAF - Analizador de Ejecución Presupuestaria</h1>
+            <small>Gobierno Local • Análisis y Control de Finanzas Públicas</small>
+        </div>
+    </div>
+    <div class="topbar-actions">
+        <div class="user-badge" title="Sesión local activa">
+            <span>👤</span>
+            <span>Usuario Administrador</span>
+        </div>
+        <button class="btn-shutdown" hx-post="/shutdown" hx-confirm="¿Seguro que deseas cerrar el servidor local?">
+            Cerrar Servidor
+        </button>
+    </div>
+</header>
+{{end}}

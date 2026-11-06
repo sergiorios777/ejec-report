@@ -98,10 +98,11 @@ func (r *Repository) GuardarResumen(ctx context.Context, resumen *parser.Resumen
 			ano_eje, expediente, rubro, tipo_recurso, generica,
 			clasificador, sec_func, certificado, secuencia_cert, tipo_operacion, ruc_proveedor, nombre_proveedor,
 			prod_pry, fecha_aprobacion,
+			cod_doc_c, num_doc_c, cod_doc_d, num_doc_d, fecha_c, fecha_d, fecha_g, fecha_mas_reciente,
 			monto, compromiso, devengado, girado,
 			saldo_comp_dev, saldo_dev_gir,
 			tiene_diferencia_comp_dev, tiene_diferencia_dev_gir
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`)
 	if err != nil {
 		return fmt.Errorf("error preparando sentencia de inserción de detalle: %w", err)
@@ -122,6 +123,7 @@ func (r *Repository) GuardarResumen(ctx context.Context, resumen *parser.Resumen
 			det.AnoEje, det.Expediente, det.Rubro, det.TipoRecurso, det.Generica,
 			det.Clasificador, det.SecFunc, det.Certificado, det.SecuenciaCert, det.TipoOperacion, det.RUCProveedor, det.NombreProveedor,
 			det.ProdPry, det.FechaAprobacion,
+			det.CodDocC, det.NumDocC, det.CodDocD, det.NumDocD, det.FechaC, det.FechaD, det.FechaG, det.FechaMasReciente,
 			det.Monto, det.Compromiso, det.Devengado, det.Girado,
 			det.SaldoCompDev, det.SaldoDevGir,
 			cDev, dGir,
@@ -727,3 +729,49 @@ func (r *Repository) ConsultarResumenEjecutivo(ctx context.Context) (*parser.Res
 
 	return resp, nil
 }
+
+// RegistroCarga representa la auditoría de un archivo cargado en el sistema
+type RegistroCarga struct {
+	ID             int    `json:"id"`
+	Modulo         string `json:"modulo"`
+	NombreArchivo  string `json:"nombreArchivo"`
+	FechaCargaStr  string `json:"fechaCargaStr"`
+	TotalRegistros int    `json:"totalRegistros"`
+	Estado         string `json:"estado"`
+	MensajeError   string `json:"mensajeError"`
+}
+
+// RegistrarCarga guarda un registro en la tabla registro_cargas
+func (r *Repository) RegistrarCarga(ctx context.Context, modulo, nombreArchivo string, totalRegistros int, estado, mensajeError string) error {
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO registro_cargas (modulo, nombre_archivo, total_registros, estado, mensaje_error)
+		VALUES (?, ?, ?, ?, ?)
+	`, modulo, nombreArchivo, totalRegistros, estado, mensajeError)
+	return err
+}
+
+// ObtenerUltimasCargas obtiene el registro más reciente para cada módulo
+func (r *Repository) ObtenerUltimasCargas(ctx context.Context) (map[string]*RegistroCarga, error) {
+	query := `
+		SELECT id, modulo, nombre_archivo, strftime('%d/%m/%Y %H:%M:%S', fecha_carga, 'localtime') as fecha_str, total_registros, estado, mensaje_error
+		FROM registro_cargas
+		WHERE id IN (
+			SELECT MAX(id) FROM registro_cargas GROUP BY modulo
+		)
+	`
+	rows, err := r.db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("error consultando ultimas cargas: %w", err)
+	}
+	defer rows.Close()
+
+	res := make(map[string]*RegistroCarga)
+	for rows.Next() {
+		item := &RegistroCarga{}
+		if err := rows.Scan(&item.ID, &item.Modulo, &item.NombreArchivo, &item.FechaCargaStr, &item.TotalRegistros, &item.Estado, &item.MensajeError); err == nil {
+			res[item.Modulo] = item
+		}
+	}
+	return res, nil
+}
+

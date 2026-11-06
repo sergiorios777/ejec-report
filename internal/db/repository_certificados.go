@@ -1099,6 +1099,32 @@ func (r *Repository) ObtenerExpedientesPorCertificado(ctx context.Context, anoEj
 	return res, nil
 }
 
+// ObtenerAnosCertificados devuelve la lista de años disponibles en certificados_mef y operaciones_detalle
+func (r *Repository) ObtenerAnosCertificados(ctx context.Context) ([]string, error) {
+	query := `
+		SELECT DISTINCT ano_eje FROM (
+			SELECT ano_eje FROM certificados_mef WHERE ano_eje != ''
+			UNION
+			SELECT ano_eje FROM operaciones_detalle WHERE ano_eje != ''
+		)
+		ORDER BY ano_eje DESC
+	`
+	rows, err := r.db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var anos []string
+	for rows.Next() {
+		var a string
+		if err := rows.Scan(&a); err == nil && a != "" {
+			anos = append(anos, a)
+		}
+	}
+	return anos, nil
+}
+
 // ObtenerFiltrosDisponiblesCertificados devuelve los valores únicos disponibles para los selectores
 func (r *Repository) ObtenerFiltrosDisponiblesCertificados(ctx context.Context, anoEje string) ([]string, []string, []string, error) {
 	// Rubros
@@ -1239,4 +1265,441 @@ func (r *Repository) ObtenerDatosGraficoCertificados(ctx context.Context, anoEje
 	g = redondear2(g)
 
 	return ce, ca, c, d, g, nil
+}
+
+// ObtenerReporteCascada construye la estructura jerárquica de 3 niveles para el reporte en cascada
+func (r *Repository) ObtenerReporteCascada(ctx context.Context, filtro certificados.FiltroCertificados) (*certificados.ReporteCascadaData, error) {
+	queryBase, argsFiltros := construirCertsQueryBase(filtro)
+
+	var whereSaldo string
+	switch strings.ToLower(strings.TrimSpace(filtro.Saldo)) {
+	case "ce_ca":
+		whereSaldo = " AND ROUND(ABS(ce - ca), 2) > 0"
+	case "ca_c":
+		whereSaldo = " AND ROUND(ABS(ca - c), 2) > 0"
+	case "c_d":
+		whereSaldo = " AND ROUND(ABS(c - d), 2) > 0"
+	case "d_g":
+		whereSaldo = " AND ROUND(ABS(d - g), 2) > 0"
+	case "con_saldo":
+		whereSaldo = " AND (ROUND(ABS(ce - ca), 2) > 0 OR ROUND(ABS(ca - c), 2) > 0 OR ROUND(ABS(c - d), 2) > 0 OR ROUND(ABS(d - g), 2) > 0)"
+	}
+
+	queryCerts := queryBase + `
+	SELECT DISTINCT
+		ano_eje,
+		certificado,
+		rubro,
+		nombre_rubro
+	FROM consolidado
+	WHERE 1=1 ` + whereSaldo + `
+	ORDER BY certificado ASC, rubro ASC
+	`
+
+	rows, err := r.db.QueryContext(ctx, queryCerts, argsFiltros...)
+	if err != nil {
+		return nil, fmt.Errorf("error al consultar certificados para reporte en cascada: %w", err)
+	}
+
+	type certKey struct {
+		anoEje      string
+		certificado int
+		rubro       string
+	}
+
+	var orderedKeys []certKey
+	certMap := make(map[certKey]*certificados.ItemReporteCertificado)
+	certByNum := make(map[int]*certificados.ItemReporteCertificado)
+
+	for rows.Next() {
+		var ck certKey
+		var nombreRubro string
+		if err := rows.Scan(&ck.anoEje, &ck.certificado, &ck.rubro, &nombreRubro); err == nil {
+			orderedKeys = append(orderedKeys, ck)
+			itemCert := &certificados.ItemReporteCertificado{
+				Certificado: ck.certificado,
+				AnoEje:      ck.anoEje,
+				Rubro:       ck.rubro,
+				NombreRubro: nombreRubro,
+				Compromisos: make([]*certificados.ItemReporteCA, 0),
+			}
+			certMap[ck] = itemCert
+			certByNum[ck.certificado] = itemCert
+		}
+	}
+	rows.Close()
+
+	if len(orderedKeys) == 0 {
+		return &certificados.ReporteCascadaData{
+			AnoEje: filtro.AnoEje,
+			Items:  make([]*certificados.ItemReporteCertificado, 0),
+		}, nil
+	}
+
+	// 1. Bulk query CEs (Glosa, Documento, Fechas, Monto CE)
+	queryCEs := `
+	SELECT 
+		ano_eje,
+		certificado,
+		rubro,
+		COALESCE(MAX(CASE WHEN LOWER(tipo_certificado) LIKE 'certifica%' THEN glosa END), '') AS glosa,
+		COALESCE(MAX(CASE WHEN LOWER(tipo_certificado) LIKE 'certifica%' THEN cod_doc || ' ' || num_doc END), '') AS doc_ce,
+		COALESCE(MAX(CASE WHEN LOWER(tipo_certificado) LIKE 'certifica%' THEN fecha_proceso END), '') AS fecha_aprob_ce,
+		COALESCE(SUM(CASE WHEN LOWER(tipo_certificado) LIKE 'certifica%' THEN monto ELSE 0 END), 0) AS monto_ce,
+		COALESCE(MAX(CASE WHEN LOWER(tipo_certificado) LIKE 'compromiso anual%' THEN fecha_proceso END), '') AS ult_fecha_ca
+	FROM certificados_mef
+	WHERE (? = '' OR ano_eje = ?)
+	  AND (? = '' OR rubro = ?)
+	GROUP BY ano_eje, certificado, rubro
+	`
+	rowsCE, errCE := r.db.QueryContext(ctx, queryCEs, filtro.AnoEje, filtro.AnoEje, filtro.Rubro, filtro.Rubro)
+	if errCE == nil {
+		for rowsCE.Next() {
+			var ck certKey
+			var glosa, docCE, fechaAprobCE, ultFechaCA string
+			var montoCE float64
+			if errScan := rowsCE.Scan(&ck.anoEje, &ck.certificado, &ck.rubro, &glosa, &docCE, &fechaAprobCE, &montoCE, &ultFechaCA); errScan == nil {
+				if item, ok := certMap[ck]; ok {
+					item.Glosa = glosa
+					item.Documento = docCE
+					item.FechaAprobacion = fechaAprobCE
+					item.MontoCE = redondear2(montoCE)
+					item.UltimaFechaCA = ultFechaCA
+				} else if item, ok := certByNum[ck.certificado]; ok && item.Glosa == "" {
+					item.Glosa = glosa
+					item.Documento = docCE
+					item.FechaAprobacion = fechaAprobCE
+					item.MontoCE = redondear2(montoCE)
+					item.UltimaFechaCA = ultFechaCA
+				}
+			}
+		}
+		rowsCE.Close()
+	}
+
+	// 2. Bulk query CAs (MEF + Operaciones Detalle)
+	type caKey struct {
+		anoEje      string
+		certificado int
+		secuencia   int
+	}
+
+	queryCAs := `
+	WITH ca_mef AS (
+		SELECT 
+			ano_eje,
+			certificado,
+			secuencia,
+			MAX(rubro) AS rubro,
+			MAX(cod_doc || ' ' || num_doc) AS documento,
+			MAX(fecha_proceso) AS fecha_aprobacion,
+			MAX(proveedor) AS proveedor_mef,
+			MAX(glosa) AS glosa,
+			SUM(monto) AS monto_ca
+		FROM certificados_mef
+		WHERE LOWER(tipo_certificado) LIKE 'compromiso anual%'
+		  AND (? = '' OR ano_eje = ?)
+		  AND (? = '' OR rubro = ?)
+		GROUP BY ano_eje, certificado, secuencia
+	),
+	ca_ops AS (
+		SELECT 
+			ano_eje,
+			certificado,
+			secuencia_cert AS secuencia,
+			MAX(rubro) AS rubro,
+			MAX(tipo_operacion) AS tipo_operacion,
+			MAX(ruc_proveedor) AS ruc_proveedor,
+			MAX(nombre_proveedor) AS nombre_proveedor,
+			MAX(CASE WHEN fecha_c != '' THEN fecha_c ELSE fecha_aprobacion END) AS ultima_fecha_c
+		FROM operaciones_detalle
+		WHERE secuencia_cert > 0
+		  AND certificado > 0
+		  AND (? = '' OR ano_eje = ?)
+		  AND (? = '' OR rubro = ?)
+		GROUP BY ano_eje, certificado, secuencia_cert
+	),
+	ca_keys AS (
+		SELECT ano_eje, certificado, secuencia, rubro FROM ca_mef
+		UNION
+		SELECT ano_eje, certificado, secuencia, rubro FROM ca_ops
+	)
+	SELECT 
+		k.ano_eje,
+		k.certificado,
+		k.secuencia,
+		COALESCE(m.rubro, o.rubro, k.rubro, '') AS rubro,
+		COALESCE(o.ruc_proveedor, '') AS ruc_prov,
+		COALESCE(o.nombre_proveedor, m.proveedor_mef, '') AS nombre_prov,
+		COALESCE(o.tipo_operacion, '') AS tipo_op,
+		COALESCE(m.glosa, '') AS glosa,
+		COALESCE(m.documento, '') AS documento,
+		COALESCE(m.fecha_aprobacion, '') AS fecha_aprob,
+		COALESCE(o.ultima_fecha_c, '') AS ult_fecha_c,
+		COALESCE(m.monto_ca, 0) AS monto_ca
+	FROM ca_keys k
+	LEFT JOIN ca_mef m ON k.ano_eje = m.ano_eje AND k.certificado = m.certificado AND k.secuencia = m.secuencia
+	LEFT JOIN ca_ops o ON k.ano_eje = o.ano_eje AND k.certificado = o.certificado AND k.secuencia = o.secuencia
+	ORDER BY k.certificado ASC, k.secuencia ASC
+	`
+	caMap := make(map[caKey]*certificados.ItemReporteCA)
+
+	rowsCA, errCA := r.db.QueryContext(ctx, queryCAs,
+		filtro.AnoEje, filtro.AnoEje, filtro.Rubro, filtro.Rubro,
+		filtro.AnoEje, filtro.AnoEje, filtro.Rubro, filtro.Rubro,
+	)
+	if errCA == nil {
+		for rowsCA.Next() {
+			var cak caKey
+			var rubro, rucProv, nombreProv, tipoOp, glosa, doc, fechaAprob, ultFechaC string
+			var montoCA float64
+			errScan := rowsCA.Scan(
+				&cak.anoEje, &cak.certificado, &cak.secuencia,
+				&rubro, &rucProv, &nombreProv, &tipoOp, &glosa, &doc, &fechaAprob, &ultFechaC, &montoCA,
+			)
+			if errScan != nil {
+				continue
+			}
+
+			// Asociar al certificado correspondiente
+			ck := certKey{anoEje: cak.anoEje, certificado: cak.certificado, rubro: rubro}
+			itemCert, okCert := certMap[ck]
+			if !okCert {
+				itemCert = certByNum[cak.certificado]
+			}
+			if itemCert == nil {
+				continue
+			}
+
+			itemCA := &certificados.ItemReporteCA{
+				Certificado:           cak.certificado,
+				Secuencia:             cak.secuencia,
+				CANum:                 fmt.Sprintf("%d-%03d", cak.certificado, cak.secuencia),
+				Rubro:                 rubro,
+				RUCProveedor:          rucProv,
+				NombreProveedor:       nombreProv,
+				TipoOperacion:         tipoOp,
+				Glosa:                 glosa,
+				Documento:             doc,
+				FechaAprobacion:       fechaAprob,
+				UltimaFechaCompromiso: ultFechaC,
+				MontoCA:               redondear2(montoCA),
+				Expedientes:           make([]*certificados.ItemReporteExpediente, 0),
+			}
+
+			caMap[cak] = itemCA
+			itemCert.Compromisos = append(itemCert.Compromisos, itemCA)
+		}
+		rowsCA.Close()
+	}
+
+	// 3. Bulk query Expedientes SIAF
+	queryExp := `
+	SELECT 
+		ano_eje,
+		certificado,
+		secuencia_cert,
+		expediente,
+		rubro,
+		tipo_recurso,
+		COALESCE(MAX(cod_doc_c), '') AS cod_doc_c,
+		COALESCE(MAX(num_doc_c), '') AS num_doc_c,
+		COALESCE(MAX(cod_doc_d), '') AS cod_doc_d,
+		COALESCE(MAX(num_doc_d), '') AS num_doc_d,
+		COALESCE(MAX(fecha_aprobacion), '') AS fecha_aprobacion,
+		COALESCE(MAX(fecha_mas_reciente), '') AS fecha_mas_reciente,
+		SUM(compromiso) AS compromiso,
+		SUM(devengado) AS devengado,
+		SUM(girado) AS girado
+	FROM operaciones_detalle
+	WHERE certificado > 0
+	  AND (? = '' OR ano_eje = ?)
+	  AND (? = '' OR rubro = ?)
+	GROUP BY ano_eje, certificado, secuencia_cert, expediente, rubro, tipo_recurso
+	ORDER BY certificado ASC, secuencia_cert ASC, expediente ASC
+	`
+	caTotalComp := make(map[caKey]float64)
+	caTotalDev := make(map[caKey]float64)
+	caTotalGir := make(map[caKey]float64)
+
+	rowsExp, errExp := r.db.QueryContext(ctx, queryExp, filtro.AnoEje, filtro.AnoEje, filtro.Rubro, filtro.Rubro)
+	if errExp == nil {
+		for rowsExp.Next() {
+			var cak caKey
+			var exp, rubro, tr, codDocC, numDocC, codDocD, numDocD, fechaAprob, fechaMasRec string
+			var comp, dev, gir float64
+			errScanExp := rowsExp.Scan(
+				&cak.anoEje, &cak.certificado, &cak.secuencia,
+				&exp, &rubro, &tr, &codDocC, &numDocC, &codDocD, &numDocD, &fechaAprob, &fechaMasRec,
+				&comp, &dev, &gir,
+			)
+			if errScanExp != nil {
+				continue
+			}
+
+			// Acumular los totales de la CA independientemente de si el expediente individual tiene saldo pendiente
+			caTotalComp[cak] += redondear2(comp)
+			caTotalDev[cak] += redondear2(dev)
+			caTotalGir[cak] += redondear2(gir)
+
+			itemCA, okCA := caMap[cak]
+			if !okCA {
+				continue
+			}
+
+			saldoCD := redondear2(comp - dev)
+			saldoDG := redondear2(dev - gir)
+
+			tieneSaldoExp := false
+			switch strings.ToLower(strings.TrimSpace(filtro.Saldo)) {
+			case "c_d":
+				tieneSaldoExp = math.Abs(saldoCD) > 0.009
+			case "d_g":
+				tieneSaldoExp = math.Abs(saldoDG) > 0.009
+			default:
+				tieneSaldoExp = math.Abs(saldoCD) > 0.009 || math.Abs(saldoDG) > 0.009
+			}
+
+			if !tieneSaldoExp {
+				continue
+			}
+
+			itemExp := &certificados.ItemReporteExpediente{
+				Expediente:        exp,
+				Rubro:             rubro,
+				TipoRecurso:       tr,
+				CodDocC:           codDocC,
+				NumDocC:           numDocC,
+				CodDocD:           codDocD,
+				NumDocD:           numDocD,
+				FechaAprobacion:   fechaAprob,
+				FechaMasReciente:  fechaMasRec,
+				Compromiso:        redondear2(comp),
+				Devengado:         redondear2(dev),
+				Girado:            redondear2(gir),
+				SaldoC_D:          saldoCD,
+				SaldoD_G:          saldoDG,
+			}
+
+			if codDocC != "" || numDocC != "" {
+				itemExp.DocFaseC = strings.TrimSpace(codDocC + " " + numDocC)
+			}
+			if codDocD != "" || numDocD != "" {
+				itemExp.DocFaseD = strings.TrimSpace(codDocD + " " + numDocD)
+			}
+
+			itemCA.Expedientes = append(itemCA.Expedientes, itemExp)
+		}
+		rowsExp.Close()
+	}
+
+	// 4. Calcular saldos acumulados y totales en memoria
+	var dataCertificados []*certificados.ItemReporteCertificado
+	var totCE, totCA, totC, totD, totG float64
+	var totSaldoCECA, totSaldoCAC, totSaldoCD, totSaldoDG float64
+
+	for _, ck := range orderedKeys {
+		itemCert := certMap[ck]
+		var sumMontoCA, sumCertC, sumCertD, sumCertG float64
+
+		for _, itemCA := range itemCert.Compromisos {
+			cak := caKey{
+				anoEje:      itemCert.AnoEje,
+				certificado: itemCert.Certificado,
+				secuencia:   itemCA.Secuencia,
+			}
+
+			// Totales de Nivel 2 (CA)
+			itemCA.Compromiso = redondear2(caTotalComp[cak])
+			itemCA.Devengado = redondear2(caTotalDev[cak])
+			itemCA.Girado = redondear2(caTotalGir[cak])
+
+			itemCA.SaldoCA_C = redondear2(itemCA.MontoCA - itemCA.Compromiso)
+			itemCA.SaldoC_D = redondear2(itemCA.Compromiso - itemCA.Devengado)
+			itemCA.SaldoD_G = redondear2(itemCA.Devengado - itemCA.Girado)
+
+			sumMontoCA += itemCA.MontoCA
+			sumCertC += itemCA.Compromiso
+			sumCertD += itemCA.Devengado
+			sumCertG += itemCA.Girado
+		}
+
+		// Totales de Nivel 1 (Certificado)
+		itemCert.MontoCA = redondear2(sumMontoCA)
+		itemCert.Compromiso = redondear2(sumCertC)
+		itemCert.Devengado = redondear2(sumCertD)
+		itemCert.Girado = redondear2(sumCertG)
+
+		itemCert.SaldoCE_CA = redondear2(itemCert.MontoCE - itemCert.MontoCA)
+		itemCert.SaldoCA_C = redondear2(itemCert.MontoCA - itemCert.Compromiso)
+		itemCert.SaldoC_D = redondear2(itemCert.Compromiso - itemCert.Devengado)
+		itemCert.SaldoD_G = redondear2(itemCert.Devengado - itemCert.Girado)
+
+		// Acumular a los totales globales del reporte
+		totCE += itemCert.MontoCE
+		totCA += itemCert.MontoCA
+		totC += itemCert.Compromiso
+		totD += itemCert.Devengado
+		totG += itemCert.Girado
+
+		totSaldoCECA += itemCert.SaldoCE_CA
+		totSaldoCAC += itemCert.SaldoCA_C
+		totSaldoCD += itemCert.SaldoC_D
+		totSaldoDG += itemCert.SaldoD_G
+
+		dataCertificados = append(dataCertificados, itemCert)
+	}
+
+	totCE = redondear2(totCE)
+	totCA = redondear2(totCA)
+	totC = redondear2(totC)
+	totD = redondear2(totD)
+	totG = redondear2(totG)
+	totSaldoCECA = redondear2(totSaldoCECA)
+	totSaldoCAC = redondear2(totSaldoCAC)
+	totSaldoCD = redondear2(totSaldoCD)
+	totSaldoDG = redondear2(totSaldoDG)
+
+	resumenSaldos := certificados.SaldosResumenCascada{
+		SaldoCE_CA: totSaldoCECA,
+		SaldoCE_C:  redondear2(totSaldoCECA + totSaldoCAC),
+		SaldoCE_D:  redondear2(totSaldoCECA + totSaldoCAC + totSaldoCD),
+		SaldoCE_G:  redondear2(totSaldoCECA + totSaldoCAC + totSaldoCD + totSaldoDG),
+	}
+
+	// Construir descripción de filtro para la cabecera
+	var descParts []string
+	if filtro.Rubro != "" {
+		descParts = append(descParts, "Rubro: "+filtro.Rubro)
+	}
+	if filtro.SecFunc != "" {
+		descParts = append(descParts, "Sec.Func: "+filtro.SecFunc)
+	}
+	if filtro.Generica != "" {
+		descParts = append(descParts, "Genérica: "+filtro.Generica)
+	}
+	if filtro.Saldo != "" && filtro.Saldo != "todos" {
+		descParts = append(descParts, "Saldo: "+filtro.Saldo)
+	}
+	if filtro.Busqueda != "" {
+		descParts = append(descParts, "Búsqueda: "+filtro.Busqueda)
+	}
+
+	return &certificados.ReporteCascadaData{
+		AnoEje:     filtro.AnoEje,
+		FiltroDesc: strings.Join(descParts, " | "),
+		Items:      dataCertificados,
+		Totales: certificados.TotalesReporteCascada{
+			CE:         totCE,
+			CA:         totCA,
+			C:          totC,
+			D:          totD,
+			G:          totG,
+			SaldoCE_CA: totSaldoCECA,
+			SaldoCA_C:  totSaldoCAC,
+			SaldoC_D:   totSaldoCD,
+			SaldoD_G:   totSaldoDG,
+		},
+		Resumen: resumenSaldos,
+	}, nil
 }

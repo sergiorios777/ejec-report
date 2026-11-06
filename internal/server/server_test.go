@@ -273,3 +273,87 @@ func TestParseFiltroCertificados(t *testing.T) {
 	}
 }
 
+func TestServerNuevasVistasYReportes(t *testing.T) {
+	tempDB := filepath.Join(t.TempDir(), "test_vistas.db")
+	database, err := db.Conectar(tempDB)
+	if err != nil {
+		t.Fatalf("db.Conectar error: %v", err)
+	}
+	defer database.Close()
+	repo := db.NewRepository(database)
+
+	srv, err := NewServer(repo, nil)
+	if err != nil {
+		t.Fatalf("NewServer error: %v", err)
+	}
+
+	mux := http.NewServeMux()
+	if err := srv.RegistrarRutas(mux); err != nil {
+		t.Fatalf("RegistrarRutas error: %v", err)
+	}
+
+	// 1. GET /carga
+	reqCarga := httptest.NewRequest(http.MethodGet, "/carga", nil)
+	recCarga := httptest.NewRecorder()
+	mux.ServeHTTP(recCarga, reqCarga)
+	if recCarga.Code != http.StatusOK {
+		t.Errorf("GET /carga retornó status %d; esperaba 200", recCarga.Code)
+	}
+	if !bytes.Contains(recCarga.Body.Bytes(), []byte("Centro de Carga")) {
+		t.Errorf("GET /carga no contiene el texto esperado en el HTML")
+	}
+
+	// 2. GET /reportes
+	reqReportes := httptest.NewRequest(http.MethodGet, "/reportes", nil)
+	recReportes := httptest.NewRecorder()
+	mux.ServeHTTP(recReportes, reqReportes)
+	if recReportes.Code != http.StatusOK {
+		t.Errorf("GET /reportes retornó status %d; esperaba 200", recReportes.Code)
+	}
+	if !bytes.Contains(recReportes.Body.Bytes(), []byte("Catálogo de Reportes")) {
+		t.Errorf("GET /reportes no contiene el texto esperado en el HTML")
+	}
+
+	// 3. GET /reportes/cascada
+	reqCascada := httptest.NewRequest(http.MethodGet, "/reportes/cascada", nil)
+	recCascada := httptest.NewRecorder()
+	mux.ServeHTTP(recCascada, reqCascada)
+	if recCascada.Code != http.StatusOK {
+		t.Errorf("GET /reportes/cascada retornó status %d; esperaba 200", recCascada.Code)
+	}
+	if !bytes.Contains(recCascada.Body.Bytes(), []byte("Reporte en Cascada")) {
+		t.Errorf("GET /reportes/cascada no contiene el texto esperado en el HTML")
+	}
+	if !bytes.Contains(recCascada.Body.Bytes(), []byte("Año de Ejecución")) || !bytes.Contains(recCascada.Body.Bytes(), []byte("filtro-ano")) {
+		t.Errorf("GET /reportes/cascada no contiene el selector de año de ejecución")
+	}
+
+	// 4. GET /reportes/cascada/excel
+	reqExcel := httptest.NewRequest(http.MethodGet, "/reportes/cascada/excel?ano=2026&rubro=07", nil)
+	recExcel := httptest.NewRecorder()
+	mux.ServeHTTP(recExcel, reqExcel)
+	if recExcel.Code != http.StatusOK {
+		t.Errorf("GET /reportes/cascada/excel retornó status %d; esperaba 200", recExcel.Code)
+	}
+	ctExcel := recExcel.Header().Get("Content-Type")
+	if !bytes.Contains([]byte(ctExcel), []byte("spreadsheetml")) {
+		t.Errorf("GET /reportes/cascada/excel Content-Type %s no contiene 'spreadsheetml'", ctExcel)
+	}
+
+	// 5. GET /reportes/cascada/pdf
+	reqPDF := httptest.NewRequest(http.MethodGet, "/reportes/cascada/pdf?anoEje=2026&rubro=07", nil)
+	recPDF := httptest.NewRecorder()
+	mux.ServeHTTP(recPDF, reqPDF)
+	if recPDF.Code != http.StatusOK {
+		t.Errorf("GET /reportes/cascada/pdf retornó status %d; esperaba 200", recPDF.Code)
+	}
+	ctPDF := recPDF.Header().Get("Content-Type")
+	if ctPDF != "application/pdf" {
+		t.Errorf("GET /reportes/cascada/pdf Content-Type %s; esperaba 'application/pdf'", ctPDF)
+	}
+	if !bytes.HasPrefix(recPDF.Body.Bytes(), []byte("%PDF")) {
+		t.Errorf("GET /reportes/cascada/pdf no genera un archivo PDF válido")
+	}
+}
+
+

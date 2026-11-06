@@ -142,6 +142,14 @@ type DetalleOperacionSIAF struct {
 	NombreProveedor        string  `json:"nombreProveedor"` // Razón Social / Nombre del Proveedor (Columna 31)
 	ProdPry                string  `json:"prodPry"`         // Producto / Proyecto (Columna 53 Formato A)
 	FechaAprobacion        string  `json:"fechaAprobacion"` // Fecha Aprobación en formato YYYY-MM-DD (Columna 44)
+	CodDocC                string  `json:"codDocC"`
+	NumDocC                string  `json:"numDocC"`
+	CodDocD                string  `json:"codDocD"`
+	NumDocD                string  `json:"numDocD"`
+	FechaC                 string  `json:"fechaC"`
+	FechaD                 string  `json:"fechaD"`
+	FechaG                 string  `json:"fechaG"`
+	FechaMasReciente       string  `json:"fechaMasReciente"`
 	Monto                  float64 `json:"monto"` // Total comprometido por clasificador/meta
 	Compromiso             float64 `json:"compromiso"`
 	Devengado              float64 `json:"devengado"`

@@ -11,7 +11,9 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
+	"ejec-report/internal/certificados"
 	"ejec-report/internal/db"
 	"ejec-report/internal/parser"
 	"ejec-report/web"
@@ -26,12 +28,13 @@ type Server struct {
 
 // DataVista representa la estructura enviada a las plantillas HTML
 type DataVista struct {
-	TieneDatos bool
-	Resumen    *parser.ResumenSIAF
-	Items      []*parser.OperacionSIAF
-	Totales    parser.TotalesFiltro
-	Paginacion parser.Paginacion
-	Filtro     parser.FiltroConsulta
+	ModuloActivo string
+	TieneDatos   bool
+	Resumen      *parser.ResumenSIAF
+	Items        []*parser.OperacionSIAF
+	Totales      parser.TotalesFiltro
+	Paginacion   parser.Paginacion
+	Filtro       parser.FiltroConsulta
 }
 
 // FormatoMoneda formatea números con separador de miles y 2 decimales
@@ -143,6 +146,15 @@ func (s *Server) RegistrarRutas(mux *http.ServeMux) error {
 	mux.HandleFunc("/flujo/tabla", s.handleFlujoTabla)
 	mux.HandleFunc("/flujo/exportar", s.handleFlujoExportar)
 
+	// Endpoints de Carga Centralizada de Archivos
+	mux.HandleFunc("/carga", s.handleCargaIndex)
+
+	// Endpoints de Reportes
+	mux.HandleFunc("/reportes", s.handleReportesIndex)
+	mux.HandleFunc("/reportes/cascada", s.handleReportesCascadaIndex)
+	mux.HandleFunc("/reportes/cascada/excel", s.handleReportesCascadaExcel)
+	mux.HandleFunc("/reportes/cascada/pdf", s.handleReportesCascadaPDF)
+
 	return nil
 }
 
@@ -162,7 +174,8 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := DataVista{
-		TieneDatos: tiene,
+		ModuloActivo: "gastos",
+		TieneDatos:   tiene,
 	}
 
 	if tiene {
@@ -251,6 +264,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 			</div>`, template.HTMLEscapeString(err.Error()))
 			return
 		}
+		_ = s.repo.RegistrarCarga(r.Context(), "gastos_siaf", header.Filename, resumen.TotalExpedientes, "OK", "")
 	}
 
 	// Por defecto al cargar, mostrar solo los registros que presentan diferencias en página 1
@@ -280,12 +294,13 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := DataVista{
-		TieneDatos: true,
-		Resumen:    resumen,
-		Items:      res.Items,
-		Totales:    res.Totales,
-		Paginacion: res.Paginacion,
-		Filtro:     filtroInicial,
+		ModuloActivo: "gastos",
+		TieneDatos:   true,
+		Resumen:      resumen,
+		Items:        res.Items,
+		Totales:      res.Totales,
+		Paginacion:   res.Paginacion,
+		Filtro:       filtroInicial,
 	}
 
 	if err := s.tmpl.ExecuteTemplate(w, "dashboard.html", data); err != nil {
@@ -501,5 +516,125 @@ func (s *Server) handleShutdown(w http.ResponseWriter, r *http.Request) {
 			s.shutdownChan <- struct{}{}
 		}
 	}()
+}
+
+func (s *Server) handleCargaIndex(w http.ResponseWriter, r *http.Request) {
+	cargas, err := s.repo.ObtenerUltimasCargas(r.Context())
+	if err != nil {
+		log.Printf("[DB ERROR] Error obteniendo ultimas cargas: %v", err)
+	}
+	data := map[string]interface{}{
+		"ModuloActivo": "carga",
+		"Cargas":       cargas,
+	}
+	if err := s.tmpl.ExecuteTemplate(w, "carga.html", data); err != nil {
+		log.Printf("[RENDER ERROR] Error renderizando carga.html: %v", err)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) handleReportesIndex(w http.ResponseWriter, r *http.Request) {
+	data := map[string]interface{}{
+		"ModuloActivo": "reportes",
+	}
+	if err := s.tmpl.ExecuteTemplate(w, "reportes.html", data); err != nil {
+		log.Printf("[RENDER ERROR] Error renderizando reportes.html: %v", err)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) handleReportesCascadaIndex(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	anoActual := time.Now().Format("2006")
+
+	anos, err := s.repo.ObtenerAnosCertificados(ctx)
+	if err != nil {
+		log.Printf("[DB ERROR] Error obteniendo años para reporte en cascada: %v", err)
+	}
+
+	tieneAnoActual := false
+	for _, a := range anos {
+		if a == anoActual {
+			tieneAnoActual = true
+			break
+		}
+	}
+	if !tieneAnoActual {
+		anos = append([]string{anoActual}, anos...)
+	}
+
+	var anoSeleccionado string
+	if r.URL.Query().Has("ano") {
+		anoSeleccionado = strings.TrimSpace(r.URL.Query().Get("ano"))
+	} else if r.URL.Query().Has("anoEje") {
+		anoSeleccionado = strings.TrimSpace(r.URL.Query().Get("anoEje"))
+	} else {
+		anoSeleccionado = anoActual
+	}
+
+	rubros, secFuncs, genericas, err := s.repo.ObtenerFiltrosDisponiblesCertificados(ctx, anoSeleccionado)
+	if err != nil {
+		log.Printf("[DB ERROR] Error obteniendo filtros para reporte en cascada: %v", err)
+	}
+	data := map[string]interface{}{
+		"ModuloActivo":    "reportes",
+		"Anos":            anos,
+		"AnoActual":       anoActual,
+		"AnoSeleccionado": anoSeleccionado,
+		"Rubros":          rubros,
+		"SecFuncs":        secFuncs,
+		"Genericas":       genericas,
+	}
+	if err := s.tmpl.ExecuteTemplate(w, "reportes_cascada.html", data); err != nil {
+		log.Printf("[RENDER ERROR] Error renderizando reportes_cascada.html: %v", err)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) handleReportesCascadaExcel(w http.ResponseWriter, r *http.Request) {
+	filtro := parseFiltroCertificados(r.URL.Query())
+	if filtro.AnoEje == "" && !r.URL.Query().Has("ano") && !r.URL.Query().Has("anoEje") {
+		filtro.AnoEje = time.Now().Format("2006")
+	}
+	data, err := s.repo.ObtenerReporteCascada(r.Context(), filtro)
+	if err != nil {
+		log.Printf("[REPORTE ERROR] Error obteniendo datos para cascada Excel: %v", err)
+		http.Error(w, "Error al generar datos del reporte: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+	filename := fmt.Sprintf("reporte_cascada_certificados_%s.xlsx", time.Now().Format("20060102_150405"))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+
+	if err := certificados.ExportarReporteCascadaExcel(data, w); err != nil {
+		log.Printf("[REPORTE ERROR] Error escribiendo Excel en cascada: %v", err)
+		http.Error(w, "Error al escribir archivo Excel: "+err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) handleReportesCascadaPDF(w http.ResponseWriter, r *http.Request) {
+	filtro := parseFiltroCertificados(r.URL.Query())
+	if filtro.AnoEje == "" && !r.URL.Query().Has("ano") && !r.URL.Query().Has("anoEje") {
+		filtro.AnoEje = time.Now().Format("2006")
+	}
+	data, err := s.repo.ObtenerReporteCascada(r.Context(), filtro)
+	if err != nil {
+		log.Printf("[REPORTE ERROR] Error obteniendo datos para cascada PDF: %v", err)
+		http.Error(w, "Error al generar datos del reporte: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	pdfBytes, err := certificados.GenerarReporteCascadaPDF(data)
+	if err != nil {
+		log.Printf("[REPORTE ERROR] Error generando PDF en cascada: %v", err)
+		http.Error(w, "Error al generar PDF: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/pdf")
+	filename := fmt.Sprintf("reporte_cascada_certificados_%s.pdf", time.Now().Format("20060102_150405"))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, filename))
+	w.Write(pdfBytes)
 }
 

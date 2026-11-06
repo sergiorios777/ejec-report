@@ -34,6 +34,7 @@ var NombresGenericasGasto = map[string]string{
 
 // DataVistaCertificados agrupa la información requerida por la vista principal de Certificados
 type DataVistaCertificados struct {
+	ModuloActivo         string
 	TieneDatos           bool
 	AnoEje               string
 	Matriz               []*certificados.FilaMatrizRubroGenerica
@@ -49,6 +50,7 @@ type DataVistaCertificados struct {
 func (s *Server) handleCertificadosIndex(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	data := DataVistaCertificados{
+		ModuloActivo: "certificados",
 		Filtro: certificados.FiltroCertificados{
 			Pagina:    1,
 			PorPagina: 100,
@@ -141,6 +143,7 @@ func (s *Server) handleCertificadosUpload(w http.ResponseWriter, r *http.Request
 		</div>`, template.HTMLEscapeString(err.Error()))
 		return
 	}
+	_ = s.repo.RegistrarCarga(ctx, "certificados_mef", header.Filename, len(registros), "OK", "")
 
 	w.Header().Set("HX-Trigger", "certificadosActualizados")
 	w.WriteHeader(http.StatusOK)
@@ -242,8 +245,13 @@ func parseFiltroCertificados(query url.Values) certificados.FiltroCertificados {
 		porPagina = 100
 	}
 
+	ano := strings.TrimSpace(query.Get("ano"))
+	if ano == "" {
+		ano = strings.TrimSpace(query.Get("anoEje"))
+	}
+
 	return certificados.FiltroCertificados{
-		AnoEje:        strings.TrimSpace(query.Get("ano")),
+		AnoEje:        ano,
 		Rubro:         strings.TrimSpace(query.Get("rubro")),
 		SecFunc:       strings.TrimSpace(query.Get("secFunc")),
 		Generica:      strings.TrimSpace(query.Get("generica")),

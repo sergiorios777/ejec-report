@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"io"
 	"path/filepath"
 	"testing"
 
@@ -420,3 +421,189 @@ func TestRepositoryCertificados(t *testing.T) {
 		t.Errorf("error filtro SecFunc en certs: %+v, err: %v", resSec, err)
 	}
 }
+
+func TestReporteCascada_FiltroNivel3Expedientes(t *testing.T) {
+	tempDir := t.TempDir()
+	dbPath := filepath.Join(tempDir, "test_cascada.db")
+
+	database, err := Conectar(dbPath)
+	if err != nil {
+		t.Fatalf("error conectando a BD: %v", err)
+	}
+	defer database.Close()
+
+	repo := NewRepository(database)
+	ctx := context.Background()
+
+	// 1. Insertar Certificado 100 y Compromiso Anual 100-001
+	mockCerts := []*certificados.RegistroCertificadoMEF{
+		{
+			AnoEje:          "2026",
+			SecEjec:         "301422",
+			Certificado:     100,
+			Secuencia:       1,
+			Correlativo:     1,
+			Rubro:           "07",
+			NombreRubro:     "FONCOMUN",
+			Clasificador:    "2.3.1.5.1.2",
+			Generica:        "2.3",
+			SecFunc:         "10",
+			CodDoc:          "031",
+			NumDoc:          "123",
+			Glosa:           "CERTIFICACION SERVICIO",
+			FechaProceso:    "2026-01-10",
+			Monto:           1000.00,
+			TipoCertificado: "Certificación",
+			TipoRegistro:    "OP.INICIAL",
+		},
+		{
+			AnoEje:          "2026",
+			SecEjec:         "301422",
+			Certificado:     100,
+			Secuencia:       1,
+			Correlativo:     1,
+			Rubro:           "07",
+			NombreRubro:     "FONCOMUN",
+			Clasificador:    "2.3.1.5.1.2",
+			Generica:        "2.3",
+			SecFunc:         "10",
+			CodDoc:          "032",
+			NumDoc:          "456",
+			Glosa:           "COMPROMISO ANUAL 1",
+			FechaProceso:    "2026-01-15",
+			Monto:           800.00,
+			TipoCertificado: "Compromiso Anual",
+			TipoRegistro:    "OP.INICIAL",
+		},
+	}
+	if err := repo.GuardarCertificadosMEF(ctx, "2026", mockCerts); err != nil {
+		t.Fatalf("GuardarCertificadosMEF falló: %v", err)
+	}
+
+	// 2. Insertar 3 expedientes bajo CA 100-001:
+	// - Exp 10: Comp=300, Dev=300, Gir=300 -> Saldo C-D = 0, Saldo D-G = 0 (Totalmente ejecutado, debe omitirse)
+	// - Exp 20: Comp=200, Dev=150, Gir=100 -> Saldo C-D = 50, Saldo D-G = 50 (Con saldo en ambas etapas)
+	// - Exp 30: Comp=100, Dev=100, Gir=50  -> Saldo C-D = 0, Saldo D-G = 50 (Con saldo solo en D-G)
+	mockSIAF := &parser.ResumenSIAF{
+		NombreArchivo:    "formato_a_cascada.xlsx",
+		TotalFilasLeidas: 3,
+		Items: []*parser.OperacionSIAF{
+			{AnoEje: "2026", Expediente: "10", Rubro: "07", Compromiso: 300, Devengado: 300, Girado: 300},
+			{AnoEje: "2026", Expediente: "20", Rubro: "07", Compromiso: 200, Devengado: 150, Girado: 100},
+			{AnoEje: "2026", Expediente: "30", Rubro: "07", Compromiso: 100, Devengado: 100, Girado: 50},
+		},
+		Detalles: []*parser.DetalleOperacionSIAF{
+			{
+				AnoEje: "2026", Expediente: "10", Rubro: "07", Generica: "2.3", Clasificador: "2.3.1.5.1.2", SecFunc: "10",
+				Certificado: 100, SecuenciaCert: 1, TipoOperacion: "N", RUCProveedor: "11111111111", NombreProveedor: "PROV 1",
+				Compromiso: 300, Devengado: 300, Girado: 300,
+			},
+			{
+				AnoEje: "2026", Expediente: "20", Rubro: "07", Generica: "2.3", Clasificador: "2.3.1.5.1.2", SecFunc: "10",
+				Certificado: 100, SecuenciaCert: 1, TipoOperacion: "N", RUCProveedor: "22222222222", NombreProveedor: "PROV 2",
+				Compromiso: 200, Devengado: 150, Girado: 100,
+			},
+			{
+				AnoEje: "2026", Expediente: "30", Rubro: "07", Generica: "2.3", Clasificador: "2.3.1.5.1.2", SecFunc: "10",
+				Certificado: 100, SecuenciaCert: 1, TipoOperacion: "N", RUCProveedor: "33333333333", NombreProveedor: "PROV 3",
+				Compromiso: 100, Devengado: 100, Girado: 50,
+			},
+		},
+	}
+	if err := repo.GuardarResumen(ctx, mockSIAF); err != nil {
+		t.Fatalf("GuardarResumen falló: %v", err)
+	}
+
+	// 3. Consulta Cascada General (sin filtro de saldo específico)
+	// Saldo CE-CA: 1000 - 800 = 200
+	// Saldo CA-C: 800 - (300 + 200 + 100) = 800 - 600 = 200 (¡El compromiso de Exp 10 debe ser contado para CA-C aunque Exp 10 esté oculto!)
+	// Expedientes mostrados: Exp 20 y Exp 30 (Exp 10 omitido porque C-D=0 y D-G=0)
+	repGeneral, err := repo.ObtenerReporteCascada(ctx, certificados.FiltroCertificados{AnoEje: "2026"})
+	if err != nil {
+		t.Fatalf("ObtenerReporteCascada falló: %v", err)
+	}
+
+	if len(repGeneral.Items) != 1 {
+		t.Fatalf("se esperaba 1 certificado, obtenido %d", len(repGeneral.Items))
+	}
+	cert100 := repGeneral.Items[0]
+	if cert100.MontoCE != 1000.00 || cert100.MontoCA != 800.00 || cert100.Compromiso != 600.00 ||
+		cert100.Devengado != 550.00 || cert100.Girado != 450.00 || cert100.SaldoCE_CA != 200.00 ||
+		cert100.SaldoCA_C != 200.00 || cert100.SaldoC_D != 50.00 || cert100.SaldoD_G != 100.00 {
+		t.Errorf("CE Nivel 1 incorrecto: %+v", cert100)
+	}
+
+	if len(cert100.Compromisos) != 1 {
+		t.Fatalf("se esperaba 1 CA, obtenido %d", len(cert100.Compromisos))
+	}
+	ca1 := cert100.Compromisos[0]
+	if ca1.MontoCA != 800.00 || ca1.Compromiso != 600.00 || ca1.Devengado != 550.00 || ca1.Girado != 450.00 ||
+		ca1.SaldoCA_C != 200.00 || ca1.SaldoC_D != 50.00 || ca1.SaldoD_G != 100.00 {
+		t.Errorf("CA Nivel 2 incorrecto: %+v", ca1)
+	}
+
+	// Nivel 3: Solo deben estar los expedientes con saldo (Exp 20 y Exp 30), NO el Exp 10
+	if len(ca1.Expedientes) != 2 {
+		t.Fatalf("se esperaban 2 expedientes con saldo en Nivel 3, obtenidos %d", len(ca1.Expedientes))
+	}
+	if ca1.Expedientes[0].Expediente != "20" || ca1.Expedientes[1].Expediente != "30" {
+		t.Errorf("expedientes incorrectos: %+v, %+v", ca1.Expedientes[0], ca1.Expedientes[1])
+	}
+
+	// Totales generales:
+	// CE = 1000, CA = 800, C = 600, D = 550, G = 450
+	// Saldo CE-CA = 200, Saldo CA-C = 200, Saldo C-D = 50, Saldo D-G = 100
+	if repGeneral.Totales.CE != 1000.00 || repGeneral.Totales.CA != 800.00 ||
+		repGeneral.Totales.C != 600.00 || repGeneral.Totales.D != 550.00 || repGeneral.Totales.G != 450.00 ||
+		repGeneral.Totales.SaldoCE_CA != 200.00 || repGeneral.Totales.SaldoCA_C != 200.00 ||
+		repGeneral.Totales.SaldoC_D != 50.00 || repGeneral.Totales.SaldoD_G != 100.00 {
+		t.Errorf("totales incorrectos: %+v", repGeneral.Totales)
+	}
+
+	// 4. Probar exportación a PDF y Excel
+	pdfBytes, err := certificados.GenerarReporteCascadaPDF(repGeneral)
+	if err != nil {
+		t.Fatalf("GenerarReporteCascadaPDF falló: %v", err)
+	}
+	if len(pdfBytes) == 0 {
+		t.Errorf("PDF generado está vacío")
+	}
+
+	err = certificados.ExportarReporteCascadaExcel(repGeneral, io.Discard)
+	if err != nil {
+		t.Fatalf("ExportarReporteCascadaExcel falló: %v", err)
+	}
+
+	// 5. Probar con filtro Saldo = "c_d" (Solo debe retornar Exp 20 en Nivel 3)
+	repCD, err := repo.ObtenerReporteCascada(ctx, certificados.FiltroCertificados{
+		AnoEje: "2026",
+		Saldo:  "c_d",
+	})
+	if err != nil {
+		t.Fatalf("ObtenerReporteCascada c_d falló: %v", err)
+	}
+	if len(repCD.Items) != 1 || len(repCD.Items[0].Compromisos) != 1 {
+		t.Fatalf("repCD estructura inesperada")
+	}
+	expListCD := repCD.Items[0].Compromisos[0].Expedientes
+	if len(expListCD) != 1 || expListCD[0].Expediente != "20" {
+		t.Errorf("repCD debía retornar solo expediente 20, obtenido: %d items", len(expListCD))
+	}
+
+	// 6. Probar con filtro Saldo = "d_g" (Debe retornar Exp 20 y Exp 30 en Nivel 3)
+	repDG, err := repo.ObtenerReporteCascada(ctx, certificados.FiltroCertificados{
+		AnoEje: "2026",
+		Saldo:  "d_g",
+	})
+	if err != nil {
+		t.Fatalf("ObtenerReporteCascada d_g falló: %v", err)
+	}
+	if len(repDG.Items) != 1 || len(repDG.Items[0].Compromisos) != 1 {
+		t.Fatalf("repDG estructura inesperada")
+	}
+	expListDG := repDG.Items[0].Compromisos[0].Expedientes
+	if len(expListDG) != 2 {
+		t.Errorf("repDG debía retornar 2 expedientes, obtenido: %d items", len(expListDG))
+	}
+}
+

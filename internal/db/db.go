@@ -104,6 +104,7 @@ func (db *DB) migrar() error {
 	CREATE INDEX IF NOT EXISTS idx_operaciones_detalle_exp ON operaciones_detalle(expediente);
 	CREATE INDEX IF NOT EXISTS idx_operaciones_detalle_exp_rb_tr ON operaciones_detalle(expediente, rubro, tipo_recurso);
 	CREATE INDEX IF NOT EXISTS idx_op_det_lookup ON operaciones_detalle(ano_eje, rubro, sec_func, clasificador);
+	CREATE INDEX IF NOT EXISTS idx_op_det_cert_seq ON operaciones_detalle(ano_eje, certificado, secuencia_cert);
 	CREATE TABLE IF NOT EXISTS catalogo_recursos_mef (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		rubro TEXT NOT NULL,
@@ -199,6 +200,17 @@ func (db *DB) migrar() error {
 	CREATE INDEX IF NOT EXISTS idx_cert_mef_rubro ON certificados_mef(ano_eje, rubro);
 	CREATE INDEX IF NOT EXISTS idx_cert_mef_gen ON certificados_mef(ano_eje, generica);
 	CREATE INDEX IF NOT EXISTS idx_cert_mef_detalle ON certificados_mef(ano_eje, certificado, rubro, sec_func, clasificador);
+
+	CREATE TABLE IF NOT EXISTS registro_cargas (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		modulo TEXT NOT NULL,
+		nombre_archivo TEXT NOT NULL,
+		fecha_carga DATETIME DEFAULT CURRENT_TIMESTAMP,
+		total_registros INTEGER NOT NULL DEFAULT 0,
+		estado TEXT NOT NULL DEFAULT 'OK',
+		mensaje_error TEXT NOT NULL DEFAULT ''
+	);
+	CREATE INDEX IF NOT EXISTS idx_reg_cargas_mod ON registro_cargas(modulo, fecha_carga DESC);
 	`
 	if _, err := db.Exec(schema); err != nil {
 		return err
@@ -222,6 +234,14 @@ func (db *DB) migrar() error {
 	_, _ = db.Exec("ALTER TABLE ingresos_municipales ADD COLUMN es_proyectado INTEGER NOT NULL DEFAULT 0")
 	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN prod_pry TEXT NOT NULL DEFAULT ''")
 	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN fecha_aprobacion TEXT NOT NULL DEFAULT ''")
+	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN cod_doc_c TEXT NOT NULL DEFAULT ''")
+	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN num_doc_c TEXT NOT NULL DEFAULT ''")
+	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN cod_doc_d TEXT NOT NULL DEFAULT ''")
+	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN num_doc_d TEXT NOT NULL DEFAULT ''")
+	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN fecha_c TEXT NOT NULL DEFAULT ''")
+	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN fecha_d TEXT NOT NULL DEFAULT ''")
+	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN fecha_g TEXT NOT NULL DEFAULT ''")
+	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN fecha_mas_reciente TEXT NOT NULL DEFAULT ''")
 	_, _ = db.Exec("CREATE INDEX IF NOT EXISTS idx_op_det_prod_pry ON operaciones_detalle(ano_eje, prod_pry)")
 	_, _ = db.Exec("CREATE INDEX IF NOT EXISTS idx_op_det_fecha ON operaciones_detalle(ano_eje, fecha_aprobacion)")
 	_, _ = db.Exec("CREATE INDEX IF NOT EXISTS idx_op_det_top ON operaciones_detalle(ano_eje, tipo_operacion)")

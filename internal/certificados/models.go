@@ -253,3 +253,99 @@ type CompromisosAnualesResponse struct {
 	Totales          CompromisoAnualTotales `json:"totales"`
 	TotalCAs         int                    `json:"totalCas"`
 }
+
+// ItemReporteExpediente representa el Nivel 3 del reporte en cascada (Expediente SIAF)
+type ItemReporteExpediente struct {
+	Expediente       string  `json:"expediente"`
+	Rubro            string  `json:"rubro"`
+	TipoRecurso      string  `json:"tipoRecurso"`
+	CodDocC          string  `json:"codDocC"`
+	NumDocC          string  `json:"numDocC"`
+	DocFaseC         string  `json:"docFaseC"`
+	CodDocD          string  `json:"codDocD"`
+	NumDocD          string  `json:"numDocD"`
+	DocFaseD         string  `json:"docFaseD"`
+	FechaAprobacion  string  `json:"fechaAprobacion"`
+	FechaMasReciente string  `json:"fechaMasReciente"`
+	Compromiso       float64 `json:"compromiso"` // C
+	Devengado        float64 `json:"devengado"`  // D
+	Girado           float64 `json:"girado"`     // G
+	SaldoC_D         float64 `json:"saldoCD"`    // C - D
+	SaldoD_G         float64 `json:"saldoDG"`    // D - G
+}
+
+// ItemReporteCA representa el Nivel 2 del reporte en cascada (Compromiso Anual)
+type ItemReporteCA struct {
+	Certificado           int                      `json:"certificado"`
+	Secuencia             int                      `json:"secuencia"`
+	CANum                 string                   `json:"caNum"`
+	Rubro                 string                   `json:"rubro"`
+	RUCProveedor          string                   `json:"rucProveedor"`
+	NombreProveedor       string                   `json:"nombreProveedor"`
+	TipoOperacion         string                   `json:"tipoOperacion"`
+	Glosa                 string                   `json:"glosa"`
+	Documento             string                   `json:"documento"`
+	FechaAprobacion       string                   `json:"fechaAprobacion"`       // fechaProceso del CA
+	UltimaFechaCompromiso string                   `json:"ultimaFechaCompromiso"` // fecha más reciente fase C de sus expedientes
+	MontoCA               float64                  `json:"montoCa"`               // CA
+	Compromiso            float64                  `json:"compromiso"`            // C
+	Devengado             float64                  `json:"devengado"`             // D
+	Girado                float64                  `json:"girado"`                // G
+	SaldoCA_C             float64                  `json:"saldoCaC"`              // CA - C
+	SaldoC_D              float64                  `json:"saldoCD"`               // C - D
+	SaldoD_G              float64                  `json:"saldoDG"`               // D - G
+	Expedientes           []*ItemReporteExpediente `json:"expedientes"`
+}
+
+// ItemReporteCertificado representa el Nivel 1 del reporte en cascada (Certificado)
+type ItemReporteCertificado struct {
+	Certificado     int              `json:"certificado"`
+	AnoEje          string           `json:"anoEje"`
+	Rubro           string           `json:"rubro"`
+	NombreRubro     string           `json:"nombreRubro"`
+	Glosa           string           `json:"glosa"`
+	Documento       string           `json:"documento"`
+	FechaAprobacion string           `json:"fechaAprobacion"` // fechaProceso de la Certificación
+	UltimaFechaCA   string           `json:"ultimaFechaCa"`   // fecha más reciente entre sus CAs
+	MontoCE         float64          `json:"montoCe"`         // CE
+	MontoCA         float64          `json:"montoCa"`         // Suma de CA
+	Compromiso      float64          `json:"compromiso"`      // Suma de C
+	Devengado       float64          `json:"devengado"`       // Suma de D
+	Girado          float64          `json:"girado"`          // Suma de G
+	SaldoCE_CA      float64          `json:"saldoCeCa"`       // CE - CA
+	SaldoCA_C       float64          `json:"saldoCaC"`        // CA - C
+	SaldoC_D        float64          `json:"saldoCD"`         // C - D
+	SaldoD_G        float64          `json:"saldoDG"`         // D - G
+	Compromisos     []*ItemReporteCA `json:"compromisos"`
+}
+
+// TotalesReporteCascada consolida las sumas verticales de las 9 columnas del reporte
+type TotalesReporteCascada struct {
+	CE         float64 `json:"ce"`
+	CA         float64 `json:"ca"`
+	C          float64 `json:"c"`
+	D          float64 `json:"d"`
+	G          float64 `json:"g"`
+	SaldoCE_CA float64 `json:"saldoCeCa"`
+	SaldoCA_C  float64 `json:"saldoCaC"`
+	SaldoC_D   float64 `json:"saldoCD"`
+	SaldoD_G   float64 `json:"saldoDG"`
+}
+
+// SaldosResumenCascada consolida los saldos acumulados de cierre al final del reporte
+type SaldosResumenCascada struct {
+	SaldoCE_CA float64 `json:"saldoCeCa"` // Total Saldo CE - CA
+	SaldoCE_C  float64 `json:"saldoCeC"`  // Saldo CE-CA + Saldo CA-C
+	SaldoCE_D  float64 `json:"saldoCeD"`  // Saldo CE-CA + Saldo CA-C + Saldo C-D
+	SaldoCE_G  float64 `json:"saldoCeG"`  // Saldo CE-CA + Saldo CA-C + Saldo C-D + Saldo D-G
+}
+
+// ReporteCascadaData agrupa todos los niveles y totales para exportación
+type ReporteCascadaData struct {
+	AnoEje     string                    `json:"anoEje"`
+	FiltroDesc string                    `json:"filtroDesc"`
+	Items      []*ItemReporteCertificado `json:"items"`
+	Totales    TotalesReporteCascada     `json:"totales"`
+	Resumen    SaldosResumenCascada      `json:"resumen"`
+}
+
