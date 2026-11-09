@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/xuri/excelize/v2"
@@ -86,8 +87,10 @@ func ExportarReporteCascadaExcel(data *ReporteCascadaData, w io.Writer) error {
 	// Encabezados en fila 4
 	headers := []string{
 		"Nivel / Identificador",
-		"Detalle / Glosa / Proveedor",
-		"Doc. Aprobación",
+		"Tipo Operación",
+		"RUC - Proveedor",
+		"Documento",
+		"Glosa",
 		"Fecha Aprob.",
 		"Última Fecha",
 		"Rubro / TR",
@@ -105,7 +108,7 @@ func ExportarReporteCascadaExcel(data *ReporteCascadaData, w io.Writer) error {
 	for i, h := range headers {
 		cell, _ := excelize.CoordinatesToCellName(i+1, 4)
 		f.SetCellValue(sheet, cell, h)
-		if i >= 6 {
+		if i >= 8 {
 			f.SetCellStyle(sheet, cell, cell, styleHeaderMonto)
 		} else {
 			f.SetCellStyle(sheet, cell, cell, styleHeader)
@@ -117,39 +120,51 @@ func ExportarReporteCascadaExcel(data *ReporteCascadaData, w io.Writer) error {
 	for _, cert := range data.Items {
 		// Fila Nivel 1: Certificado
 		f.SetCellValue(sheet, fmt.Sprintf("A%d", row), fmt.Sprintf("CERTIFICADO %d", cert.Certificado))
-		f.SetCellValue(sheet, fmt.Sprintf("B%d", row), cert.Glosa)
-		f.SetCellValue(sheet, fmt.Sprintf("C%d", row), cert.Documento)
-		f.SetCellValue(sheet, fmt.Sprintf("D%d", row), cert.FechaAprobacion)
-		f.SetCellValue(sheet, fmt.Sprintf("E%d", row), cert.UltimaFechaCA)
-		f.SetCellValue(sheet, fmt.Sprintf("F%d", row), fmt.Sprintf("RB %s - %s", cert.Rubro, cert.NombreRubro))
-		f.SetCellValue(sheet, fmt.Sprintf("G%d", row), cert.MontoCE)
-		f.SetCellValue(sheet, fmt.Sprintf("H%d", row), cert.MontoCA)
-		f.SetCellValue(sheet, fmt.Sprintf("I%d", row), cert.Compromiso)
-		f.SetCellValue(sheet, fmt.Sprintf("J%d", row), cert.Devengado)
-		f.SetCellValue(sheet, fmt.Sprintf("K%d", row), cert.Girado)
-		f.SetCellValue(sheet, fmt.Sprintf("L%d", row), cert.SaldoCE_CA)
-		f.SetCellValue(sheet, fmt.Sprintf("M%d", row), cert.SaldoCA_C)
-		f.SetCellValue(sheet, fmt.Sprintf("N%d", row), cert.SaldoC_D)
-		f.SetCellValue(sheet, fmt.Sprintf("O%d", row), cert.SaldoD_G)
+		f.SetCellValue(sheet, fmt.Sprintf("B%d", row), "")
+		f.SetCellValue(sheet, fmt.Sprintf("C%d", row), "")
+		f.SetCellValue(sheet, fmt.Sprintf("D%d", row), cert.Documento)
+		f.SetCellValue(sheet, fmt.Sprintf("E%d", row), cert.Glosa)
+		f.SetCellValue(sheet, fmt.Sprintf("F%d", row), cert.FechaAprobacion)
+		f.SetCellValue(sheet, fmt.Sprintf("G%d", row), cert.UltimaFechaCA)
+		f.SetCellValue(sheet, fmt.Sprintf("H%d", row), fmt.Sprintf("RB %s - %s", cert.Rubro, cert.NombreRubro))
+		f.SetCellValue(sheet, fmt.Sprintf("I%d", row), cert.MontoCE)
+		f.SetCellValue(sheet, fmt.Sprintf("J%d", row), cert.MontoCA)
+		f.SetCellValue(sheet, fmt.Sprintf("K%d", row), cert.Compromiso)
+		f.SetCellValue(sheet, fmt.Sprintf("L%d", row), cert.Devengado)
+		f.SetCellValue(sheet, fmt.Sprintf("M%d", row), cert.Girado)
+		f.SetCellValue(sheet, fmt.Sprintf("N%d", row), cert.SaldoCE_CA)
+		f.SetCellValue(sheet, fmt.Sprintf("O%d", row), cert.SaldoCA_C)
+		f.SetCellValue(sheet, fmt.Sprintf("P%d", row), cert.SaldoC_D)
+		f.SetCellValue(sheet, fmt.Sprintf("Q%d", row), cert.SaldoD_G)
 		f.SetRowStyle(sheet, row, row, styleCertRow)
 		row++
 
 		for _, ca := range cert.Compromisos {
 			// Fila Nivel 2: Compromiso Anual
-			descCA := fmt.Sprintf("Prov: %s %s | Glosa: %s | Top: %s", ca.RUCProveedor, ca.NombreProveedor, ca.Glosa, ca.TipoOperacion)
+			provCA := strings.TrimSpace(ca.RUCProveedor)
+			if strings.TrimSpace(ca.NombreProveedor) != "" {
+				if provCA != "" {
+					provCA += " - " + strings.TrimSpace(ca.NombreProveedor)
+				} else {
+					provCA = strings.TrimSpace(ca.NombreProveedor)
+				}
+			}
+
 			f.SetCellValue(sheet, fmt.Sprintf("A%d", row), fmt.Sprintf("  CA %s", ca.CANum))
-			f.SetCellValue(sheet, fmt.Sprintf("B%d", row), descCA)
-			f.SetCellValue(sheet, fmt.Sprintf("C%d", row), ca.Documento)
-			f.SetCellValue(sheet, fmt.Sprintf("D%d", row), ca.FechaAprobacion)
-			f.SetCellValue(sheet, fmt.Sprintf("E%d", row), ca.UltimaFechaCompromiso)
-			f.SetCellValue(sheet, fmt.Sprintf("F%d", row), fmt.Sprintf("RB %s", ca.Rubro))
-			f.SetCellValue(sheet, fmt.Sprintf("H%d", row), ca.MontoCA)
-			f.SetCellValue(sheet, fmt.Sprintf("I%d", row), ca.Compromiso)
-			f.SetCellValue(sheet, fmt.Sprintf("J%d", row), ca.Devengado)
-			f.SetCellValue(sheet, fmt.Sprintf("K%d", row), ca.Girado)
-			f.SetCellValue(sheet, fmt.Sprintf("M%d", row), ca.SaldoCA_C)
-			f.SetCellValue(sheet, fmt.Sprintf("N%d", row), ca.SaldoC_D)
-			f.SetCellValue(sheet, fmt.Sprintf("O%d", row), ca.SaldoD_G)
+			f.SetCellValue(sheet, fmt.Sprintf("B%d", row), ca.TipoOperacion)
+			f.SetCellValue(sheet, fmt.Sprintf("C%d", row), provCA)
+			f.SetCellValue(sheet, fmt.Sprintf("D%d", row), ca.Documento)
+			f.SetCellValue(sheet, fmt.Sprintf("E%d", row), ca.Glosa)
+			f.SetCellValue(sheet, fmt.Sprintf("F%d", row), ca.FechaAprobacion)
+			f.SetCellValue(sheet, fmt.Sprintf("G%d", row), ca.UltimaFechaCompromiso)
+			f.SetCellValue(sheet, fmt.Sprintf("H%d", row), fmt.Sprintf("RB %s", ca.Rubro))
+			f.SetCellValue(sheet, fmt.Sprintf("J%d", row), ca.MontoCA)
+			f.SetCellValue(sheet, fmt.Sprintf("K%d", row), ca.Compromiso)
+			f.SetCellValue(sheet, fmt.Sprintf("L%d", row), ca.Devengado)
+			f.SetCellValue(sheet, fmt.Sprintf("M%d", row), ca.Girado)
+			f.SetCellValue(sheet, fmt.Sprintf("O%d", row), ca.SaldoCA_C)
+			f.SetCellValue(sheet, fmt.Sprintf("P%d", row), ca.SaldoC_D)
+			f.SetCellValue(sheet, fmt.Sprintf("Q%d", row), ca.SaldoD_G)
 			f.SetRowStyle(sheet, row, row, styleCARow)
 			row++
 
@@ -159,18 +174,30 @@ func ExportarReporteCascadaExcel(data *ReporteCascadaData, w io.Writer) error {
 				}
 
 				// Fila Nivel 3: Expediente SIAF
-				descExp := fmt.Sprintf("Doc C: %s | Doc D: %s", exp.DocFaseC, exp.DocFaseD)
+				docExp := ""
+				if exp.DocFaseC != "" {
+					docExp += "C: " + exp.DocFaseC
+				}
+				if exp.DocFaseD != "" {
+					if docExp != "" {
+						docExp += " | "
+					}
+					docExp += "D: " + exp.DocFaseD
+				}
+
 				f.SetCellValue(sheet, fmt.Sprintf("A%d", row), fmt.Sprintf("    EXP. %s", exp.Expediente))
-				f.SetCellValue(sheet, fmt.Sprintf("B%d", row), descExp)
-				f.SetCellValue(sheet, fmt.Sprintf("C%d", row), exp.DocFaseC)
-				f.SetCellValue(sheet, fmt.Sprintf("D%d", row), exp.FechaAprobacion)
-				f.SetCellValue(sheet, fmt.Sprintf("E%d", row), exp.FechaMasReciente)
-				f.SetCellValue(sheet, fmt.Sprintf("F%d", row), fmt.Sprintf("RB %s / TR %s", exp.Rubro, exp.TipoRecurso))
-				f.SetCellValue(sheet, fmt.Sprintf("I%d", row), exp.Compromiso)
-				f.SetCellValue(sheet, fmt.Sprintf("J%d", row), exp.Devengado)
-				f.SetCellValue(sheet, fmt.Sprintf("K%d", row), exp.Girado)
-				f.SetCellValue(sheet, fmt.Sprintf("N%d", row), exp.SaldoC_D)
-				f.SetCellValue(sheet, fmt.Sprintf("O%d", row), exp.SaldoD_G)
+				f.SetCellValue(sheet, fmt.Sprintf("B%d", row), "")
+				f.SetCellValue(sheet, fmt.Sprintf("C%d", row), "")
+				f.SetCellValue(sheet, fmt.Sprintf("D%d", row), docExp)
+				f.SetCellValue(sheet, fmt.Sprintf("E%d", row), "")
+				f.SetCellValue(sheet, fmt.Sprintf("F%d", row), exp.FechaAprobacion)
+				f.SetCellValue(sheet, fmt.Sprintf("G%d", row), exp.FechaMasReciente)
+				f.SetCellValue(sheet, fmt.Sprintf("H%d", row), fmt.Sprintf("RB %s / TR %s", exp.Rubro, exp.TipoRecurso))
+				f.SetCellValue(sheet, fmt.Sprintf("K%d", row), exp.Compromiso)
+				f.SetCellValue(sheet, fmt.Sprintf("L%d", row), exp.Devengado)
+				f.SetCellValue(sheet, fmt.Sprintf("M%d", row), exp.Girado)
+				f.SetCellValue(sheet, fmt.Sprintf("P%d", row), exp.SaldoC_D)
+				f.SetCellValue(sheet, fmt.Sprintf("Q%d", row), exp.SaldoD_G)
 				f.SetRowStyle(sheet, row, row, styleExpRow)
 				row++
 			}
@@ -179,15 +206,16 @@ func ExportarReporteCascadaExcel(data *ReporteCascadaData, w io.Writer) error {
 
 	// Fila de Totales
 	f.SetCellValue(sheet, fmt.Sprintf("A%d", row), "TOTALES S/.")
-	f.SetCellValue(sheet, fmt.Sprintf("G%d", row), data.Totales.CE)
-	f.SetCellValue(sheet, fmt.Sprintf("H%d", row), data.Totales.CA)
-	f.SetCellValue(sheet, fmt.Sprintf("I%d", row), data.Totales.C)
-	f.SetCellValue(sheet, fmt.Sprintf("J%d", row), data.Totales.D)
-	f.SetCellValue(sheet, fmt.Sprintf("K%d", row), data.Totales.G)
-	f.SetCellValue(sheet, fmt.Sprintf("L%d", row), data.Totales.SaldoCE_CA)
-	f.SetCellValue(sheet, fmt.Sprintf("M%d", row), data.Totales.SaldoCA_C)
-	f.SetCellValue(sheet, fmt.Sprintf("N%d", row), data.Totales.SaldoC_D)
-	f.SetCellValue(sheet, fmt.Sprintf("O%d", row), data.Totales.SaldoD_G)
+	f.MergeCell(sheet, fmt.Sprintf("A%d", row), fmt.Sprintf("H%d", row))
+	f.SetCellValue(sheet, fmt.Sprintf("I%d", row), data.Totales.CE)
+	f.SetCellValue(sheet, fmt.Sprintf("J%d", row), data.Totales.CA)
+	f.SetCellValue(sheet, fmt.Sprintf("K%d", row), data.Totales.C)
+	f.SetCellValue(sheet, fmt.Sprintf("L%d", row), data.Totales.D)
+	f.SetCellValue(sheet, fmt.Sprintf("M%d", row), data.Totales.G)
+	f.SetCellValue(sheet, fmt.Sprintf("N%d", row), data.Totales.SaldoCE_CA)
+	f.SetCellValue(sheet, fmt.Sprintf("O%d", row), data.Totales.SaldoCA_C)
+	f.SetCellValue(sheet, fmt.Sprintf("P%d", row), data.Totales.SaldoC_D)
+	f.SetCellValue(sheet, fmt.Sprintf("Q%d", row), data.Totales.SaldoD_G)
 	f.SetRowStyle(sheet, row, row, styleTotales)
 	row += 2
 
@@ -216,21 +244,23 @@ func ExportarReporteCascadaExcel(data *ReporteCascadaData, w io.Writer) error {
 
 	// Ajustar anchos de columnas
 	anchos := map[string]float64{
-		"A": 22,
-		"B": 42,
-		"C": 18,
-		"D": 14,
-		"E": 14,
-		"F": 16,
-		"G": 18,
-		"H": 18,
-		"I": 16,
-		"J": 16,
-		"K": 16,
-		"L": 16,
-		"M": 16,
-		"N": 16,
-		"O": 16,
+		"A": 22, // Nivel / Identificador
+		"B": 14, // Tipo Operación
+		"C": 38, // RUC - Proveedor
+		"D": 22, // Documento
+		"E": 45, // Glosa
+		"F": 13, // Fecha Aprob.
+		"G": 13, // Última Fecha
+		"H": 18, // Rubro / TR
+		"I": 18, // CE
+		"J": 18, // CA
+		"K": 16, // C
+		"L": 16, // D
+		"M": 16, // G
+		"N": 16, // Saldo CE - CA
+		"O": 16, // Saldo CA - C
+		"P": 16, // Saldo C - D
+		"Q": 16, // Saldo D - G
 	}
 	for colName, width := range anchos {
 		f.SetColWidth(sheet, colName, colName, width)

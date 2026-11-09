@@ -56,8 +56,8 @@ func GenerarReporteCascadaPDF(data *ReporteCascadaData) ([]byte, error) {
 
 	// Anchos de columnas calibrados para 276 mm (de 277 mm útiles)
 	colWidths := []float64{
-		38, // 0: Nivel / Identificador
-		46, // 1: Detalle / Glosa / Proveedor
+		23, // 0: Nivel / Identificador (reducido en 15 mm: 38 -> 23)
+		61, // 1: Detalle / Glosa / Proveedor (incrementado en 15 mm: 46 -> 61)
 		22, // 2: Fechas
 		17, // 3: RB / TR
 		17, // 4: CE
@@ -141,6 +141,31 @@ func GenerarReporteCascadaPDF(data *ReporteCascadaData) ([]byte, error) {
 		return s
 	}
 
+	formatoMesDia := func(val string) string {
+		val = strings.TrimSpace(val)
+		if val == "" {
+			return ""
+		}
+		if idx := strings.Index(val, " "); idx != -1 {
+			val = strings.TrimSpace(val[:idx])
+		}
+		formatos := []string{
+			"2006-01-02",
+			"02/01/2006",
+			"02-01-2006",
+			"2/1/2006",
+			"02/1/2006",
+			"2/01/2006",
+			"2006/01/02",
+		}
+		for _, f := range formatos {
+			if t, err := time.Parse(f, val); err == nil {
+				return t.Format("01/02")
+			}
+		}
+		return val
+	}
+
 	rowHeight := 4.5
 	anchoTotal := 0.0
 	for _, w := range colWidths {
@@ -160,17 +185,22 @@ func GenerarReporteCascadaPDF(data *ReporteCascadaData) ([]byte, error) {
 		pdf.SetTextColor(15, 23, 42)
 		pdf.SetDrawColor(186, 230, 253)
 
-		fecCert := cert.FechaAprobacion
+		fecCert := formatoMesDia(cert.FechaAprobacion)
 		if cert.UltimaFechaCA != "" {
-			fecCert += " | " + cert.UltimaFechaCA
+			fecUlt := formatoMesDia(cert.UltimaFechaCA)
+			if fecCert != "" {
+				fecCert += " | " + fecUlt
+			} else {
+				fecCert = fecUlt
+			}
 		}
 
 		docCert := "-"
 		if strings.TrimSpace(cert.Documento) != "" {
-			docCert = "Doc: " + trunc(cert.Documento, 35)
+			docCert = "Doc: " + trunc(cert.Documento, 48)
 		}
 
-		pdf.CellFormat(colWidths[0], rowHeight, tr(fmt.Sprintf("CERTIFICADO %d", cert.Certificado)), "1", 0, "L", true, 0, "")
+		pdf.CellFormat(colWidths[0], rowHeight, tr(fmt.Sprintf("CERT. %d", cert.Certificado)), "1", 0, "L", true, 0, "")
 		pdf.CellFormat(colWidths[1], rowHeight, tr(docCert), "1", 0, "L", true, 0, "")
 		pdf.CellFormat(colWidths[2], rowHeight, tr(fecCert), "1", 0, "C", true, 0, "")
 		pdf.CellFormat(colWidths[3], rowHeight, tr("RB "+cert.Rubro), "1", 0, "C", true, 0, "")
@@ -218,29 +248,39 @@ func GenerarReporteCascadaPDF(data *ReporteCascadaData) ([]byte, error) {
 		pdf.Ln(-1)
 
 		for _, ca := range cert.Compromisos {
-			if pdf.GetY()+rowHeight > 190 {
+			// Nivel 2: Compromiso Anual (2 líneas: 1.ª proveedor/montos, 2.ª T.Op, Doc y Glosa)
+			if pdf.GetY()+(rowHeight*2) > 190 {
 				pdf.AddPage()
 				pdf.SetY(15)
 				dibujarCabecera()
 			}
 
-			// Nivel 2: Compromiso Anual
 			pdf.SetFont("Arial", "B", 6)
 			pdf.SetFillColor(241, 245, 249) // #F1F5F9
 			pdf.SetTextColor(30, 41, 59)
 			pdf.SetDrawColor(226, 232, 240)
 
-			descCA := ca.RUCProveedor
-			if ca.NombreProveedor != "" {
-				descCA += " " + trunc(ca.NombreProveedor, 20)
+			descCA := strings.TrimSpace(ca.RUCProveedor)
+			if strings.TrimSpace(ca.NombreProveedor) != "" {
+				if descCA != "" {
+					descCA += " "
+				}
+				descCA += strings.TrimSpace(ca.NombreProveedor)
 			}
-			if ca.Glosa != "" {
-				descCA += " | " + trunc(ca.Glosa, 20)
+			if descCA == "" {
+				descCA = "-"
+			} else {
+				descCA = trunc(descCA, 50)
 			}
 
-			fecCA := ca.FechaAprobacion
+			fecCA := formatoMesDia(ca.FechaAprobacion)
 			if ca.UltimaFechaCompromiso != "" {
-				fecCA += " | " + ca.UltimaFechaCompromiso
+				fecUlt := formatoMesDia(ca.UltimaFechaCompromiso)
+				if fecCA != "" {
+					fecCA += " | " + fecUlt
+				} else {
+					fecCA = fecUlt
+				}
 			}
 
 			pdf.CellFormat(colWidths[0], rowHeight, tr(fmt.Sprintf("  CA %s", ca.CANum)), "1", 0, "L", true, 0, "")
@@ -271,6 +311,28 @@ func GenerarReporteCascadaPDF(data *ReporteCascadaData) ([]byte, error) {
 			}
 			pdf.CellFormat(colWidths[12], rowHeight, formatoMontoPDF(ca.SaldoD_G), "1", 0, "R", true, 0, "")
 			pdf.SetTextColor(30, 41, 59)
+			pdf.Ln(-1)
+
+			// Segunda línea del Nivel 2: Tipo de Operación, Documento y Glosa del CA
+			var partesLinea2CA []string
+			if strings.TrimSpace(ca.TipoOperacion) != "" {
+				partesLinea2CA = append(partesLinea2CA, "T.Op: "+strings.TrimSpace(ca.TipoOperacion))
+			}
+			if strings.TrimSpace(ca.Documento) != "" {
+				partesLinea2CA = append(partesLinea2CA, "Doc: "+trunc(ca.Documento, 35))
+			}
+			glosaCA := strings.TrimSpace(ca.Glosa)
+			if glosaCA == "" {
+				glosaCA = "-"
+			}
+			partesLinea2CA = append(partesLinea2CA, "GLOSA: "+glosaCA)
+			linea2CA := "  " + trunc(strings.Join(partesLinea2CA, " | "), 180)
+
+			pdf.SetFont("Arial", "B", 6)
+			pdf.SetFillColor(241, 245, 249) // #F1F5F9
+			pdf.SetTextColor(30, 41, 59)
+			pdf.SetDrawColor(226, 232, 240)
+			pdf.CellFormat(anchoTotal, rowHeight, tr(linea2CA), "1", 0, "L", true, 0, "")
 			pdf.Ln(-1)
 
 			for idxExp, exp := range ca.Expedientes {
@@ -308,9 +370,14 @@ func GenerarReporteCascadaPDF(data *ReporteCascadaData) ([]byte, error) {
 					descExp = "-"
 				}
 
-				fecExp := exp.FechaAprobacion
+				fecExp := formatoMesDia(exp.FechaAprobacion)
 				if exp.FechaMasReciente != "" && exp.FechaMasReciente != exp.FechaAprobacion {
-					fecExp += " | " + exp.FechaMasReciente
+					fecUlt := formatoMesDia(exp.FechaMasReciente)
+					if fecExp != "" {
+						fecExp += " | " + fecUlt
+					} else {
+						fecExp = fecUlt
+					}
 				}
 
 				pdf.CellFormat(colWidths[0], rowHeight, tr(fmt.Sprintf("    Exp. %s", exp.Expediente)), "1", 0, "L", true, 0, "")

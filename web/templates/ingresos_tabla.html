@@ -16,6 +16,10 @@
         <div class="title">Gasto de Capital Calculado</div>
         <div class="amount" style="color: #8b5cf6;">S/. {{formatoMoneda .TotalCapital}}</div>
     </div>
+    <div class="total-box">
+        <div class="title">Servicio de Deuda Calculado</div>
+        <div class="amount" style="color: #b45309;">S/. {{formatoMoneda .TotalDeuda}}</div>
+    </div>
 </div>
 
 <!-- Tabla Detallada de Ingresos Paginada -->
@@ -36,6 +40,8 @@
                 <th class="text-right">Monto Corriente</th>
                 <th class="text-right">% Cap</th>
                 <th class="text-right">Monto Capital</th>
+                <th class="text-right">% Deuda</th>
+                <th class="text-right">Monto Deuda</th>
                 <th class="text-center">Acciones</th>
             </tr>
         </thead>
@@ -95,6 +101,12 @@
                 <td class="text-right" style="color: #7c3aed; font-weight: 600;">
                     S/. {{formatoMoneda .MontoCapital}}
                 </td>
+                <td class="text-right" style="color: #64748b; font-size: 0.8rem;">
+                    {{printf "%.1f" .PorcentajeDeuda}}%
+                </td>
+                <td class="text-right" style="color: #b45309; font-weight: 600;">
+                    S/. {{formatoMoneda .MontoDeuda}}
+                </td>
                 <td class="text-center" style="white-space: nowrap;">
                     <button type="button" 
                             class="btn-drilldown" 
@@ -120,7 +132,7 @@
             </tr>
             {{else}}
             <tr>
-                <td colspan="14" style="text-align: center; color: #94a3b8; padding: 2.5rem;">
+                <td colspan="16" style="text-align: center; color: #94a3b8; padding: 2.5rem;">
                     No se encontraron registros de ingresos que coincidan con los filtros aplicados.
                 </td>
             </tr>

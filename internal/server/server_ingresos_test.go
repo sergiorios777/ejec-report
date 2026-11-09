@@ -152,7 +152,7 @@ func TestServerIngresosEndpoints(t *testing.T) {
 		t.Errorf("GET /ingresos/nuevo status %d; esperaba 200", recNuevo.Code)
 	}
 
-	// 7. POST /ingresos/guardar (manual con cuenta y embargo)
+	// 7. POST /ingresos/guardar (manual con cuenta, embargo y servicio de deuda)
 	formGuardar := url.Values{
 		"anoEje":              {"2026"},
 		"mes":                 {"3"},
@@ -163,10 +163,12 @@ func TestServerIngresosEndpoints(t *testing.T) {
 		"origen":              {"CUT"},
 		"montoAutorizado":     {"15000.00"},
 		"montoAcreditado":     {"15000.00"},
-		"porcentajeCorriente": {"95.00"},
-		"porcentajeCapital":   {"5.00"},
-		"montoCorriente":      {"14250.00"},
-		"montoCapital":        {"750.00"},
+		"porcentajeCorriente": {"80.00"},
+		"porcentajeCapital":   {"10.00"},
+		"porcentajeDeuda":     {"10.00"},
+		"montoCorriente":      {"12000.00"},
+		"montoCapital":        {"1500.00"},
+		"montoDeuda":          {"1500.00"},
 		"nombreCuenta":        {"Cta Corriente Banco de la Nacion"},
 		"estaEmbargado":       {"on"},
 	}
@@ -178,7 +180,7 @@ func TestServerIngresosEndpoints(t *testing.T) {
 		t.Errorf("POST /ingresos/guardar status %d; esperaba 200", recGuardar.Code)
 	}
 
-	// 7b. Verificar que la tabla muestra la cuenta y el badge de embargado
+	// 7b. Verificar que la tabla muestra la cuenta, el badge de embargado y el monto de deuda
 	reqTablaEmb := httptest.NewRequest(http.MethodGet, "/ingresos/tabla?anoEje=2026&estaEmbargado=1", nil)
 	recTablaEmb := httptest.NewRecorder()
 	mux.ServeHTTP(recTablaEmb, reqTablaEmb)
@@ -187,6 +189,9 @@ func TestServerIngresosEndpoints(t *testing.T) {
 	}
 	if !strings.Contains(recTablaEmb.Body.String(), "Cta Corriente Banco de la Nacion") || !strings.Contains(recTablaEmb.Body.String(), "Embargado") {
 		t.Errorf("GET /ingresos/tabla?estaEmbargado=1 no contiene la cuenta o el badge de embargado")
+	}
+	if !strings.Contains(recTablaEmb.Body.String(), "1,500.00") || !strings.Contains(recTablaEmb.Body.String(), "Servicio de Deuda Calculado") {
+		t.Errorf("GET /ingresos/tabla?estaEmbargado=1 no muestra el monto o tarjeta de Servicio de Deuda")
 	}
 
 	// 8. GET /ingresos/reglas & POST /ingresos/reglas
@@ -200,9 +205,10 @@ func TestServerIngresosEndpoints(t *testing.T) {
 	formRegla := url.Values{
 		"rubro":               {"09"},
 		"tipoRecurso":         {"7"},
-		"porcentajeCorriente": {"100.00"},
-		"porcentajeCapital":   {"0.00"},
-		"descripcion":         {"RDR: 100% Corriente"},
+		"porcentajeCorriente": {"85.00"},
+		"porcentajeCapital":   {"10.00"},
+		"porcentajeDeuda":     {"5.00"},
+		"descripcion":         {"RDR: 85% Corriente, 10% Capital, 5% Deuda"},
 	}
 	reqPostRegla := httptest.NewRequest(http.MethodPost, "/ingresos/reglas", strings.NewReader(formRegla.Encode()))
 	reqPostRegla.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -211,8 +217,8 @@ func TestServerIngresosEndpoints(t *testing.T) {
 	if recPostRegla.Code != http.StatusOK {
 		t.Errorf("POST /ingresos/reglas status %d; esperaba 200", recPostRegla.Code)
 	}
-	if !strings.Contains(recPostRegla.Body.String(), "RDR: 100% Corriente") {
-		t.Errorf("POST /ingresos/reglas no contiene la nueva regla")
+	if !strings.Contains(recPostRegla.Body.String(), "RDR: 85% Corriente, 10% Capital, 5% Deuda") || !strings.Contains(recPostRegla.Body.String(), "5.0%") {
+		t.Errorf("POST /ingresos/reglas no contiene la nueva regla o su porcentaje de deuda")
 	}
 
 	// 9. GET /ingresos/exportar
@@ -232,4 +238,3 @@ func TestServerIngresosEndpoints(t *testing.T) {
 		t.Errorf("GET /ingresos/exportar cuerpo vacío")
 	}
 }
-

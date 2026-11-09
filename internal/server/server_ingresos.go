@@ -164,13 +164,14 @@ func (s *Server) handleIngresosTabla(w http.ResponseWriter, r *http.Request) {
 	mes, _ := strconv.Atoi(q.Get("mes"))
 
 	filtro := ingresos.FiltroIngresos{
-		AnoEje:      q.Get("anoEje"),
-		Mes:         mes,
-		Rubro:       q.Get("rubro"),
-		TipoRecurso: q.Get("tipoRecurso"),
+		AnoEje:        q.Get("anoEje"),
+		Mes:           mes,
+		Rubro:         q.Get("rubro"),
+		TipoRecurso:   q.Get("tipoRecurso"),
 		TipoIngreso:   q.Get("tipoIngreso"),
 		Origen:        q.Get("origen"),
 		EstaEmbargado: q.Get("estaEmbargado"),
+		EsProyectado:  q.Get("esProyectado"),
 		Busqueda:      q.Get("busqueda"),
 		Pagina:        pagina,
 		PorPagina:     100,
@@ -248,13 +249,18 @@ func (s *Server) handleIngresosGuardar(w http.ResponseWriter, r *http.Request) {
 
 	pctCte, _ := strconv.ParseFloat(r.FormValue("porcentajeCorriente"), 64)
 	pctCap, _ := strconv.ParseFloat(r.FormValue("porcentajeCapital"), 64)
+	pctDeuda, _ := strconv.ParseFloat(r.FormValue("porcentajeDeuda"), 64)
 	mAut, _ := strconv.ParseFloat(r.FormValue("montoAutorizado"), 64)
 	mAcred, _ := strconv.ParseFloat(r.FormValue("montoAcreditado"), 64)
 	mCte, _ := strconv.ParseFloat(r.FormValue("montoCorriente"), 64)
 	mCap, _ := strconv.ParseFloat(r.FormValue("montoCapital"), 64)
+	mDeuda, _ := strconv.ParseFloat(r.FormValue("montoDeuda"), 64)
 
 	rawEmbargado := r.FormValue("estaEmbargado")
 	estaEmbargado := rawEmbargado == "1" || rawEmbargado == "true" || rawEmbargado == "on"
+
+	rawProyectado := r.FormValue("esProyectado")
+	esProyectado := rawProyectado == "1" || rawProyectado == "true" || rawProyectado == "on"
 
 	it := &ingresos.IngresoItem{
 		ID:                  id,
@@ -269,11 +275,14 @@ func (s *Server) handleIngresosGuardar(w http.ResponseWriter, r *http.Request) {
 		MontoAcreditado:     mAcred,
 		PorcentajeCorriente: pctCte,
 		PorcentajeCapital:   pctCap,
+		PorcentajeDeuda:     pctDeuda,
 		MontoCorriente:      mCte,
 		MontoCapital:        mCap,
+		MontoDeuda:          mDeuda,
 		EsAjusteManual:      r.FormValue("esAjusteManual") == "1",
 		NombreCuenta:        strings.TrimSpace(r.FormValue("nombreCuenta")),
 		EstaEmbargado:       estaEmbargado,
+		EsProyectado:        esProyectado,
 	}
 
 	if err := s.repo.GuardarIngresoManual(r.Context(), it); err != nil {
@@ -326,11 +335,13 @@ func (s *Server) handleIngresosReglas(w http.ResponseWriter, r *http.Request) {
 		if err := r.ParseForm(); err == nil {
 			pctCte, _ := strconv.ParseFloat(r.FormValue("porcentajeCorriente"), 64)
 			pctCap, _ := strconv.ParseFloat(r.FormValue("porcentajeCapital"), 64)
+			pctDeuda, _ := strconv.ParseFloat(r.FormValue("porcentajeDeuda"), 64)
 			regla := &ingresos.ReglaDistribucion{
 				Rubro:               ingresos.NormalizarRubro(r.FormValue("rubro")),
 				TipoRecurso:         strings.ToUpper(strings.TrimSpace(r.FormValue("tipoRecurso"))),
 				PorcentajeCorriente: pctCte,
 				PorcentajeCapital:   pctCap,
+				PorcentajeDeuda:     pctDeuda,
 				Descripcion:         strings.TrimSpace(r.FormValue("descripcion")),
 			}
 			if err := s.repo.GuardarReglaDistribucion(r.Context(), regla); err != nil {
@@ -394,4 +405,3 @@ func (s *Server) handleIngresosExportar(w http.ResponseWriter, r *http.Request) 
 		log.Printf("[SERVER ERROR] Error exportando archivo Excel de ingresos: %v", err)
 	}
 }
-

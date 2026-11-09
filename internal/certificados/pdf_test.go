@@ -103,6 +103,7 @@ func TestGenerarReporteCascadaPDF(t *testing.T) {
 						Rubro:                 "00",
 						RUCProveedor:          "20123456789",
 						NombreProveedor:       "EMPRESA TECNOLÓGICA SAC",
+						TipoOperacion:         "N",
 						Glosa:                 "MANTENIMIENTO EQUIPOS",
 						Documento:             "OS 012-2026",
 						FechaAprobacion:       "15/01/2026",
