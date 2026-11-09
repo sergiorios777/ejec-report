@@ -122,6 +122,15 @@ func NormalizarRubro(val string) string {
 	return val
 }
 
+// NormalizarFuente normaliza la fuente de ingresos a "propia" o "formato_b"
+func NormalizarFuente(val string) string {
+	v := strings.ToLower(strings.TrimSpace(val))
+	if v == "formato_b" || v == "formatob" || strings.Contains(v, "formato b") || v == "siaf_fb" {
+		return "formato_b"
+	}
+	return "propia"
+}
+
 // ProcesarArchivoIngresos lee un archivo .xlsx o .ods y retorna los IngresoItem calculados
 func ProcesarArchivoIngresos(
 	r io.Reader,
@@ -208,18 +217,23 @@ func ProcesarFilas(
 		return nil, fmt.Errorf("el archivo debe contener al menos la fila de encabezados y un registro de datos")
 	}
 
+	// Si el archivo cargado corresponde a un Formato B del SIAF, delegar automáticamente
+	if EsFormatoBSIAF(filas) {
+		return ProcesarFilasFormatoB(filas, reglasMapa)
+	}
+
 	// Localizar índice de columnas por encabezado en fila 0
 	cabecera := filas[0]
 	colIdx := map[string]int{
-		"tipo":       -1,
-		"ano":        -1,
-		"rubro":      -1,
-		"recurso":    -1,
-		"tr":         -1,
-		"origen":     -1,
-		"mes":        -1,
-		"autorizado": -1,
-		"acreditado": -1,
+		"tipo":          -1,
+		"ano":           -1,
+		"rubro":         -1,
+		"recurso":       -1,
+		"tr":            -1,
+		"origen":        -1,
+		"mes":           -1,
+		"autorizado":    -1,
+		"acreditado":    -1,
 		"cuenta":        -1,
 		"embargado":     -1,
 		"proyectado":    -1,
@@ -227,6 +241,10 @@ func ProcesarFilas(
 		"pct_cap":       -1,
 		"pct_deuda":     -1,
 		"ajuste_manual": -1,
+		"fuente":        -1,
+		"ano_cta":       -1,
+		"bnc":           -1,
+		"cta":           -1,
 	}
 
 	for i, c := range cabecera {
@@ -239,7 +257,7 @@ func ProcesarFilas(
 			if colIdx["tipo"] == -1 {
 				colIdx["tipo"] = i
 			}
-		case strings.Contains(colName, "año") || strings.Contains(colName, "ano"):
+		case (strings.Contains(colName, "año") || strings.Contains(colName, "ano")) && !strings.Contains(colName, "cta"):
 			if colIdx["ano"] == -1 {
 				colIdx["ano"] = i
 			}
@@ -298,6 +316,22 @@ func ProcesarFilas(
 		case strings.Contains(colName, "ajuste") || (strings.Contains(colName, "manual") && !strings.Contains(colName, "monto")):
 			if colIdx["ajuste_manual"] == -1 {
 				colIdx["ajuste_manual"] = i
+			}
+		case colName == "fuente":
+			if colIdx["fuente"] == -1 {
+				colIdx["fuente"] = i
+			}
+		case strings.Contains(colName, "año cta") || strings.Contains(colName, "ano cta"):
+			if colIdx["ano_cta"] == -1 {
+				colIdx["ano_cta"] = i
+			}
+		case colName == "bnc" || colName == "bnc siaf":
+			if colIdx["bnc"] == -1 {
+				colIdx["bnc"] = i
+			}
+		case colName == "cta" || colName == "cta siaf":
+			if colIdx["cta"] == -1 {
+				colIdx["cta"] = i
 			}
 		}
 	}
@@ -443,10 +477,13 @@ func ProcesarFilas(
 				pctDeuda = regla.PorcentajeDeuda
 			} else {
 				// Reglas heurísticas estándar si no está configurado:
-				// FONCOMUN (07) suele ser 95/5
 				if rubro == "07" {
 					pctCte = 95.0
 					pctCap = 5.0
+					pctDeuda = 0.0
+				} else if rubro == "08" || rubro == "09" {
+					pctCte = 100.0
+					pctCap = 0.0
 					pctDeuda = 0.0
 				}
 			}
@@ -456,6 +493,14 @@ func ProcesarFilas(
 		montoCte := math.Round(montoAcred*(pctCte/100)*100) / 100
 		montoDeuda := math.Round(montoAcred*(pctDeuda/100)*100) / 100
 		montoCap := math.Round((montoAcred-montoCte-montoDeuda)*100) / 100
+
+		fuente := strings.ToLower(strings.TrimSpace(getVal(row, colIdx["fuente"])))
+		if fuente != "formato_b" {
+			fuente = "propia"
+		}
+		anoCta := getVal(row, colIdx["ano_cta"])
+		bnc := getVal(row, colIdx["bnc"])
+		cta := getVal(row, colIdx["cta"])
 
 		item := &IngresoItem{
 			AnoEje:              ano,
@@ -477,6 +522,10 @@ func ProcesarFilas(
 			NombreCuenta:        nombreCuenta,
 			EstaEmbargado:       estaEmbargado,
 			EsProyectado:        esProyectado,
+			Fuente:              fuente,
+			AnoCta:              anoCta,
+			Bnc:                 bnc,
+			Cta:                 cta,
 		}
 
 		items = append(items, item)

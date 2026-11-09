@@ -30,9 +30,10 @@ func (r *Repository) GuardarOReemplazarIngresos(ctx context.Context, items []*in
 				monto_autorizado, monto_acreditado,
 				porcentaje_corriente, porcentaje_capital, porcentaje_deuda,
 				monto_corriente, monto_capital, monto_deuda,
-				es_ajuste_manual, nombre_cuenta, esta_embargado, es_proyectado
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT(ano_eje, mes, rubro, tipo_recurso, recurso_mef, tipo_ingreso, origen) DO UPDATE SET
+				es_ajuste_manual, nombre_cuenta, esta_embargado, es_proyectado,
+				fuente, ano_cta, bnc, cta
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(ano_eje, mes, rubro, tipo_recurso, recurso_mef, tipo_ingreso, origen, fuente, ano_cta, bnc, cta) DO UPDATE SET
 				monto_autorizado = excluded.monto_autorizado,
 				monto_acreditado = excluded.monto_acreditado,
 				porcentaje_corriente = excluded.porcentaje_corriente,
@@ -55,8 +56,9 @@ func (r *Repository) GuardarOReemplazarIngresos(ctx context.Context, items []*in
 				monto_autorizado, monto_acreditado,
 				porcentaje_corriente, porcentaje_capital, porcentaje_deuda,
 				monto_corriente, monto_capital, monto_deuda,
-				es_ajuste_manual, nombre_cuenta, esta_embargado, es_proyectado
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				es_ajuste_manual, nombre_cuenta, esta_embargado, es_proyectado,
+				fuente, ano_cta, bnc, cta
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`
 	}
 
@@ -65,6 +67,15 @@ func (r *Repository) GuardarOReemplazarIngresos(ctx context.Context, items []*in
 		return 0, fmt.Errorf("error preparando sentencia de inserción de ingresos: %w", err)
 	}
 	defer stmt.Close()
+
+	stmtCuenta, err := tx.PrepareContext(ctx, `
+		INSERT OR IGNORE INTO cuentas_bancarias_siaf (ano_cta, bnc, cta, origen, nombre_cuenta)
+		VALUES (?, ?, ?, ?, ?)
+	`)
+	if err != nil {
+		return 0, fmt.Errorf("error preparando sentencia de catálogo de cuentas SIAF: %w", err)
+	}
+	defer stmtCuenta.Close()
 
 	guardados := 0
 	for _, it := range items {
@@ -80,6 +91,14 @@ func (r *Repository) GuardarOReemplazarIngresos(ctx context.Context, items []*in
 		if it.EsProyectado {
 			esProy = 1
 		}
+		fuente := strings.ToLower(strings.TrimSpace(it.Fuente))
+		if fuente == "" {
+			fuente = "propia"
+		}
+
+		if it.AnoCta != "" || it.Bnc != "" || it.Cta != "" {
+			_, _ = stmtCuenta.ExecContext(ctx, it.AnoCta, it.Bnc, it.Cta, it.Origen, it.NombreCuenta)
+		}
 
 		res, err := stmt.ExecContext(ctx,
 			it.AnoEje, it.Mes, it.TipoIngreso, it.Rubro, it.TipoRecurso, it.RecursoMEF, it.Origen,
@@ -87,6 +106,7 @@ func (r *Repository) GuardarOReemplazarIngresos(ctx context.Context, items []*in
 			it.PorcentajeCorriente, it.PorcentajeCapital, it.PorcentajeDeuda,
 			it.MontoCorriente, it.MontoCapital, it.MontoDeuda,
 			esAjuste, it.NombreCuenta, estaEmbargado, esProy,
+			fuente, it.AnoCta, it.Bnc, it.Cta,
 		)
 		if err != nil {
 			return 0, fmt.Errorf("error insertando ingreso (Año %s, Mes %d, RB %s, Rec %s, TR %s): %w", it.AnoEje, it.Mes, it.Rubro, it.RecursoMEF, it.TipoRecurso, err)
@@ -175,10 +195,34 @@ func (r *Repository) GuardarReglaDistribucion(ctx context.Context, regla *ingres
 	return err
 }
 
+// ObtenerFuentePredeterminadaIngresos retorna 'propia' si tiene datos, o 'formato_b' si solo Formato B tiene datos
+func (r *Repository) ObtenerFuentePredeterminadaIngresos(ctx context.Context) string {
+	var cntPropia, cntFB int
+	_ = r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM ingresos_municipales WHERE fuente = 'propia'").Scan(&cntPropia)
+	if cntPropia > 0 {
+		return "propia"
+	}
+	_ = r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM ingresos_municipales WHERE fuente = 'formato_b'").Scan(&cntFB)
+	if cntFB > 0 {
+		return "formato_b"
+	}
+	return "propia"
+}
+
 // ConsultarMatrizIngresos construye el reporte matricial (Rubro + TR vs 12 Meses)
-func (r *Repository) ConsultarMatrizIngresos(ctx context.Context, anoEje string, rubro string) (*ingresos.MatrizIngresosResponse, error) {
+func (r *Repository) ConsultarMatrizIngresos(ctx context.Context, anoEje string, rubro string, fuenteOpt ...string) (*ingresos.MatrizIngresosResponse, error) {
 	where := "WHERE 1=1"
 	var args []interface{}
+
+	fuente := ""
+	if len(fuenteOpt) > 0 {
+		fuente = strings.TrimSpace(fuenteOpt[0])
+	}
+
+	if fuente != "" && fuente != "todos" {
+		where += " AND i.fuente = ?"
+		args = append(args, fuente)
+	}
 
 	if anoEje != "" && anoEje != "todos" {
 		where += " AND i.ano_eje = ?"
@@ -218,7 +262,7 @@ func (r *Repository) ConsultarMatrizIngresos(ctx context.Context, anoEje string,
 			ROUND(COALESCE(SUM(CASE WHEN i.mes = 12 THEN i.monto_acreditado ELSE 0 END), 0), 2) as m12,
 			ROUND(COALESCE(SUM(i.monto_acreditado), 0), 2) as total
 		FROM ingresos_municipales i
-		LEFT JOIN catalogo_recursos_mef c ON i.rubro = c.rubro AND i.recurso_mef = c.recurso_mef
+		LEFT JOIN catalogo_recursos_mef c ON i.rubro = c.rubro AND (i.recurso_mef = c.recurso_mef OR i.tipo_recurso = c.tipo_recurso)
 		` + where + `
 		GROUP BY i.rubro, i.tipo_recurso
 		ORDER BY i.rubro ASC, i.tipo_recurso ASC
@@ -232,6 +276,7 @@ func (r *Repository) ConsultarMatrizIngresos(ctx context.Context, anoEje string,
 
 	resp := &ingresos.MatrizIngresosResponse{
 		AnoEje: anoEje,
+		Fuente: fuente,
 		Filas:  make([]*ingresos.FilaMatriz, 0),
 	}
 
@@ -265,7 +310,7 @@ func (r *Repository) ConsultarMatrizIngresos(ctx context.Context, anoEje string,
 }
 
 // ConsultarDatosGrafico genera la serie mensual para Chart.js para un Rubro y TR dados
-func (r *Repository) ConsultarDatosGrafico(ctx context.Context, anoEje, rubro, tipoRecurso string) (*ingresos.DatosGraficoResponse, error) {
+func (r *Repository) ConsultarDatosGrafico(ctx context.Context, anoEje, rubro, tipoRecurso string, fuenteOpt ...string) (*ingresos.DatosGraficoResponse, error) {
 	if anoEje == "" || anoEje == "todos" {
 		var maxAno sql.NullString
 		_ = r.db.QueryRowContext(ctx, "SELECT MAX(ano_eje) FROM ingresos_municipales").Scan(&maxAno)
@@ -282,16 +327,28 @@ func (r *Repository) ConsultarDatosGrafico(ctx context.Context, anoEje, rubro, t
 		tipoRecurso = "A"
 	}
 
+	fuente := ""
+	if len(fuenteOpt) > 0 {
+		fuente = strings.TrimSpace(fuenteOpt[0])
+	}
+
+	where := "WHERE ano_eje = ? AND rubro = ? AND tipo_recurso = ?"
+	args := []interface{}{anoEje, rubro, tipoRecurso}
+	if fuente != "" && fuente != "todos" {
+		where += " AND fuente = ?"
+		args = append(args, fuente)
+	}
+
 	query := `
 		SELECT 
 			mes, 
 			ROUND(COALESCE(SUM(monto_acreditado), 0), 2)
 		FROM ingresos_municipales
-		WHERE ano_eje = ? AND rubro = ? AND tipo_recurso = ?
+		` + where + `
 		GROUP BY mes
 		ORDER BY mes ASC
 	`
-	rows, err := r.db.QueryContext(ctx, query, anoEje, rubro, tipoRecurso)
+	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("error consultando gráfico de ingresos: %w", err)
 	}
@@ -313,6 +370,7 @@ func (r *Repository) ConsultarDatosGrafico(ctx context.Context, anoEje, rubro, t
 
 	return &ingresos.DatosGraficoResponse{
 		AnoEje:      anoEje,
+		Fuente:      fuente,
 		Rubro:       rubro,
 		TipoRecurso: tipoRecurso,
 		Etiquetas:   []string{"Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Set", "Oct", "Nov", "Dic"},
@@ -350,6 +408,10 @@ func (r *Repository) ConsultarIngresosPaginados(ctx context.Context, f ingresos.
 		whereClauses = append(whereClauses, "origen = ?")
 		args = append(args, f.Origen)
 	}
+	if f.Fuente != "" && f.Fuente != "todos" {
+		whereClauses = append(whereClauses, "fuente = ?")
+		args = append(args, f.Fuente)
+	}
 	if f.EstaEmbargado == "si" || f.EstaEmbargado == "1" || f.EstaEmbargado == "true" {
 		whereClauses = append(whereClauses, "esta_embargado = 1")
 	} else if f.EstaEmbargado == "no" || f.EstaEmbargado == "0" || f.EstaEmbargado == "false" {
@@ -364,8 +426,8 @@ func (r *Repository) ConsultarIngresosPaginados(ctx context.Context, f ingresos.
 
 	busq := strings.TrimSpace(f.Busqueda)
 	if busq != "" {
-		whereClauses = append(whereClauses, "(rubro LIKE ? OR tipo_recurso LIKE ? OR recurso_mef LIKE ? OR nombre_cuenta LIKE ?)")
-		args = append(args, "%"+busq+"%", "%"+busq+"%", "%"+busq+"%", "%"+busq+"%")
+		whereClauses = append(whereClauses, "(rubro LIKE ? OR tipo_recurso LIKE ? OR recurso_mef LIKE ? OR nombre_cuenta LIKE ? OR bnc LIKE ? OR cta LIKE ?)")
+		args = append(args, "%"+busq+"%", "%"+busq+"%", "%"+busq+"%", "%"+busq+"%", "%"+busq+"%", "%"+busq+"%")
 	}
 
 	whereSQL := ""
@@ -427,7 +489,8 @@ func (r *Repository) ConsultarIngresosPaginados(ctx context.Context, f ingresos.
 			monto_autorizado, monto_acreditado,
 			porcentaje_corriente, porcentaje_capital, porcentaje_deuda,
 			monto_corriente, monto_capital, monto_deuda,
-			es_ajuste_manual, nombre_cuenta, esta_embargado, es_proyectado, fecha_registro
+			es_ajuste_manual, nombre_cuenta, esta_embargado, es_proyectado,
+			fuente, ano_cta, bnc, cta, fecha_registro
 		FROM ingresos_municipales
 	` + whereSQL + " ORDER BY CAST(ano_eje AS INTEGER) DESC, mes DESC, rubro ASC, tipo_recurso ASC LIMIT ? OFFSET ?"
 
@@ -449,7 +512,8 @@ func (r *Repository) ConsultarIngresosPaginados(ctx context.Context, f ingresos.
 			&it.MontoAutorizado, &it.MontoAcreditado,
 			&it.PorcentajeCorriente, &it.PorcentajeCapital, &it.PorcentajeDeuda,
 			&it.MontoCorriente, &it.MontoCapital, &it.MontoDeuda,
-			&esAjuste, &it.NombreCuenta, &estaEmbargado, &esProy, &it.FechaRegistro,
+			&esAjuste, &it.NombreCuenta, &estaEmbargado, &esProy,
+			&it.Fuente, &it.AnoCta, &it.Bnc, &it.Cta, &it.FechaRegistro,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("error escaneando fila de ingreso: %w", err)
@@ -489,7 +553,8 @@ func (r *Repository) ObtenerIngresoPorID(ctx context.Context, id int64) (*ingres
 			monto_autorizado, monto_acreditado,
 			porcentaje_corriente, porcentaje_capital, porcentaje_deuda,
 			monto_corriente, monto_capital, monto_deuda,
-			es_ajuste_manual, nombre_cuenta, esta_embargado, es_proyectado, fecha_registro
+			es_ajuste_manual, nombre_cuenta, esta_embargado, es_proyectado,
+			fuente, ano_cta, bnc, cta, fecha_registro
 		FROM ingresos_municipales WHERE id = ?
 	`, id)
 
@@ -502,7 +567,8 @@ func (r *Repository) ObtenerIngresoPorID(ctx context.Context, id int64) (*ingres
 		&it.MontoAutorizado, &it.MontoAcreditado,
 		&it.PorcentajeCorriente, &it.PorcentajeCapital, &it.PorcentajeDeuda,
 		&it.MontoCorriente, &it.MontoCapital, &it.MontoDeuda,
-		&esAjuste, &it.NombreCuenta, &estaEmbargado, &esProy, &it.FechaRegistro,
+		&esAjuste, &it.NombreCuenta, &estaEmbargado, &esProy,
+		&it.Fuente, &it.AnoCta, &it.Bnc, &it.Cta, &it.FechaRegistro,
 	)
 	if err != nil {
 		return nil, err
@@ -527,6 +593,17 @@ func (r *Repository) GuardarIngresoManual(ctx context.Context, it *ingresos.Ingr
 	if it.EsProyectado {
 		esProy = 1
 	}
+	fuente := strings.ToLower(strings.TrimSpace(it.Fuente))
+	if fuente == "" {
+		fuente = "propia"
+	}
+
+	if it.AnoCta != "" || it.Bnc != "" || it.Cta != "" {
+		_, _ = r.db.ExecContext(ctx, `
+			INSERT OR IGNORE INTO cuentas_bancarias_siaf (ano_cta, bnc, cta, origen, nombre_cuenta)
+			VALUES (?, ?, ?, ?, ?)
+		`, it.AnoCta, it.Bnc, it.Cta, it.Origen, it.NombreCuenta)
+	}
 
 	if it.ID > 0 {
 		query := `
@@ -535,7 +612,8 @@ func (r *Repository) GuardarIngresoManual(ctx context.Context, it *ingresos.Ingr
 				monto_autorizado = ?, monto_acreditado = ?,
 				porcentaje_corriente = ?, porcentaje_capital = ?, porcentaje_deuda = ?,
 				monto_corriente = ?, monto_capital = ?, monto_deuda = ?,
-				es_ajuste_manual = ?, nombre_cuenta = ?, esta_embargado = ?, es_proyectado = ?, fecha_registro = CURRENT_TIMESTAMP
+				es_ajuste_manual = ?, nombre_cuenta = ?, esta_embargado = ?, es_proyectado = ?,
+				fuente = ?, ano_cta = ?, bnc = ?, cta = ?, fecha_registro = CURRENT_TIMESTAMP
 			WHERE id = ?
 		`
 		_, err := r.db.ExecContext(ctx, query,
@@ -543,7 +621,8 @@ func (r *Repository) GuardarIngresoManual(ctx context.Context, it *ingresos.Ingr
 			it.MontoAutorizado, it.MontoAcreditado,
 			it.PorcentajeCorriente, it.PorcentajeCapital, it.PorcentajeDeuda,
 			it.MontoCorriente, it.MontoCapital, it.MontoDeuda,
-			esAjuste, it.NombreCuenta, estaEmbargado, esProy, it.ID,
+			esAjuste, it.NombreCuenta, estaEmbargado, esProy,
+			fuente, it.AnoCta, it.Bnc, it.Cta, it.ID,
 		)
 		return err
 	}
@@ -555,9 +634,10 @@ func (r *Repository) GuardarIngresoManual(ctx context.Context, it *ingresos.Ingr
 			monto_autorizado, monto_acreditado,
 			porcentaje_corriente, porcentaje_capital, porcentaje_deuda,
 			monto_corriente, monto_capital, monto_deuda,
-			es_ajuste_manual, nombre_cuenta, esta_embargado, es_proyectado
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(ano_eje, mes, rubro, tipo_recurso, recurso_mef, tipo_ingreso, origen) DO UPDATE SET
+			es_ajuste_manual, nombre_cuenta, esta_embargado, es_proyectado,
+			fuente, ano_cta, bnc, cta
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(ano_eje, mes, rubro, tipo_recurso, recurso_mef, tipo_ingreso, origen, fuente, ano_cta, bnc, cta) DO UPDATE SET
 			monto_autorizado = excluded.monto_autorizado,
 			monto_acreditado = excluded.monto_acreditado,
 			porcentaje_corriente = excluded.porcentaje_corriente,
@@ -578,6 +658,7 @@ func (r *Repository) GuardarIngresoManual(ctx context.Context, it *ingresos.Ingr
 		it.PorcentajeCorriente, it.PorcentajeCapital, it.PorcentajeDeuda,
 		it.MontoCorriente, it.MontoCapital, it.MontoDeuda,
 		esAjuste, it.NombreCuenta, estaEmbargado, esProy,
+		fuente, it.AnoCta, it.Bnc, it.Cta,
 	)
 	return err
 }
@@ -671,6 +752,10 @@ func (r *Repository) ConsultarIngresosParaExportar(ctx context.Context, f ingres
 		whereClauses = append(whereClauses, "origen = ?")
 		args = append(args, f.Origen)
 	}
+	if f.Fuente != "" && f.Fuente != "todos" {
+		whereClauses = append(whereClauses, "fuente = ?")
+		args = append(args, f.Fuente)
+	}
 	if f.EstaEmbargado == "si" || f.EstaEmbargado == "1" || f.EstaEmbargado == "true" {
 		whereClauses = append(whereClauses, "esta_embargado = 1")
 	} else if f.EstaEmbargado == "no" || f.EstaEmbargado == "0" || f.EstaEmbargado == "false" {
@@ -685,8 +770,8 @@ func (r *Repository) ConsultarIngresosParaExportar(ctx context.Context, f ingres
 
 	busq := strings.TrimSpace(f.Busqueda)
 	if busq != "" {
-		whereClauses = append(whereClauses, "(rubro LIKE ? OR tipo_recurso LIKE ? OR recurso_mef LIKE ? OR nombre_cuenta LIKE ?)")
-		args = append(args, "%"+busq+"%", "%"+busq+"%", "%"+busq+"%", "%"+busq+"%")
+		whereClauses = append(whereClauses, "(rubro LIKE ? OR tipo_recurso LIKE ? OR recurso_mef LIKE ? OR nombre_cuenta LIKE ? OR bnc LIKE ? OR cta LIKE ?)")
+		args = append(args, "%"+busq+"%", "%"+busq+"%", "%"+busq+"%", "%"+busq+"%", "%"+busq+"%", "%"+busq+"%")
 	}
 
 	whereSQL := ""
@@ -700,7 +785,8 @@ func (r *Repository) ConsultarIngresosParaExportar(ctx context.Context, f ingres
 			monto_autorizado, monto_acreditado,
 			porcentaje_corriente, porcentaje_capital, porcentaje_deuda,
 			monto_corriente, monto_capital, monto_deuda,
-			es_ajuste_manual, nombre_cuenta, esta_embargado, es_proyectado, fecha_registro
+			es_ajuste_manual, nombre_cuenta, esta_embargado, es_proyectado,
+			fuente, ano_cta, bnc, cta, fecha_registro
 		FROM ingresos_municipales
 	` + whereSQL + " ORDER BY CAST(ano_eje AS INTEGER) DESC, mes ASC, rubro ASC, tipo_recurso ASC"
 
@@ -721,7 +807,8 @@ func (r *Repository) ConsultarIngresosParaExportar(ctx context.Context, f ingres
 			&it.MontoAutorizado, &it.MontoAcreditado,
 			&it.PorcentajeCorriente, &it.PorcentajeCapital, &it.PorcentajeDeuda,
 			&it.MontoCorriente, &it.MontoCapital, &it.MontoDeuda,
-			&esAjuste, &it.NombreCuenta, &estaEmbargado, &esProy, &it.FechaRegistro,
+			&esAjuste, &it.NombreCuenta, &estaEmbargado, &esProy,
+			&it.Fuente, &it.AnoCta, &it.Bnc, &it.Cta, &it.FechaRegistro,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("error escaneando fila de ingreso para exportar: %w", err)
@@ -735,3 +822,28 @@ func (r *Repository) ConsultarIngresosParaExportar(ctx context.Context, f ingres
 	return items, nil
 }
 
+
+// ObtenerCuentasBancariasSIAF retorna el catálogo de combinaciones (Año, Bnc, Cta.) del Formato B
+func (r *Repository) ObtenerCuentasBancariasSIAF(ctx context.Context) ([]*ingresos.CuentaBancariaSIAF, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id, ano_cta, bnc, cta, origen, nombre_banco, numero_cuenta, nombre_cuenta, esta_embargado
+		FROM cuentas_bancarias_siaf
+		ORDER BY ano_cta, bnc, cta
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var lista []*ingresos.CuentaBancariaSIAF
+	for rows.Next() {
+		var c ingresos.CuentaBancariaSIAF
+		var emb int
+		if err := rows.Scan(&c.ID, &c.AnoCta, &c.Bnc, &c.Cta, &c.Origen, &c.NombreBanco, &c.NumeroCuenta, &c.NombreCuenta, &emb); err != nil {
+			return nil, err
+		}
+		c.EstaEmbargado = (emb == 1)
+		lista = append(lista, &c)
+	}
+	return lista, nil
+}

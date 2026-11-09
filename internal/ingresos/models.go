@@ -24,7 +24,29 @@ type IngresoItem struct {
 	NombreCuenta        string  `json:"nombreCuenta"`
 	EstaEmbargado       bool    `json:"estaEmbargado"`
 	EsProyectado        bool    `json:"esProyectado"`
+	Fuente              string  `json:"fuente"` // "propia" (default), "formato_b"
+	AnoCta              string  `json:"anoCta"` // Columna R del Formato B (Año cuenta SIAF)
+	Bnc                 string  `json:"bnc"`    // Columna S del Formato B (Banco SIAF)
+	Cta                 string  `json:"cta"`    // Columna T del Formato B (Cuenta SIAF)
 	FechaRegistro       string  `json:"fechaRegistro"`
+}
+
+// CodigoCuentaSIAF retorna la combinación Año-Bnc-Cta del SIAF si está disponible
+func (it *IngresoItem) CodigoCuentaSIAF() string {
+	if it.AnoCta != "" || it.Bnc != "" || it.Cta != "" {
+		return fmt.Sprintf("%s-%s-%s", it.AnoCta, it.Bnc, it.Cta)
+	}
+	return ""
+}
+
+// DescripcionFuente retorna el nombre legible de la fuente de datos
+func (it *IngresoItem) DescripcionFuente() string {
+	switch it.Fuente {
+	case "formato_b":
+		return "Formato B (SIAF)"
+	default:
+		return "Propia"
+	}
 }
 
 // NombreMes retorna el nombre corto del mes en español
@@ -82,6 +104,7 @@ type TotalesMatriz struct {
 // MatrizIngresosResponse contiene las filas consolidadas y totales de la matriz
 type MatrizIngresosResponse struct {
 	AnoEje  string        `json:"anoEje"`
+	Fuente  string        `json:"fuente"`
 	Filas   []*FilaMatriz `json:"filas"`
 	Totales TotalesMatriz `json:"totales"`
 }
@@ -115,6 +138,7 @@ type FiltroIngresos struct {
 	TipoRecurso   string `json:"tipoRecurso"`
 	TipoIngreso   string `json:"tipoIngreso"`
 	Origen        string `json:"origen"`
+	Fuente        string `json:"fuente"`        // "propia", "formato_b", "todos"
 	EstaEmbargado string `json:"estaEmbargado"` // "todos", "si", "no"
 	EsProyectado  string `json:"esProyectado"`  // "todos", "si", "no"
 	Busqueda      string `json:"busqueda"`
@@ -149,9 +173,24 @@ type ResultadoPaginadoIngresos struct {
 // DatosGraficoResponse almacena la serie mensual para Chart.js
 type DatosGraficoResponse struct {
 	AnoEje      string    `json:"anoEje"`
+	Fuente      string    `json:"fuente"`
 	Rubro       string    `json:"rubro"`
 	TipoRecurso string    `json:"tipoRecurso"`
 	Etiquetas   []string  `json:"etiquetas"`
 	Valores     []float64 `json:"valores"`
 	Total       float64   `json:"total"`
+}
+
+
+// CuentaBancariaSIAF representa una combinación (Año, Bnc, Cta.) registrada desde el Formato B
+type CuentaBancariaSIAF struct {
+	ID            int64  `json:"id"`
+	AnoCta        string `json:"anoCta"`
+	Bnc           string `json:"bnc"`
+	Cta           string `json:"cta"`
+	Origen        string `json:"origen"`
+	NombreBanco   string `json:"nombreBanco"`
+	NumeroCuenta  string `json:"numeroCuenta"`
+	NombreCuenta  string `json:"nombreCuenta"`
+	EstaEmbargado bool   `json:"estaEmbargado"`
 }

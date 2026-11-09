@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
+	"strings"
 
 	_ "modernc.org/sqlite"
 )
@@ -128,6 +129,21 @@ func (db *DB) migrar() error {
 		UNIQUE(rubro, tipo_recurso)
 	);
 
+	CREATE TABLE IF NOT EXISTS cuentas_bancarias_siaf (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		ano_cta TEXT NOT NULL,
+		bnc TEXT NOT NULL,
+		cta TEXT NOT NULL,
+		origen TEXT NOT NULL DEFAULT 'BN',
+		nombre_banco TEXT NOT NULL DEFAULT '',
+		numero_cuenta TEXT NOT NULL DEFAULT '',
+		nombre_cuenta TEXT NOT NULL DEFAULT '',
+		esta_embargado INTEGER NOT NULL DEFAULT 0,
+		UNIQUE(ano_cta, bnc, cta)
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_cuentas_siaf_lookup ON cuentas_bancarias_siaf(ano_cta, bnc, cta);
+
 	CREATE TABLE IF NOT EXISTS ingresos_municipales (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		ano_eje TEXT NOT NULL,
@@ -149,8 +165,12 @@ func (db *DB) migrar() error {
 		nombre_cuenta TEXT NOT NULL DEFAULT '',
 		esta_embargado INTEGER NOT NULL DEFAULT 0,
 		es_proyectado INTEGER NOT NULL DEFAULT 0,
+		fuente TEXT NOT NULL DEFAULT 'propia',
+		ano_cta TEXT NOT NULL DEFAULT '',
+		bnc TEXT NOT NULL DEFAULT '',
+		cta TEXT NOT NULL DEFAULT '',
 		fecha_registro DATETIME DEFAULT CURRENT_TIMESTAMP,
-		UNIQUE(ano_eje, mes, rubro, tipo_recurso, recurso_mef, tipo_ingreso, origen)
+		UNIQUE(ano_eje, mes, rubro, tipo_recurso, recurso_mef, tipo_ingreso, origen, fuente, ano_cta, bnc, cta)
 	);
 
 	CREATE INDEX IF NOT EXISTS idx_ingresos_ano_mes ON ingresos_municipales(ano_eje, mes);
@@ -232,6 +252,19 @@ func (db *DB) migrar() error {
 	_, _ = db.Exec("ALTER TABLE ingresos_municipales ADD COLUMN porcentaje_deuda REAL NOT NULL DEFAULT 0.0")
 	_, _ = db.Exec("ALTER TABLE ingresos_municipales ADD COLUMN monto_deuda REAL NOT NULL DEFAULT 0.0")
 	_, _ = db.Exec("ALTER TABLE ingresos_municipales ADD COLUMN es_proyectado INTEGER NOT NULL DEFAULT 0")
+	_, _ = db.Exec("ALTER TABLE ingresos_municipales ADD COLUMN fuente TEXT NOT NULL DEFAULT 'propia'")
+	_, _ = db.Exec("ALTER TABLE ingresos_municipales ADD COLUMN ano_cta TEXT NOT NULL DEFAULT ''")
+	_, _ = db.Exec("ALTER TABLE ingresos_municipales ADD COLUMN bnc TEXT NOT NULL DEFAULT ''")
+	_, _ = db.Exec("ALTER TABLE ingresos_municipales ADD COLUMN cta TEXT NOT NULL DEFAULT ''")
+
+	// Si ingresos_municipales fue creada con la restricción UNIQUE anterior (sin fuente/ano_cta/bnc/cta),
+	// migrar la tabla para actualizar la clave única preservando todos los registros existentes.
+	if err := db.migrarClaveUnicaIngresos(); err != nil {
+		return fmt.Errorf("error migrando clave única de ingresos_municipales: %w", err)
+	}
+
+	_, _ = db.Exec("CREATE INDEX IF NOT EXISTS idx_ingresos_fuente ON ingresos_municipales(fuente, ano_eje, mes)")
+
 	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN prod_pry TEXT NOT NULL DEFAULT ''")
 	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN fecha_aprobacion TEXT NOT NULL DEFAULT ''")
 	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN cod_doc_c TEXT NOT NULL DEFAULT ''")
@@ -286,6 +319,8 @@ func (db *DB) migrar() error {
 	INSERT OR IGNORE INTO distribucion_reglas (rubro, tipo_recurso, porcentaje_corriente, porcentaje_capital, descripcion) VALUES
 	('07', 'A', 95.0, 5.0, 'FONCOMUN: 95% Corriente, 5% Capital'),
 	('07', 'C', 95.0, 5.0, 'FONCOMUN RPIF: 95% Corriente, 5% Capital'),
+	('08', '7', 100.0, 0.0, 'Impuestos Municipales: 100% Corriente'),
+	('09', '7', 100.0, 0.0, 'Recursos Directamente Recaudados: 100% Corriente'),
 	('18', 'H', 0.0, 100.0, 'Canon Minero: 100% Capital'),
 	('18', 'L', 0.0, 100.0, 'Canon Forestal: 100% Capital'),
 	('18', 'Q', 0.0, 100.0, 'Renta de Aduanas: 100% Capital'),
@@ -298,4 +333,144 @@ func (db *DB) migrar() error {
 	}
 
 	return nil
+}
+
+func (db *DB) obtenerColumnasTabla(tabla string) map[string]bool {
+	columnas := make(map[string]bool)
+	rows, err := db.Query(fmt.Sprintf("PRAGMA table_info(%s)", tabla))
+	if err != nil {
+		return columnas
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, ctype string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err == nil {
+			columnas[strings.ToLower(name)] = true
+		}
+	}
+	return columnas
+}
+
+func (db *DB) migrarClaveUnicaIngresos() error {
+	var createSQL string
+	err := db.QueryRow("SELECT sql FROM sqlite_master WHERE type='table' AND name='ingresos_municipales'").Scan(&createSQL)
+	if err != nil {
+		return nil
+	}
+
+	// Si la definición de la restricción UNIQUE ya incluye 'fuente, ano_cta, bnc, cta', no hacer nada
+	if strings.Contains(createSQL, "origen, fuente, ano_cta, bnc, cta") {
+		return nil
+	}
+
+	// Detectar dinámicamente qué columnas existen en la tabla antigua ANTES de iniciar la transacción,
+	// evitando deadlocks al tener MaxOpenConns = 1
+	columnas := db.obtenerColumnasTabla("ingresos_municipales")
+
+	colPctDeuda := "0.0"
+	if columnas["porcentaje_deuda"] {
+		colPctDeuda = "COALESCE(porcentaje_deuda, 0.0)"
+	}
+	colMontoDeuda := "0.0"
+	if columnas["monto_deuda"] {
+		colMontoDeuda = "COALESCE(monto_deuda, 0.0)"
+	}
+	colNombreCuenta := "''"
+	if columnas["nombre_cuenta"] {
+		colNombreCuenta = "COALESCE(nombre_cuenta, '')"
+	}
+	colEstaEmbargado := "0"
+	if columnas["esta_embargado"] {
+		colEstaEmbargado = "COALESCE(esta_embargado, 0)"
+	}
+	colEsProyectado := "0"
+	if columnas["es_proyectado"] {
+		colEsProyectado = "COALESCE(es_proyectado, 0)"
+	}
+	colFuente := "'propia'"
+	if columnas["fuente"] {
+		colFuente = "COALESCE(NULLIF(fuente, ''), 'propia')"
+	}
+	colAnoCta := "''"
+	if columnas["ano_cta"] {
+		colAnoCta = "COALESCE(ano_cta, '')"
+	}
+	colBnc := "''"
+	if columnas["bnc"] {
+		colBnc = "COALESCE(bnc, '')"
+	}
+	colCta := "''"
+	if columnas["cta"] {
+		colCta = "COALESCE(cta, '')"
+	}
+
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	migSQL := fmt.Sprintf(`
+	CREATE TABLE ingresos_municipales_new (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		ano_eje TEXT NOT NULL,
+		mes INTEGER NOT NULL CHECK (mes BETWEEN 1 AND 12),
+		tipo_ingreso TEXT NOT NULL CHECK (tipo_ingreso IN ('A', 'I', 'S')),
+		rubro TEXT NOT NULL,
+		tipo_recurso TEXT NOT NULL,
+		recurso_mef TEXT NOT NULL,
+		origen TEXT NOT NULL CHECK (origen IN ('CUT', 'BN', 'BP')),
+		monto_autorizado REAL NOT NULL DEFAULT 0.0,
+		monto_acreditado REAL NOT NULL DEFAULT 0.0,
+		porcentaje_corriente REAL NOT NULL DEFAULT 0.0,
+		porcentaje_capital REAL NOT NULL DEFAULT 0.0,
+		porcentaje_deuda REAL NOT NULL DEFAULT 0.0,
+		monto_corriente REAL NOT NULL DEFAULT 0.0,
+		monto_capital REAL NOT NULL DEFAULT 0.0,
+		monto_deuda REAL NOT NULL DEFAULT 0.0,
+		es_ajuste_manual INTEGER NOT NULL DEFAULT 0,
+		nombre_cuenta TEXT NOT NULL DEFAULT '',
+		esta_embargado INTEGER NOT NULL DEFAULT 0,
+		es_proyectado INTEGER NOT NULL DEFAULT 0,
+		fuente TEXT NOT NULL DEFAULT 'propia',
+		ano_cta TEXT NOT NULL DEFAULT '',
+		bnc TEXT NOT NULL DEFAULT '',
+		cta TEXT NOT NULL DEFAULT '',
+		fecha_registro DATETIME DEFAULT CURRENT_TIMESTAMP,
+		UNIQUE(ano_eje, mes, rubro, tipo_recurso, recurso_mef, tipo_ingreso, origen, fuente, ano_cta, bnc, cta)
+	);
+
+	INSERT INTO ingresos_municipales_new (
+		id, ano_eje, mes, tipo_ingreso, rubro, tipo_recurso, recurso_mef, origen,
+		monto_autorizado, monto_acreditado,
+		porcentaje_corriente, porcentaje_capital, porcentaje_deuda,
+		monto_corriente, monto_capital, monto_deuda,
+		es_ajuste_manual, nombre_cuenta, esta_embargado, es_proyectado,
+		fuente, ano_cta, bnc, cta, fecha_registro
+	)
+	SELECT
+		id, ano_eje, mes, tipo_ingreso, rubro, tipo_recurso, recurso_mef, origen,
+		monto_autorizado, monto_acreditado,
+		porcentaje_corriente, porcentaje_capital, %s,
+		monto_corriente, monto_capital, %s,
+		es_ajuste_manual, %s, %s, %s,
+		%s, %s, %s, %s, fecha_registro
+	FROM ingresos_municipales;
+
+	DROP TABLE ingresos_municipales;
+	ALTER TABLE ingresos_municipales_new RENAME TO ingresos_municipales;
+
+	CREATE INDEX IF NOT EXISTS idx_ingresos_ano_mes ON ingresos_municipales(ano_eje, mes);
+	CREATE INDEX IF NOT EXISTS idx_ingresos_rb_tr ON ingresos_municipales(rubro, tipo_recurso);
+	CREATE INDEX IF NOT EXISTS idx_ingresos_fuente ON ingresos_municipales(fuente, ano_eje, mes);
+	`, colPctDeuda, colMontoDeuda, colNombreCuenta, colEstaEmbargado, colEsProyectado, colFuente, colAnoCta, colBnc, colCta)
+
+	if _, err := tx.Exec(migSQL); err != nil {
+		return err
+	}
+
+	return tx.Commit()
 }

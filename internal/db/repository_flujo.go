@@ -30,10 +30,11 @@ type ItemGastoFlujo struct {
 	Fase        string
 }
 
-// ConsultarIngresosParaFlujo obtiene los ingresos agrupados por Rubro, TR, Categoría y Mes
+// ConsultarIngresosParaFlujo obtiene los ingresos agrupados por Rubro, TR, Categoría y Mes (filtrable por fuente)
 func (r *Repository) ConsultarIngresosParaFlujo(
 	ctx context.Context,
 	anoEje, rubro, tipoRecurso, categoria string,
+	fuenteOpt ...string,
 ) ([]*ItemIngresoFlujo, error) {
 	// Mapa auxiliar para nombres de rubros oficiales
 	mapaNombresRubro := r.obtenerMapaNombresRubro(ctx)
@@ -54,6 +55,15 @@ func (r *Repository) ConsultarIngresosParaFlujo(
 	if tipoRecurso != "" && tipoRecurso != "todos" {
 		baseWhere += " AND tipo_recurso = ?"
 		args = append(args, tipoRecurso)
+	}
+
+	fuente := ""
+	if len(fuenteOpt) > 0 {
+		fuente = strings.TrimSpace(strings.ToLower(fuenteOpt[0]))
+	}
+	if fuente != "" && fuente != "todos" {
+		baseWhere += " AND fuente = ?"
+		args = append(args, fuente)
 	}
 
 	query := fmt.Sprintf(`

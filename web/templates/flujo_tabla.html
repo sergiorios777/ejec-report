@@ -5,12 +5,12 @@
     <div class="stat-card">
         <div class="label">Liquidez Inicial (Saldo Balance)</div>
         <div class="value" style="color: #0284c7;">S/ {{formatoMoneda .LiquidezInicial}}</div>
-        <small style="color: #64748b; font-size: 0.75rem;">Saldo de Balance tipo 'S' al 01/01</small>
+        <small style="color: #64748b; font-size: 0.75rem;">Saldo de Balance tipo 'S' al 01/01 ({{.FuenteDescripcion}})</small>
     </div>
     <div class="stat-card">
         <div class="label">Total Ingresos Operativos</div>
         <div class="value" style="color: #059669;">S/ {{formatoMoneda .Ingresos.TotalGeneral}}</div>
-        <small style="color: #64748b; font-size: 0.75rem;">Recaudación + Proyecciones registradas</small>
+        <small style="color: #64748b; font-size: 0.75rem;">Fuente: <strong>{{.FuenteDescripcion}}</strong></small>
     </div>
     <div class="stat-card">
         <div class="label">Total Gastos ({{.FaseDescripcion}})</div>
@@ -59,7 +59,7 @@
             <tr>
                 <td colspan="14" style="text-align: center; padding: 3rem 1rem; color: #64748b;">
                     <div style="font-size: 1.25rem; font-weight: 600; margin-bottom: 0.5rem;">🔍 No se encontraron movimientos</div>
-                    <p style="margin: 0;">No existen registros de ingresos ni gastos para los criterios y filtros seleccionados en el año {{.AnoEje}}.</p>
+                    <p style="margin: 0;">No existen registros de ingresos (Fuente: {{.FuenteDescripcion}}) ni gastos para los criterios y filtros seleccionados en el año {{.AnoEje}}.</p>
                 </td>
             </tr>
             {{else}}
@@ -67,7 +67,7 @@
             <!-- ================= BLOQUE 1: INGRESOS ================= -->
             <tr class="seccion-banner seccion-ingresos">
                 <td colspan="14">
-                    <strong>SECCIÓN 1. INGRESOS (Operacionales y Proyectados)</strong>
+                    <strong>SECCIÓN 1. INGRESOS (Operacionales y Proyectados — Fuente: {{.FuenteDescripcion}})</strong>
                 </td>
             </tr>
             {{range .Ingresos.Filas}}
@@ -99,7 +99,7 @@
                 {{end}}
             {{end}}
             <tr class="fila-total-bloque">
-                <td><strong>TOTAL INGRESOS</strong></td>
+                <td><strong>TOTAL INGRESOS ({{.FuenteDescripcion}})</strong></td>
                 {{range .Ingresos.Totales}}
                 <td class="text-right"><strong>{{formatoMoneda .}}</strong></td>
                 {{end}}
@@ -230,7 +230,7 @@
                 🚨 Sección 4. Alertas de Flujo de Caja
             </h3>
             <small style="color: #64748b;">
-                Déficit financiero identificado donde el <strong>Gasto Acumulado</strong> supera al <strong>Ingreso Acumulado</strong> (evaluado hasta el Mes {{.MesLimite}})
+                Déficit financiero identificado donde el <strong>Gasto Acumulado</strong> supera al <strong>Ingreso Acumulado ({{.FuenteDescripcion}})</strong> (evaluado hasta el Mes {{.MesLimite}})
             </small>
         </div>
         <div>

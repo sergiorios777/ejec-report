@@ -376,3 +376,83 @@ func TestConsultarIngresosParaExportar(t *testing.T) {
 }
 
 
+
+func TestFuentesDiferenciadasYCuentasSIAF(t *testing.T) {
+	db, repo := setupTestDB(t)
+	defer db.Close()
+
+	ctx := context.Background()
+
+	// 1. Insertar registro con fuente "propia"
+	itemsPropia := []*ingresos.IngresoItem{
+		{
+			AnoEje:              "2026",
+			Mes:                 1,
+			TipoIngreso:         "A",
+			Rubro:               "08",
+			TipoRecurso:         "7",
+			Origen:              "BN",
+			Fuente:              "propia",
+			MontoAutorizado:     20000.0,
+			MontoAcreditado:     20000.0,
+			PorcentajeCorriente: 100.0,
+			MontoCorriente:      20000.0,
+		},
+	}
+	if _, err := repo.GuardarOReemplazarIngresos(ctx, itemsPropia, "reemplazar"); err != nil {
+		t.Fatalf("error guardando ingresos fuente propia: %v", err)
+	}
+
+	// 2. Insertar registro con fuente "formato_b" y combinación Año-Bnc-Cta
+	itemsFormatoB := []*ingresos.IngresoItem{
+		{
+			AnoEje:              "2026",
+			Mes:                 1,
+			TipoIngreso:         "A",
+			Rubro:               "08",
+			TipoRecurso:         "7",
+			Origen:              "BN",
+			Fuente:              "formato_b",
+			AnoCta:              "2016",
+			Bnc:                 "001",
+			Cta:                 "036",
+			NombreCuenta:        "SIAF 2016-001-036",
+			MontoAutorizado:     35000.0,
+			MontoAcreditado:     35000.0,
+			PorcentajeCorriente: 100.0,
+			MontoCorriente:      35000.0,
+		},
+	}
+	if _, err := repo.GuardarOReemplazarIngresos(ctx, itemsFormatoB, "reemplazar"); err != nil {
+		t.Fatalf("error guardando ingresos formato_b: %v", err)
+	}
+
+	// 3. Verificar que Matriz de fuente "propia" retorna 20,000 y "formato_b" retorna 35,000
+	matPropia, err := repo.ConsultarMatrizIngresos(ctx, "2026", "08", "propia")
+	if err != nil {
+		t.Fatalf("ConsultarMatrizIngresos propia falló: %v", err)
+	}
+	if matPropia.Totales.Total != 20000.0 {
+		t.Errorf("matPropia.Totales.Total = %f; esperaba 20000.0", matPropia.Totales.Total)
+	}
+
+	matFB, err := repo.ConsultarMatrizIngresos(ctx, "2026", "08", "formato_b")
+	if err != nil {
+		t.Fatalf("ConsultarMatrizIngresos formato_b falló: %v", err)
+	}
+	if matFB.Totales.Total != 35000.0 {
+		t.Errorf("matFB.Totales.Total = %f; esperaba 35000.0", matFB.Totales.Total)
+	}
+
+	// 4. Verificar que la combinación (Año, Bnc, Cta.) se registró en cuentas_bancarias_siaf
+	cuentas, err := repo.ObtenerCuentasBancariasSIAF(ctx)
+	if err != nil {
+		t.Fatalf("ObtenerCuentasBancariasSIAF falló: %v", err)
+	}
+	if len(cuentas) != 1 {
+		t.Fatalf("esperaba 1 cuenta bancaria SIAF registrada, obtuvo %d", len(cuentas))
+	}
+	if cuentas[0].AnoCta != "2016" || cuentas[0].Bnc != "001" || cuentas[0].Cta != "036" {
+		t.Errorf("cuenta SIAF registrada con datos inesperados: %+v", cuentas[0])
+	}
+}

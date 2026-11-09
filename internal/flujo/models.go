@@ -2,12 +2,13 @@ package flujo
 
 // FiltroFlujo define los parámetros de consulta para la matriz de flujo de caja
 type FiltroFlujo struct {
-	AnoEje      string `json:"anoEje"`
-	MesLimite   int    `json:"mesLimite"`   // 1 a 12 (0 o >12 significa todo el año)
-	Rubro       string `json:"rubro"`
-	TipoRecurso string `json:"tipoRecurso"`
-	Categoria   string `json:"categoria"`   // "todos", "corriente", "capital", "deuda"
-	FaseGasto   string `json:"faseGasto"`   // "G" (Girado, default) o "D" (Devengado)
+	AnoEje        string `json:"anoEje"`
+	MesLimite     int    `json:"mesLimite"`     // 1 a 12 (0 o >12 significa todo el año)
+	Rubro         string `json:"rubro"`
+	TipoRecurso   string `json:"tipoRecurso"`
+	Categoria     string `json:"categoria"`     // "todos", "corriente", "capital", "deuda"
+	FaseGasto     string `json:"faseGasto"`     // "G" (Girado, default) o "D" (Devengado)
+	FuenteIngreso string `json:"fuenteIngreso"` // "propia" (default) o "formato_b"
 }
 
 // FilaFlujo representa una línea de la tabla matricial
@@ -48,14 +49,16 @@ type AlertaFlujo struct {
 
 // MatrizFlujoResponse contiene la información completa para renderizar las 4 secciones
 type MatrizFlujoResponse struct {
-	AnoEje          string         `json:"anoEje"`
-	MesLimite       int            `json:"mesLimite"`
-	FaseGasto       string         `json:"faseGasto"` // "G" o "D"
-	FaseDescripcion string         `json:"faseDescripcion"`
-	LiquidezInicial float64        `json:"liquidezInicial"` // Saldo de balance 'S' al inicio de año
-	Ingresos        *BloqueFlujo   `json:"ingresos"`
-	Gastos          *BloqueFlujo   `json:"gastos"`
-	Saldos          *BloqueFlujo   `json:"saldos"`
-	FlujoAcumulado  *BloqueFlujo   `json:"flujoAcumulado"`
-	Alertas         []*AlertaFlujo `json:"alertas"`
+	AnoEje            string         `json:"anoEje"`
+	MesLimite         int            `json:"mesLimite"`
+	FaseGasto         string         `json:"faseGasto"` // "G" o "D"
+	FaseDescripcion   string         `json:"faseDescripcion"`
+	FuenteIngreso     string         `json:"fuenteIngreso"` // "propia" o "formato_b"
+	FuenteDescripcion string         `json:"fuenteDescripcion"`
+	LiquidezInicial   float64        `json:"liquidezInicial"` // Saldo de balance 'S' al inicio de año
+	Ingresos          *BloqueFlujo   `json:"ingresos"`
+	Gastos            *BloqueFlujo   `json:"gastos"`
+	Saldos            *BloqueFlujo   `json:"saldos"`
+	FlujoAcumulado    *BloqueFlujo   `json:"flujoAcumulado"`
+	Alertas           []*AlertaFlujo `json:"alertas"`
 }

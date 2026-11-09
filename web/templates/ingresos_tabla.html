@@ -34,7 +34,7 @@
                 <th>TR</th>
                 <th>Recurso MEF</th>
                 <th class="text-center">Origen</th>
-                <th>Cuenta / Estado</th>
+                <th>Cuenta / Código SIAF</th>
                 <th class="text-right">M. Acreditado</th>
                 <th class="text-right">% Cte</th>
                 <th class="text-right">Monto Corriente</th>
@@ -77,9 +77,14 @@
                     {{end}}
                 </td>
                 <td>
-                    <div style="font-weight: 600; color: #334155; font-size: 0.8rem; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="{{.NombreCuenta}}">
+                    <div style="font-weight: 600; color: #334155; font-size: 0.8rem; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="{{.NombreCuenta}}">
                         {{if .NombreCuenta}}{{.NombreCuenta}}{{else}}<span style="color:#94a3b8;">-</span>{{end}}
                     </div>
+                    {{if .CodigoCuentaSIAF}}
+                        <span style="background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; font-size: 0.7rem; font-weight: 700; padding: 0.05rem 0.35rem; border-radius: 4px; display: inline-block; margin-top: 0.15rem;" title="Combinación Año-Bnc-Cta del SIAF">
+                            🏦 {{.CodigoCuentaSIAF}}
+                        </span>
+                    {{end}}
                     {{if .EstaEmbargado}}
                         <span style="background: #fee2e2; color: #b91c1c; border: 1px solid #f87171; font-size: 0.7rem; font-weight: 800; padding: 0.1rem 0.4rem; border-radius: 4px; display: inline-block; margin-top: 0.15rem;">
                             🔒 Embargado

@@ -31,6 +31,15 @@ func ConstruirMatrizFlujo(
 		faseDesc = "Devengado (D)"
 	}
 
+	fuenteIng := strings.ToLower(strings.TrimSpace(filtro.FuenteIngreso))
+	if fuenteIng == "" {
+		fuenteIng = "propia"
+	}
+	fuenteDesc := "Propia"
+	if fuenteIng == "formato_b" {
+		fuenteDesc = "Formato B (SIAF)"
+	}
+
 	// 1. Estructura para acumular liquidez inicial (Saldo de balance 'S') y montos mensuales
 	type keyRow struct {
 		categoria   string
@@ -131,7 +140,7 @@ func ConstruirMatrizFlujo(
 	})
 
 	// 2. Construcción de los 4 Bloques
-	bloqueIng := &BloqueFlujo{ID: "ingresos", Titulo: "Sección 1. Ingresos", Subtitulo: "Ingresos de operación por Categoría, Rubro y Tipo de Recurso"}
+	bloqueIng := &BloqueFlujo{ID: "ingresos", Titulo: "Sección 1. Ingresos", Subtitulo: fmt.Sprintf("Ingresos de operación (Fuente: %s) por Categoría, Rubro y Tipo de Recurso", fuenteDesc)}
 	bloqueGas := &BloqueFlujo{ID: "gastos", Titulo: "Sección 2. Gastos", Subtitulo: fmt.Sprintf("Gastos ejecutados (Fase %s) por Categoría, Rubro y Tipo de Recurso", faseDesc)}
 	bloqueSal := &BloqueFlujo{ID: "saldos", Titulo: "Sección 3. Saldos Mensuales", Subtitulo: "Resultado mensual (Ingresos menos Gastos)"}
 	bloqueFlu := &BloqueFlujo{ID: "flujo", Titulo: "Sección 4. Flujo Acumulado", Subtitulo: "Liquidez acumulada progresiva incorporando Saldo de Balance inicial"}
@@ -382,15 +391,17 @@ func ConstruirMatrizFlujo(
 	})
 
 	return &MatrizFlujoResponse{
-		AnoEje:          filtro.AnoEje,
-		MesLimite:       mesLimite,
-		FaseGasto:       filtro.FaseGasto,
-		FaseDescripcion: faseDesc,
-		LiquidezInicial: totalLiquidezInicial,
-		Ingresos:        bloqueIng,
-		Gastos:          bloqueGas,
-		Saldos:          bloqueSal,
-		FlujoAcumulado:  bloqueFlu,
-		Alertas:         alertas,
+		AnoEje:            filtro.AnoEje,
+		MesLimite:         mesLimite,
+		FaseGasto:         filtro.FaseGasto,
+		FaseDescripcion:   faseDesc,
+		FuenteIngreso:     fuenteIng,
+		FuenteDescripcion: fuenteDesc,
+		LiquidezInicial:   totalLiquidezInicial,
+		Ingresos:          bloqueIng,
+		Gastos:            bloqueGas,
+		Saldos:            bloqueSal,
+		FlujoAcumulado:    bloqueFlu,
+		Alertas:           alertas,
 	}
 }

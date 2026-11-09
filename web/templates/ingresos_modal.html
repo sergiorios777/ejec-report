@@ -6,7 +6,14 @@
     <input type="hidden" name="id" value="{{if .Item}}{{.Item.ID}}{{else}}0{{end}}">
     <input type="hidden" id="modal-es-ajuste" name="esAjusteManual" value="{{if and .Item .Item.EsAjusteManual}}1{{else}}0{{end}}">
 
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+        <div>
+            <label for="modal-fuente" style="font-weight: 600; font-size: 0.8rem; color: #0284c7;">Fuente de Ingreso</label>
+            <select id="modal-fuente" name="fuente" required>
+                <option value="propia" {{if or (not .Item) (ne .Item.Fuente "formato_b")}}selected{{end}}>Propia (Modelo / MEF)</option>
+                <option value="formato_b" {{if and .Item (eq .Item.Fuente "formato_b")}}selected{{end}}>Formato B (SIAF)</option>
+            </select>
+        </div>
         <div>
             <label for="modal-ano" style="font-weight: 600; font-size: 0.8rem;">Año de Ejecución</label>
             <input type="text" id="modal-ano" name="anoEje" value="{{if .Item}}{{.Item.AnoEje}}{{else}}2026{{end}}" required>
@@ -46,7 +53,7 @@
         </div>
     </div>
 
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
         <div>
             <label for="modal-rubro" style="font-weight: 600; font-size: 0.8rem;">Rubro (RB)</label>
             <input type="text" id="modal-rubro" name="rubro" value="{{if .Item}}{{.Item.Rubro}}{{else}}07{{end}}" placeholder="ej. 07, 18" required>
@@ -58,6 +65,18 @@
         <div>
             <label for="modal-tr" style="font-weight: 600; font-size: 0.8rem;">Tipo de Recurso (TR SIAF) *</label>
             <input type="text" id="modal-tr" name="tipoRecurso" value="{{if .Item}}{{.Item.TipoRecurso}}{{else}}A{{end}}" placeholder="ej. A, H, C" required>
+        </div>
+        <div>
+            <label for="modal-ano-cta" style="font-weight: 600; font-size: 0.8rem;">Año Cta SIAF</label>
+            <input type="text" id="modal-ano-cta" name="anoCta" value="{{if .Item}}{{.Item.AnoCta}}{{end}}" placeholder="ej. 2016">
+        </div>
+        <div>
+            <label for="modal-bnc" style="font-weight: 600; font-size: 0.8rem;">Banco SIAF (Bnc)</label>
+            <input type="text" id="modal-bnc" name="bnc" value="{{if .Item}}{{.Item.Bnc}}{{end}}" placeholder="ej. 001">
+        </div>
+        <div>
+            <label for="modal-cta" style="font-weight: 600; font-size: 0.8rem;">Cta. SIAF</label>
+            <input type="text" id="modal-cta" name="cta" value="{{if .Item}}{{.Item.Cta}}{{end}}" placeholder="ej. 036">
         </div>
     </div>
 

@@ -45,20 +45,30 @@ func parseFiltroFlujo(r *http.Request) flujo.FiltroFlujo {
 		fase = "G" // Default: Girado
 	}
 
+	fuente := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("fuente")))
+	if fuente != "formato_b" && fuente != "propia" {
+		fuente = "" // Se resolverá según disponibilidad o 'propia'
+	}
+
 	return flujo.FiltroFlujo{
-		AnoEje:      ano,
-		MesLimite:   mesLim,
-		Rubro:       rb,
-		TipoRecurso: tr,
-		Categoria:   cat,
-		FaseGasto:   fase,
+		AnoEje:        ano,
+		MesLimite:     mesLim,
+		Rubro:         rb,
+		TipoRecurso:   tr,
+		Categoria:     cat,
+		FaseGasto:     fase,
+		FuenteIngreso: fuente,
 	}
 }
 
-func (s *Server) obtenerMatrizFlujo(r *http.Request, f flujo.FiltroFlujo) (*flujo.MatrizFlujoResponse, error) {
+func (s *Server) obtenerMatrizFlujo(r *http.Request, f *flujo.FiltroFlujo) (*flujo.MatrizFlujoResponse, error) {
 	ctx := r.Context()
 
-	ingresos, err := s.repo.ConsultarIngresosParaFlujo(ctx, f.AnoEje, f.Rubro, f.TipoRecurso, f.Categoria)
+	if f.FuenteIngreso == "" {
+		f.FuenteIngreso = s.repo.ObtenerFuentePredeterminadaIngresos(ctx)
+	}
+
+	ingresos, err := s.repo.ConsultarIngresosParaFlujo(ctx, f.AnoEje, f.Rubro, f.TipoRecurso, f.Categoria, f.FuenteIngreso)
 	if err != nil {
 		return nil, fmt.Errorf("error obteniendo ingresos para flujo: %w", err)
 	}
@@ -68,7 +78,7 @@ func (s *Server) obtenerMatrizFlujo(r *http.Request, f flujo.FiltroFlujo) (*fluj
 		return nil, fmt.Errorf("error obteniendo gastos para flujo: %w", err)
 	}
 
-	matriz := flujo.ConstruirMatrizFlujo(ingresos, gastos, f)
+	matriz := flujo.ConstruirMatrizFlujo(ingresos, gastos, *f)
 	return matriz, nil
 }
 
@@ -90,7 +100,7 @@ func (s *Server) handleFlujoIndex(w http.ResponseWriter, r *http.Request) {
 		log.Printf("[FLUJO] Error obteniendo rubros/TRs: %v", err)
 	}
 
-	matriz, err := s.obtenerMatrizFlujo(r, f)
+	matriz, err := s.obtenerMatrizFlujo(r, &f)
 	if err != nil {
 		log.Printf("[FLUJO] Error construyendo matriz: %v", err)
 	}
@@ -113,7 +123,7 @@ func (s *Server) handleFlujoIndex(w http.ResponseWriter, r *http.Request) {
 // handleFlujoTabla responde con el fragmento HTML de la tabla matricial y alertas (HTMX)
 func (s *Server) handleFlujoTabla(w http.ResponseWriter, r *http.Request) {
 	f := parseFiltroFlujo(r)
-	matriz, err := s.obtenerMatrizFlujo(r, f)
+	matriz, err := s.obtenerMatrizFlujo(r, &f)
 	if err != nil {
 		log.Printf("[FLUJO] Error actualizando tabla: %v", err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -129,13 +139,13 @@ func (s *Server) handleFlujoTabla(w http.ResponseWriter, r *http.Request) {
 // handleFlujoExportar descarga el reporte en formato Excel .xlsx
 func (s *Server) handleFlujoExportar(w http.ResponseWriter, r *http.Request) {
 	f := parseFiltroFlujo(r)
-	matriz, err := s.obtenerMatrizFlujo(r, f)
+	matriz, err := s.obtenerMatrizFlujo(r, &f)
 	if err != nil {
 		http.Error(w, "Error al generar datos para exportación", http.StatusInternalServerError)
 		return
 	}
 
-	nombreArchivo := fmt.Sprintf("Flujo_Caja_%s_Fase_%s.xlsx", f.AnoEje, f.FaseGasto)
+	nombreArchivo := fmt.Sprintf("Flujo_Caja_%s_%s_Fase_%s.xlsx", f.AnoEje, f.FuenteIngreso, f.FaseGasto)
 	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%s", nombreArchivo))
 

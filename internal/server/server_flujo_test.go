@@ -145,3 +145,69 @@ func TestServerFlujoEndpoints(t *testing.T) {
 		t.Errorf("El archivo Excel descargado es demasiado pequeño (%d bytes)", recExportar.Body.Len())
 	}
 }
+
+func TestServerFlujoComparacionFuentes(t *testing.T) {
+	tempDB := filepath.Join(t.TempDir(), "test_server_flujo_fuentes.db")
+	database, err := db.Conectar(tempDB)
+	if err != nil {
+		t.Fatalf("db.Conectar error: %v", err)
+	}
+	defer database.Close()
+	repo := db.NewRepository(database)
+	ctx := context.Background()
+
+	// Seed fuente "propia" (10,000) vs fuente "formato_b" (45,000)
+	items := []*ingresos.IngresoItem{
+		{
+			AnoEje:              "2026",
+			Mes:                 1,
+			Rubro:               "09",
+			TipoRecurso:         "7",
+			Origen:              "BN",
+			TipoIngreso:         "A",
+			Fuente:              "propia",
+			MontoAcreditado:     10000.0,
+			PorcentajeCorriente: 100.0,
+			MontoCorriente:      10000.0,
+		},
+		{
+			AnoEje:              "2026",
+			Mes:                 1,
+			Rubro:               "09",
+			TipoRecurso:         "7",
+			Origen:              "BN",
+			TipoIngreso:         "A",
+			Fuente:              "formato_b",
+			AnoCta:              "2016",
+			Bnc:                 "001",
+			Cta:                 "036",
+			MontoAcreditado:     45000.0,
+			PorcentajeCorriente: 100.0,
+			MontoCorriente:      45000.0,
+		},
+	}
+	if _, err := repo.GuardarOReemplazarIngresos(ctx, items, "reemplazar"); err != nil {
+		t.Fatalf("GuardarOReemplazarIngresos error: %v", err)
+	}
+
+	shutdownChan := make(chan struct{}, 1)
+	srv, _ := NewServer(repo, shutdownChan)
+	mux := http.NewServeMux()
+	_ = srv.RegistrarRutas(mux)
+
+	// 1. Evaluar flujo con fuente=propia
+	reqPropia := httptest.NewRequest(http.MethodGet, "/flujo/tabla?ano=2026&fuente=propia", nil)
+	recPropia := httptest.NewRecorder()
+	mux.ServeHTTP(recPropia, reqPropia)
+	if !strings.Contains(recPropia.Body.String(), "10,000.00") || !strings.Contains(recPropia.Body.String(), "Propia") {
+		t.Errorf("GET /flujo/tabla?fuente=propia no muestra los datos de fuente propia")
+	}
+
+	// 2. Evaluar flujo con fuente=formato_b
+	reqFB := httptest.NewRequest(http.MethodGet, "/flujo/tabla?ano=2026&fuente=formato_b", nil)
+	recFB := httptest.NewRecorder()
+	mux.ServeHTTP(recFB, reqFB)
+	if !strings.Contains(recFB.Body.String(), "45,000.00") || !strings.Contains(recFB.Body.String(), "Formato B (SIAF)") {
+		t.Errorf("GET /flujo/tabla?fuente=formato_b no muestra los datos de Formato B")
+	}
+}

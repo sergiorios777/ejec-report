@@ -235,7 +235,7 @@
             <main class="app-content">
                 <div class="page-header-box">
                     <h2>Analizador SIAF - Flujo de Caja</h2>
-                    <p>Comparación de Ingresos vs. Gastos, Saldos Operativos y Flujo Acumulado</p>
+                    <p>Comparación de Ingresos vs. Gastos, Saldos Operativos y Flujo Acumulado por Fuente de Ingresos</p>
                 </div>
 
         <!-- Sección 1: Filtros y Sección 2: Botones de Informes -->
@@ -245,7 +245,7 @@
                     <h3 style="margin: 0; font-size: 1.15rem; color: #0f172a; font-weight: 700;">
                         🔍 Parámetros y Filtros de Evaluación
                     </h3>
-                    <small style="color: #64748b;">Ajusta el horizonte temporal, rubros, categorías presupuestarias y fase de gasto</small>
+                    <small style="color: #64748b;">Ajusta la fuente de ingresos (Propia vs Formato B), horizonte temporal, rubros, categorías y fase de gasto</small>
                 </div>
                 <!-- Sección 2: Botones de informes -->
                 <div style="display: flex; gap: 0.5rem; align-items: center;">
@@ -265,6 +265,15 @@
                   hx-indicator="#indicador-carga">
 
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; align-items: end;">
+                    <!-- Fuente de Ingresos (Propia vs Formato B) -->
+                    <div>
+                        <label for="filtro-fuente" style="font-weight: 600; font-size: 0.775rem; color: #059669;">Fuente de Ingresos</label>
+                        <select id="filtro-fuente" name="fuente" style="margin: 0; font-size: 0.85rem; font-weight: 700;">
+                            <option value="propia" {{if ne .Filtro.FuenteIngreso "formato_b"}}selected{{end}}>Propia (Modelo / MEF)</option>
+                            <option value="formato_b" {{if eq .Filtro.FuenteIngreso "formato_b"}}selected{{end}}>Formato B (SIAF)</option>
+                        </select>
+                    </div>
+
                     <!-- Año -->
                     <div>
                         <label for="filtro-ano" style="font-weight: 600; font-size: 0.775rem;">Año Fiscal</label>

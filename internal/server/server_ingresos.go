@@ -13,8 +13,13 @@ import (
 )
 
 func (s *Server) handleIngresosIndex(w http.ResponseWriter, r *http.Request) {
+	fuenteActiva := "propia"
+	if s.repo != nil {
+		fuenteActiva = s.repo.ObtenerFuentePredeterminadaIngresos(r.Context())
+	}
 	data := map[string]interface{}{
 		"ModuloActivo": "ingresos",
+		"FuenteActiva": fuenteActiva,
 	}
 	if err := s.tmpl.ExecuteTemplate(w, "ingresos.html", data); err != nil {
 		log.Printf("[SERVER ERROR] Error al renderizar ingresos.html: %v", err)
@@ -87,7 +92,13 @@ func (s *Server) handleIngresosUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_ = s.repo.RegistrarCarga(ctx, "ingresos_modelo", header.Filename, guardados, "OK", "")
+	moduloLog := "ingresos_modelo"
+	etiquetaFuente := "Propia"
+	if len(items) > 0 && items[0].Fuente == "formato_b" {
+		moduloLog = "ingresos_formato_b"
+		etiquetaFuente = "Formato B (SIAF)"
+	}
+	_ = s.repo.RegistrarCarga(ctx, moduloLog, header.Filename, guardados, "OK", "")
 
 	totalAcred := 0.0
 	for _, it := range items {
@@ -97,11 +108,100 @@ func (s *Server) handleIngresosUpload(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	fmt.Fprintf(w, `<div style="background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;padding:1rem;border-radius:8px;display:flex;justify-content:space-between;align-items:center;">
 		<div>
-			<strong style="font-size:1rem;">✓ Archivo '%s' procesado con éxito</strong>
+			<strong style="font-size:1rem;">✓ Archivo '%s' procesado con éxito (Fuente: %s)</strong>
 			<p style="margin:0.25rem 0 0 0;font-size:0.875rem;">Se procesaron <strong>%d</strong> registros (%d guardados/actualizados bajo modo <em>%s</em>). Monto total: <strong>S/. %s</strong></p>
 		</div>
 		<button type="button" onclick="this.parentElement.remove()" style="background:none;border:none;color:#065f46;font-size:1.2rem;cursor:pointer;padding:0;">✕</button>
-	</div>`, template.HTMLEscapeString(header.Filename), len(items), guardados, modo, FormatoMoneda(totalAcred))
+	</div>`, template.HTMLEscapeString(header.Filename), etiquetaFuente, len(items), guardados, modo, FormatoMoneda(totalAcred))
+}
+
+func (s *Server) handleIngresosUploadFormatoB(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Método no permitido", http.StatusMethodNotAllowed)
+		return
+	}
+
+	if err := r.ParseMultipartForm(100 << 20); err != nil {
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprintf(w, `<div style="background:#fee2e2;border:1px solid #f87171;color:#b91c1c;padding:1rem;border-radius:8px;">
+			<strong>Error al recibir archivo Formato B:</strong> %s
+		</div>`, template.HTMLEscapeString(err.Error()))
+		return
+	}
+
+	modo := r.FormValue("modo")
+	if modo == "" {
+		modo = "reemplazar"
+	}
+
+	file, header, err := r.FormFile("archivo")
+	if err != nil {
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprintf(w, `<div style="background:#fee2e2;border:1px solid #f87171;color:#b91c1c;padding:1rem;border-radius:8px;">
+			Por favor selecciona un archivo .xlsx del Formato B del SIAF.
+		</div>`)
+		return
+	}
+	defer file.Close()
+
+	if s.repo == nil {
+		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
+		return
+	}
+
+	ctx := r.Context()
+	_, reglasMapa, err := s.repo.ObtenerReglasDistribucion(ctx)
+	if err != nil {
+		log.Printf("[DB ERROR] Error obteniendo reglas de distribución para Formato B: %v", err)
+	}
+
+	items, err := ingresos.ProcesarArchivoFormatoB(file, reglasMapa)
+	if err != nil {
+		log.Printf("[UPLOAD ERROR] Error procesando Formato B SIAF: %v", err)
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprintf(w, `<div style="background:#fee2e2;border:1px solid #f87171;color:#b91c1c;padding:1rem;border-radius:8px;">
+			<strong>Error al procesar Formato B del SIAF:</strong> %s
+		</div>`, template.HTMLEscapeString(err.Error()))
+		return
+	}
+
+	guardados, err := s.repo.GuardarOReemplazarIngresos(ctx, items, modo)
+	if err != nil {
+		log.Printf("[DB ERROR] Error al guardar ingresos Formato B en SQLite: %v", err)
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprintf(w, `<div style="background:#fee2e2;border:1px solid #f87171;color:#b91c1c;padding:1rem;border-radius:8px;">
+			<strong>Error al persistir Formato B en base de datos:</strong> %s
+		</div>`, template.HTMLEscapeString(err.Error()))
+		return
+	}
+
+	_ = s.repo.RegistrarCarga(ctx, "ingresos_formato_b", header.Filename, guardados, "OK", "")
+
+	totalRecaudado := 0.0
+	cuentasUnicas := make(map[string]struct{})
+	for _, it := range items {
+		totalRecaudado += it.MontoAcreditado
+		if cta := it.CodigoCuentaSIAF(); cta != "" {
+			cuentasUnicas[cta] = struct{}{}
+		}
+	}
+
+	w.WriteHeader(http.StatusOK)
+	fmt.Fprintf(w, `<div style="background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;padding:1rem;border-radius:8px;display:flex;justify-content:space-between;align-items:center;">
+		<div>
+			<strong style="font-size:1rem;">✓ Formato B SIAF '%s' procesado con éxito</strong>
+			<p style="margin:0.25rem 0 0 0;font-size:0.875rem;">Se consolidaron <strong>%d</strong> registros mensuales (%d guardados/actualizados en fuente <em>Formato B</em>, %d cuentas SIAF identificadas). Total Recaudado (Fase R): <strong>S/. %s</strong></p>
+		</div>
+		<button type="button" onclick="this.parentElement.remove()" style="background:none;border:none;color:#065f46;font-size:1.2rem;cursor:pointer;padding:0;">✕</button>
+	</div>`, template.HTMLEscapeString(header.Filename), len(items), guardados, len(cuentasUnicas), FormatoMoneda(totalRecaudado))
+}
+
+func (s *Server) resolverFuenteIngresos(r *http.Request) string {
+	fuente := strings.TrimSpace(r.URL.Query().Get("fuente"))
+	if fuente == "" && s.repo != nil {
+		return s.repo.ObtenerFuentePredeterminadaIngresos(r.Context())
+	}
+	return ingresos.NormalizarFuente(fuente)
 }
 
 func (s *Server) handleIngresosMatriz(w http.ResponseWriter, r *http.Request) {
@@ -111,9 +211,13 @@ func (s *Server) handleIngresosMatriz(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ano := r.URL.Query().Get("ano")
+	if ano == "" {
+		ano = r.URL.Query().Get("anoEje")
+	}
 	rubro := r.URL.Query().Get("rubro")
+	fuente := s.resolverFuenteIngresos(r)
 
-	matriz, err := s.repo.ConsultarMatrizIngresos(r.Context(), ano, rubro)
+	matriz, err := s.repo.ConsultarMatrizIngresos(r.Context(), ano, rubro, fuente)
 	if err != nil {
 		log.Printf("[SERVER ERROR] Error consultando matriz de ingresos: %v", err)
 		http.Error(w, "Error consultando matriz: "+err.Error(), http.StatusInternalServerError)
@@ -133,10 +237,14 @@ func (s *Server) handleIngresosGraficoDatos(w http.ResponseWriter, r *http.Reque
 	}
 
 	ano := r.URL.Query().Get("ano")
+	if ano == "" {
+		ano = r.URL.Query().Get("anoEje")
+	}
 	rubro := r.URL.Query().Get("rubro")
 	tr := r.URL.Query().Get("tr")
+	fuente := s.resolverFuenteIngresos(r)
 
-	datos, err := s.repo.ConsultarDatosGrafico(r.Context(), ano, rubro, tr)
+	datos, err := s.repo.ConsultarDatosGrafico(r.Context(), ano, rubro, tr, fuente)
 	if err != nil {
 		log.Printf("[SERVER ERROR] Error consultando datos para gráfico: %v", err)
 		http.Error(w, "Error consultando gráfico: "+err.Error(), http.StatusInternalServerError)
@@ -162,6 +270,7 @@ func (s *Server) handleIngresosTabla(w http.ResponseWriter, r *http.Request) {
 	}
 
 	mes, _ := strconv.Atoi(q.Get("mes"))
+	fuente := s.resolverFuenteIngresos(r)
 
 	filtro := ingresos.FiltroIngresos{
 		AnoEje:        q.Get("anoEje"),
@@ -170,6 +279,7 @@ func (s *Server) handleIngresosTabla(w http.ResponseWriter, r *http.Request) {
 		TipoRecurso:   q.Get("tipoRecurso"),
 		TipoIngreso:   q.Get("tipoIngreso"),
 		Origen:        q.Get("origen"),
+		Fuente:        fuente,
 		EstaEmbargado: q.Get("estaEmbargado"),
 		EsProyectado:  q.Get("esProyectado"),
 		Busqueda:      q.Get("busqueda"),
@@ -262,6 +372,8 @@ func (s *Server) handleIngresosGuardar(w http.ResponseWriter, r *http.Request) {
 	rawProyectado := r.FormValue("esProyectado")
 	esProyectado := rawProyectado == "1" || rawProyectado == "true" || rawProyectado == "on"
 
+	fuente := ingresos.NormalizarFuente(r.FormValue("fuente"))
+
 	it := &ingresos.IngresoItem{
 		ID:                  id,
 		AnoEje:              strings.TrimSpace(r.FormValue("anoEje")),
@@ -271,6 +383,10 @@ func (s *Server) handleIngresosGuardar(w http.ResponseWriter, r *http.Request) {
 		TipoRecurso:         strings.ToUpper(strings.TrimSpace(r.FormValue("tipoRecurso"))),
 		RecursoMEF:          strings.TrimSpace(r.FormValue("recursoMEF")),
 		Origen:              ingresos.NormalizarOrigen(r.FormValue("origen")),
+		Fuente:              fuente,
+		AnoCta:              strings.TrimSpace(r.FormValue("anoCta")),
+		Bnc:                 strings.TrimSpace(r.FormValue("bnc")),
+		Cta:                 strings.TrimSpace(r.FormValue("cta")),
 		MontoAutorizado:     mAut,
 		MontoAcreditado:     mAcred,
 		PorcentajeCorriente: pctCte,
@@ -294,6 +410,7 @@ func (s *Server) handleIngresosGuardar(w http.ResponseWriter, r *http.Request) {
 	// Devolver la tabla actualizada
 	res, _ := s.repo.ConsultarIngresosPaginados(r.Context(), ingresos.FiltroIngresos{
 		AnoEje:    it.AnoEje,
+		Fuente:    it.Fuente,
 		Pagina:    1,
 		PorPagina: 100,
 	})
@@ -312,6 +429,11 @@ func (s *Server) handleIngresosEliminar(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	fuente := "propia"
+	if prev, err := s.repo.ObtenerIngresoPorID(r.Context(), id); err == nil && prev != nil {
+		fuente = prev.Fuente
+	}
+
 	if err := s.repo.EliminarIngreso(r.Context(), id); err != nil {
 		log.Printf("[DB ERROR] Error eliminando ingreso %d: %v", id, err)
 		http.Error(w, "Error eliminando ingreso: "+err.Error(), http.StatusInternalServerError)
@@ -319,6 +441,7 @@ func (s *Server) handleIngresosEliminar(w http.ResponseWriter, r *http.Request) 
 	}
 
 	res, _ := s.repo.ConsultarIngresosPaginados(r.Context(), ingresos.FiltroIngresos{
+		Fuente:    fuente,
 		Pagina:    1,
 		PorPagina: 100,
 	})
@@ -372,6 +495,7 @@ func (s *Server) handleIngresosExportar(w http.ResponseWriter, r *http.Request) 
 
 	q := r.URL.Query()
 	mes, _ := strconv.Atoi(q.Get("mes"))
+	fuente := s.resolverFuenteIngresos(r)
 
 	anoEje := strings.TrimSpace(q.Get("anoEje"))
 	if anoEje == "" || anoEje == "todos" {
@@ -385,6 +509,7 @@ func (s *Server) handleIngresosExportar(w http.ResponseWriter, r *http.Request) 
 		TipoRecurso:   q.Get("tipoRecurso"),
 		TipoIngreso:   q.Get("tipoIngreso"),
 		Origen:        q.Get("origen"),
+		Fuente:        fuente,
 		EstaEmbargado: q.Get("estaEmbargado"),
 		EsProyectado:  q.Get("esProyectado"),
 		Busqueda:      q.Get("busqueda"),
@@ -398,6 +523,9 @@ func (s *Server) handleIngresosExportar(w http.ResponseWriter, r *http.Request) 
 	}
 
 	nombreArchivo := fmt.Sprintf("Ingresos_Municipales_%s.xlsx", anoEje)
+	if fuente == "formato_b" {
+		nombreArchivo = fmt.Sprintf("Ingresos_Municipales_FormatoB_%s.xlsx", anoEje)
+	}
 	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", nombreArchivo))
 

@@ -82,7 +82,7 @@ func ExportarIngresosExcel(items []*IngresoItem, anoEje string, w io.Writer) err
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
 	})
 
-	// Encabezados canónicos de 19 columnas
+	// Encabezados canónicos (incluyendo Fuente y datos SIAF Año Cta / Bnc / Cta)
 	cabeceras := []struct {
 		nombre string
 		estilo int
@@ -107,6 +107,10 @@ func ExportarIngresosExcel(items []*IngresoItem, anoEje string, w io.Writer) err
 		{"Monto Corriente", styleHeaderDist, 18},
 		{"Monto Capital", styleHeaderDist, 18},
 		{"Monto Deuda", styleHeaderDist, 18},
+		{"Fuente", styleHeaderMeta, 14},
+		{"Año Cta", styleHeaderMeta, 10},
+		{"Bnc", styleHeaderMeta, 10},
+		{"Cta", styleHeaderMeta, 10},
 	}
 
 	// Configurar ancho de columnas y escribir fila 1 (cabeceras)
@@ -144,6 +148,11 @@ func ExportarIngresosExcel(items []*IngresoItem, anoEje string, w io.Writer) err
 			curMontoStyle = styleMontoEmbargado
 		} else if it.EsProyectado {
 			curMontoStyle = styleMontoProyectado
+		}
+
+		fuente := it.Fuente
+		if fuente == "" {
+			fuente = "propia"
 		}
 
 		// Col A (1): Tipo Ingreso
@@ -229,6 +238,22 @@ func ExportarIngresosExcel(items []*IngresoItem, anoEje string, w io.Writer) err
 		// Col S (19): Monto Deuda
 		f.SetCellValue(sheet, fmt.Sprintf("S%d", row), it.MontoDeuda)
 		f.SetCellStyle(sheet, fmt.Sprintf("S%d", row), fmt.Sprintf("S%d", row), styleMonto)
+
+		// Col T (20): Fuente
+		f.SetCellValue(sheet, fmt.Sprintf("T%d", row), fuente)
+		f.SetCellStyle(sheet, fmt.Sprintf("T%d", row), fmt.Sprintf("T%d", row), styleCentro)
+
+		// Col U (21): Año Cta
+		f.SetCellValue(sheet, fmt.Sprintf("U%d", row), it.AnoCta)
+		f.SetCellStyle(sheet, fmt.Sprintf("U%d", row), fmt.Sprintf("U%d", row), styleCentro)
+
+		// Col V (22): Bnc
+		f.SetCellValue(sheet, fmt.Sprintf("V%d", row), it.Bnc)
+		f.SetCellStyle(sheet, fmt.Sprintf("V%d", row), fmt.Sprintf("V%d", row), styleCentro)
+
+		// Col W (23): Cta
+		f.SetCellValue(sheet, fmt.Sprintf("W%d", row), it.Cta)
+		f.SetCellStyle(sheet, fmt.Sprintf("W%d", row), fmt.Sprintf("W%d", row), styleCentro)
 
 		_ = f.SetRowHeight(sheet, row, 19)
 	}

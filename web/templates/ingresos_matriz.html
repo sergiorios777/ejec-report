@@ -8,6 +8,11 @@
             <small style="color: #64748b;">Monto Acreditado distribuido por Rubro y Tipo de Recurso</small>
         </div>
         <div style="display: flex; align-items: center; gap: 0.5rem;">
+            {{if eq .Fuente "formato_b"}}
+                <span class="badge-tag" style="background: #0369a1;">Fuente: Formato B (SIAF)</span>
+            {{else}}
+                <span class="badge-tag" style="background: #047857;">Fuente: Propia</span>
+            {{end}}
             <span class="badge-tag">Matriz Anual</span>
         </div>
     </div>
@@ -67,7 +72,7 @@
     </table>
     {{else}}
     <div style="text-align: center; color: #94a3b8; padding: 2.5rem 1rem;">
-        <p>No se encontraron registros de ingresos para el año seleccionado.</p>
+        <p>No se encontraron registros de ingresos para el año y fuente seleccionados.</p>
     </div>
     {{end}}
 </div>

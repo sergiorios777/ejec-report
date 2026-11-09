@@ -67,8 +67,12 @@ func ExportarMatrizFlujoExcel(matriz *MatrizFlujoResponse, w io.Writer) error {
 	f.SetCellValue(sheet, "A1", fmt.Sprintf("REPORTE DE FLUJO DE CAJA - AÑO FISCAL %s", matriz.AnoEje))
 	f.SetCellStyle(sheet, "A1", "A1", styleTitulo)
 
-	subt := fmt.Sprintf("Fase de Gasto: %s | Mes Límite: Mes %d | Liquidez Inicial (Saldo de Balance): S/. %s",
-		matriz.FaseDescripcion, matriz.MesLimite, fmt.Sprintf("%.2f", matriz.LiquidezInicial))
+	fuenteDesc := matriz.FuenteDescripcion
+	if fuenteDesc == "" {
+		fuenteDesc = "Propia"
+	}
+	subt := fmt.Sprintf("Fuente de Ingresos: %s | Fase de Gasto: %s | Mes Límite: Mes %d | Liquidez Inicial (Saldo de Balance): S/. %s",
+		fuenteDesc, matriz.FaseDescripcion, matriz.MesLimite, fmt.Sprintf("%.2f", matriz.LiquidezInicial))
 	f.SetCellValue(sheet, "A2", subt)
 	f.SetCellStyle(sheet, "A2", "A2", styleSubtitulo)
 

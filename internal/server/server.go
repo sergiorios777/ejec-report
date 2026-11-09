@@ -120,6 +120,7 @@ func (s *Server) RegistrarRutas(mux *http.ServeMux) error {
 	// Endpoints del Módulo de Ingresos
 	mux.HandleFunc("/ingresos", s.handleIngresosIndex)
 	mux.HandleFunc("/ingresos/upload", s.handleIngresosUpload)
+	mux.HandleFunc("/ingresos/upload-formato-b", s.handleIngresosUploadFormatoB)
 	mux.HandleFunc("/ingresos/matriz", s.handleIngresosMatriz)
 	mux.HandleFunc("/ingresos/grafico/datos", s.handleIngresosGraficoDatos)
 	mux.HandleFunc("/ingresos/tabla", s.handleIngresosTabla)

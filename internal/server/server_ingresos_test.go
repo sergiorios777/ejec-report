@@ -238,3 +238,102 @@ func TestServerIngresosEndpoints(t *testing.T) {
 		t.Errorf("GET /ingresos/exportar cuerpo vacío")
 	}
 }
+
+func crearExcelFormatoBMock(t *testing.T) *bytes.Buffer {
+	f := excelize.NewFile()
+	sheet := f.GetSheetName(0)
+
+	// Encabezados en fila 11
+	f.SetCellValue(sheet, "A11", "Expediente\nSIAF")
+	f.SetCellValue(sheet, "B11", "Año \nEjec")
+	f.SetCellValue(sheet, "C11", "Mes\nEje")
+	f.SetCellValue(sheet, "E11", "Tipo\nOp.")
+	f.SetCellValue(sheet, "G11", "Fase")
+	f.SetCellValue(sheet, "H11", "Clasificación")
+	f.SetCellValue(sheet, "J11", "RB")
+	f.SetCellValue(sheet, "N11", "Fecha \nDoc. A")
+	f.SetCellValue(sheet, "P11", "MP\nTR")
+	f.SetCellValue(sheet, "R11", "Año")
+	f.SetCellValue(sheet, "S11", "Bnc")
+	f.SetCellValue(sheet, "T11", "Cta.")
+	f.SetCellValue(sheet, "AG11", "Est\nRegistro")
+	f.SetCellValue(sheet, "AL11", "Mes\nCtb")
+	f.SetCellValue(sheet, "AP11", "Monto\nNacional")
+
+	// Fila 12: Fase R válida (RB 09, MPTR 0 -> TR 7, Clasif 1.3.2.1.1.1 -> Tipo A)
+	f.SetCellValue(sheet, "A12", "0000000101")
+	f.SetCellValue(sheet, "B12", "2026")
+	f.SetCellValue(sheet, "C12", "01")
+	f.SetCellValue(sheet, "E12", "Y")
+	f.SetCellValue(sheet, "G12", "R")
+	f.SetCellValue(sheet, "H12", "1.3.2.1.1.1")
+	f.SetCellValue(sheet, "J12", "09")
+	f.SetCellValue(sheet, "N12", "15/01/2026")
+	f.SetCellValue(sheet, "P12", "0")
+	f.SetCellValue(sheet, "R12", "2016")
+	f.SetCellValue(sheet, "S12", "001")
+	f.SetCellValue(sheet, "T12", "036")
+	f.SetCellValue(sheet, "AG12", "A")
+	f.SetCellValue(sheet, "AL12", "01")
+	f.SetCellValue(sheet, "AP12", "22,500.00")
+
+	var buf bytes.Buffer
+	if err := f.Write(&buf); err != nil {
+		t.Fatalf("error creando excel Formato B mock: %v", err)
+	}
+	return &buf
+}
+
+func TestServerIngresosUploadFormatoB(t *testing.T) {
+	tempDB := filepath.Join(t.TempDir(), "test_server_formato_b.db")
+	database, err := db.Conectar(tempDB)
+	if err != nil {
+		t.Fatalf("db.Conectar error: %v", err)
+	}
+	defer database.Close()
+	repo := db.NewRepository(database)
+
+	shutdownChan := make(chan struct{}, 1)
+	srv, err := NewServer(repo, shutdownChan)
+	if err != nil {
+		t.Fatalf("NewServer error: %v", err)
+	}
+
+	mux := http.NewServeMux()
+	if err := srv.RegistrarRutas(mux); err != nil {
+		t.Fatalf("RegistrarRutas error: %v", err)
+	}
+
+	excelBuf := crearExcelFormatoBMock(t)
+	body := &bytes.Buffer{}
+	writer := multipart.NewWriter(body)
+	_ = writer.WriteField("modo", "reemplazar")
+	part, err := writer.CreateFormFile("archivo", "FORMATO_B_2026.xlsx")
+	if err != nil {
+		t.Fatalf("CreateFormFile error: %v", err)
+	}
+	_, _ = part.Write(excelBuf.Bytes())
+	writer.Close()
+
+	reqUpload := httptest.NewRequest(http.MethodPost, "/ingresos/upload-formato-b", body)
+	reqUpload.Header.Set("Content-Type", writer.FormDataContentType())
+	recUpload := httptest.NewRecorder()
+	mux.ServeHTTP(recUpload, reqUpload)
+	if recUpload.Code != http.StatusOK {
+		t.Errorf("POST /ingresos/upload-formato-b status %d; esperaba 200", recUpload.Code)
+	}
+	if !strings.Contains(recUpload.Body.String(), "Formato B SIAF") || !strings.Contains(recUpload.Body.String(), "22,500.00") {
+		t.Errorf("POST /ingresos/upload-formato-b respuesta inesperada: %s", recUpload.Body.String())
+	}
+
+	// Verificar tabla filtrada por fuente=formato_b
+	reqTabla := httptest.NewRequest(http.MethodGet, "/ingresos/tabla?anoEje=2026&fuente=formato_b", nil)
+	recTabla := httptest.NewRecorder()
+	mux.ServeHTTP(recTabla, reqTabla)
+	if recTabla.Code != http.StatusOK {
+		t.Errorf("GET /ingresos/tabla?fuente=formato_b status %d; esperaba 200", recTabla.Code)
+	}
+	if !strings.Contains(recTabla.Body.String(), "22,500.00") || !strings.Contains(recTabla.Body.String(), "2016-001-036") {
+		t.Errorf("GET /ingresos/tabla?fuente=formato_b no muestra el monto o código de cuenta SIAF esperado")
+	}
+}

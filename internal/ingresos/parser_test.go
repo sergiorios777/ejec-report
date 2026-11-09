@@ -400,3 +400,149 @@ func TestProcesarFilasConPorcentajesYAjusteManual(t *testing.T) {
 }
 
 
+
+func TestProcesarFilasFormatoB(t *testing.T) {
+	reglasMapa := map[string]*ReglaDistribucion{
+		"07_A": {Rubro: "07", TipoRecurso: "A", PorcentajeCorriente: 95.0, PorcentajeCapital: 5.0, PorcentajeDeuda: 0.0},
+		"08_7": {Rubro: "08", TipoRecurso: "7", PorcentajeCorriente: 100.0, PorcentajeCapital: 0.0, PorcentajeDeuda: 0.0},
+		"09_7": {Rubro: "09", TipoRecurso: "7", PorcentajeCorriente: 100.0, PorcentajeCapital: 0.0, PorcentajeDeuda: 0.0},
+		"18_H": {Rubro: "18", TipoRecurso: "H", PorcentajeCorriente: 0.0, PorcentajeCapital: 100.0, PorcentajeDeuda: 0.0},
+	}
+
+	// Construir matriz con encabezado en fila 11 (índice 10) y datos desde fila 12 (índice 11)
+	filas := make([][]string, 18)
+	for i := 0; i < 10; i++ {
+		filas[i] = []string{"Título SIAF", ""}
+	}
+
+	header := make([]string, 47)
+	header[0] = "Expediente\nSIAF"
+	header[1] = "Año \nEjec"
+	header[2] = "Mes\nEje"
+	header[4] = "Tipo\nOp."
+	header[6] = "Fase"
+	header[7] = "Clasificación"
+	header[9] = "RB"
+	header[13] = "Fecha \nDoc. A"
+	header[15] = "MP\nTR"
+	header[17] = "Año"
+	header[18] = "Bnc"
+	header[19] = "Cta."
+	header[32] = "Est\nRegistro"
+	header[37] = "Mes\nCtb"
+	header[41] = "Monto\nNacional"
+	filas[10] = header
+
+	crearFila := func(exp, ano, tipoOp, fase, clasif, rb, fechaDocA, mptr, anoCta, bnc, cta, estReg, montoNac string) []string {
+		row := make([]string, 47)
+		row[0] = exp
+		row[1] = ano
+		row[4] = tipoOp
+		row[6] = fase
+		row[7] = clasif
+		row[9] = rb
+		row[13] = fechaDocA
+		row[15] = mptr
+		row[17] = anoCta
+		row[18] = bnc
+		row[19] = cta
+		row[32] = estReg
+		row[41] = montoNac
+		return row
+	}
+
+	// 1. Fase R válida: RB 08, MPTR 0 -> debe convertirse a TR 7, genérica 1.1 -> Tipo A, Bnc 001 -> BN
+	filas[11] = crearFila("0001", "2026", "Y", "R", "1.1.2.1.1.1", "08", "15/01/2026", "0", "2016", "001", "036", "A", "1,500.00")
+	// 2. Fase R válida: RB 09, MPTR 0 -> TR 7, genérica 1.5 -> Tipo I (Interés), Bnc 002 -> BP
+	filas[12] = crearFila("0002", "2026", "Y", "R", "1.5.1.1.1.1", "09", "20/02/2026", "0", "2023", "002", "005", "A", "250.50")
+	// 3. Fase R válida: RB 18, MPTR H, genérica 1.9 -> Tipo S (Saldo de Balance), Bnc 999 -> CUT
+	filas[13] = crearFila("0003", "2026", "Y", "R", "1.9.1.1.1.1", "18", "05/01/2026", "H", "2017", "999", "001", "A", "10,000.00")
+	// 4. Omitir Fase D (Determinado)
+	filas[14] = crearFila("0001", "2026", "Y", "D", "1.1.2.1.1.1", "08", "15/01/2026", "0", "2016", "001", "036", "A", "1,500.00")
+	// 5. Omitir Tipo Op. YG
+	filas[15] = crearFila("0004", "2026", "YG", "R", "1.5.1.1.1.1", "07", "10/01/2026", "A", "2016", "001", "010", "A", "5,000.00")
+	// 6. Omitir Tipo Op. YC con clasificador 0.0.0.0.0.0
+	filas[16] = crearFila("0005", "2026", "YC", "R", "0.0.0.0.0.0", "09", "12/01/2026", "0", "2008", "001", "001", "A", "800.00")
+	// 7. Omitir Est Registro == D
+	filas[17] = crearFila("0006", "2026", "Y", "R", "1.1.2.1.1.1", "08", "18/01/2026", "0", "2016", "001", "036", "D", "900.00")
+
+	items, err := ProcesarFilasFormatoB(filas, reglasMapa)
+	if err != nil {
+		t.Fatalf("ProcesarFilasFormatoB falló: %v", err)
+	}
+
+	if len(items) != 3 {
+		t.Fatalf("esperaba 3 registros consolidados válidos, obtuvo %d", len(items))
+	}
+
+	// Verificar Item 1: Mes 1, RB 08, TR 7 (convertido desde 0), Tipo A, BN, Cta 2016-001-036
+	it1 := items[0]
+	if it1.Rubro != "08" || it1.TipoRecurso != "7" || it1.TipoIngreso != "A" || it1.Origen != "BN" {
+		t.Errorf("it1 mapeo incorrecto: %+v", it1)
+	}
+	if it1.AnoCta != "2016" || it1.Bnc != "001" || it1.Cta != "036" || it1.Fuente != "formato_b" {
+		t.Errorf("it1 metadatos cuenta/fuente incorrectos: %+v", it1)
+	}
+	if it1.MontoAcreditado != 1500.0 || it1.MontoCorriente != 1500.0 {
+		t.Errorf("it1 montos incorrectos: Acred=%f, Cte=%f", it1.MontoAcreditado, it1.MontoCorriente)
+	}
+
+	// Verificar Item 2: Mes 1, RB 18, TR H, Tipo S (1.9), CUT, 100% Capital
+	it2 := items[1]
+	if it2.Rubro != "18" || it2.TipoRecurso != "H" || it2.TipoIngreso != "S" || it2.Origen != "CUT" {
+		t.Errorf("it2 mapeo incorrecto: %+v", it2)
+	}
+	if it2.MontoCapital != 10000.0 || it2.MontoCorriente != 0.0 {
+		t.Errorf("it2 distribución capital incorrecta: Cap=%f, Cte=%f", it2.MontoCapital, it2.MontoCorriente)
+	}
+
+	// Verificar Item 3: Mes 2, RB 09, TR 7 (convertido desde 0), Tipo I (1.5), BP
+	it3 := items[2]
+	if it3.Mes != 2 || it3.Rubro != "09" || it3.TipoRecurso != "7" || it3.TipoIngreso != "I" || it3.Origen != "BP" {
+		t.Errorf("it3 mapeo incorrecto: %+v", it3)
+	}
+}
+
+func TestProcesarArchivoFormatoBReal(t *testing.T) {
+	f, err := excelize.OpenFile("../../apuntes/FORMATO_B.xlsx")
+	if err != nil {
+		t.Skipf("FORMATO_B.xlsx no encontrado en ../../apuntes/FORMATO_B.xlsx, omitiendo test: %v", err)
+	}
+	var buf bytes.Buffer
+	_ = f.Write(&buf)
+	_ = f.Close()
+
+	reglasMapa := map[string]*ReglaDistribucion{
+		"07_A": {Rubro: "07", TipoRecurso: "A", PorcentajeCorriente: 95.0, PorcentajeCapital: 5.0},
+		"08_7": {Rubro: "08", TipoRecurso: "7", PorcentajeCorriente: 100.0, PorcentajeCapital: 0.0},
+		"09_7": {Rubro: "09", TipoRecurso: "7", PorcentajeCorriente: 100.0, PorcentajeCapital: 0.0},
+		"18_H": {Rubro: "18", TipoRecurso: "H", PorcentajeCorriente: 0.0, PorcentajeCapital: 100.0},
+	}
+
+	items, err := ProcesarArchivoFormatoB(&buf, reglasMapa)
+	if err != nil {
+		t.Fatalf("ProcesarArchivoFormatoB en archivo real falló: %v", err)
+	}
+
+	if len(items) == 0 {
+		t.Fatalf("esperaba registros consolidados del archivo FORMATO_B.xlsx, obtuvo 0")
+	}
+
+	var total float64
+	cuentas := make(map[string]bool)
+	for _, it := range items {
+		total += it.MontoAcreditado
+		if it.Fuente != "formato_b" {
+			t.Errorf("esperaba fuente 'formato_b', obtuvo %q", it.Fuente)
+		}
+		if (it.Rubro == "08" || it.Rubro == "09") && it.TipoRecurso == "0" {
+			t.Errorf("el rubro %s mantuvo TR='0' en lugar de convertirse a '7'", it.Rubro)
+		}
+		if cta := it.CodigoCuentaSIAF(); cta != "" {
+			cuentas[cta] = true
+		}
+	}
+
+	t.Logf("FORMATO_B.xlsx procesado exitosamente: %d registros mensuales consolidados, %d cuentas SIAF únicas, Total Recaudado S/. %.2f",
+		len(items), len(cuentas), total)
+}

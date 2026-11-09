@@ -98,15 +98,15 @@
                         <div id="status-cert" style="margin-top: 1rem;"></div>
                     </div>
 
-                    <!-- Tarjeta 3: Ingresos Municipales (Modelo) -->
+                    <!-- Tarjeta 3: Ingresos Municipales (Fuente Propia) -->
                     <div class="upload-card">
                         <div>
                             <div class="upload-card-header">
                                 <div class="upload-card-title">
-                                    <h3>💰 Ingresos Municipales</h3>
+                                    <h3>💰 Ingresos Municipales (Propia)</h3>
                                     <small>Formato de ingresos según modelo (.xlsx, .ods)</small>
                                 </div>
-                                <span class="badge badge-info">Módulo Ingresos</span>
+                                <span class="badge badge-info">Fuente Propia</span>
                             </div>
 
                             <div class="upload-info-line">
@@ -135,28 +135,41 @@
                         <div id="status-ingresos" style="margin-top: 1rem;"></div>
                     </div>
 
-                    <!-- Tarjeta 4: Formato B SIAF (Por implementar) -->
-                    <div class="upload-card disabled">
+                    <!-- Tarjeta 4: Formato B SIAF -->
+                    <div class="upload-card">
                         <div>
                             <div class="upload-card-header">
                                 <div class="upload-card-title">
                                     <h3>🏛️ Ingresos SIAF (Formato B)</h3>
-                                    <small>Formato B SIAF (.xlsx)</small>
+                                    <small>Formato B SIAF Web - Fase Recaudado (.xlsx)</small>
                                 </div>
-                                <span class="badge badge-warning">Próximamente</span>
+                                <span class="badge badge-info">Fuente Formato B</span>
                             </div>
 
                             <div class="upload-info-line">
-                                <span>🕒 <strong>Estado:</strong></span>
-                                <span><em>En planificación para próxima versión</em></span>
+                                <span>🕒 <strong>Última carga:</strong></span>
+                                <span>
+                                    {{if .Cargas.ingresos_formato_b}}
+                                        {{.Cargas.ingresos_formato_b.FechaCargaStr}} ({{.Cargas.ingresos_formato_b.NombreArchivo}})
+                                    {{else}}
+                                        <em>Sin carga registrada</em>
+                                    {{end}}
+                                </span>
                             </div>
 
-                            <div class="drop-zone" style="cursor: not-allowed; background: #f1f5f9;">
-                                <div class="drop-zone-icon" style="color: #94a3b8;">🔒</div>
-                                <p style="margin-bottom: 0.25rem; font-weight: 600; color: #64748b;">Carga no disponible aún</p>
-                                <small style="color: #94a3b8;">El procesamiento automático del Formato B está en desarrollo.</small>
+                            <form id="form-upload-formato-b" hx-post="/ingresos/upload-formato-b" hx-target="#status-formato-b" hx-encoding="multipart/form-data" hx-indicator="#loading-formato-b">
+                                <div class="drop-zone" onclick="document.getElementById('input-formato-b').click();">
+                                    <div class="drop-zone-icon">🏛️</div>
+                                    <p style="margin-bottom: 0.25rem; font-weight: 600;">Haz clic o arrastra aquí el Formato B SIAF</p>
+                                    <small style="color: #64748b;">Encabezados en fila 11 (.xlsx) — Filtra Fase R y distribuye automáticamente</small>
+                                    <input type="file" id="input-formato-b" name="archivo" accept=".xlsx" style="display:none;" onchange="this.form.requestSubmit();">
+                                </div>
+                            </form>
+                            <div id="loading-formato-b" class="htmx-indicator" style="text-align: center; margin-top: 0.75rem; color: #0284c7;">
+                                <small>⏳ Procesando Formato B SIAF... por favor espera.</small>
                             </div>
                         </div>
+                        <div id="status-formato-b" style="margin-top: 1rem;"></div>
                     </div>
                 </div>
             </main>

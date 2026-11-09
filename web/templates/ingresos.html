@@ -318,22 +318,22 @@
             {{template "sidebar" .}}
 
             <main class="app-content">
-        <!-- Zona de Importación Excel (.xlsx) / LibreOffice (.ods) -->
+        <!-- Zona de Importación Excel (.xlsx) / LibreOffice (.ods) / Formato B SIAF -->
         <section id="seccion-carga" style="margin-bottom: 2rem;">
             <form id="form-upload-ingresos" 
                   hx-post="/ingresos/upload" 
                   hx-encoding="multipart/form-data" 
                   hx-target="#mensaje-upload" 
                   hx-indicator="#indicador-carga-ingresos"
-                  hx-on::after-request="if(event.detail.successful){ htmx.trigger(document.body, 'reloadMatriz'); htmx.trigger(document.body, 'reloadGrafico'); htmx.trigger(document.body, 'reloadTabla'); }">
+                  hx-on::after-request="if(event.detail.successful){ sincronizarFuenteTrasCarga(event.detail.xhr.responseText); }">
                 
                 <input type="file" id="file-input-ingresos" name="archivo" accept=".xlsx,.ods" style="display:none;" onchange="manejarSeleccionIngresos(this)">
 
                 <div class="drop-zone" id="drop-zone-ingresos">
                     <div class="drop-zone-icon">📥</div>
-                    <h4 id="drop-title" style="margin-bottom: 0.4rem; color: #1e293b;">Arrastra aquí tu archivo de Ingresos (Excel .xlsx o LibreOffice .ods)</h4>
+                    <h4 id="drop-title" style="margin-bottom: 0.4rem; color: #1e293b;">Arrastra aquí tu archivo de Ingresos Propios (.xlsx/.ods) o Formato B SIAF (.xlsx)</h4>
                     <p id="drop-subtitle" style="color: #64748b; font-size: 0.9rem; margin-bottom: 0.75rem;">
-                        Columnas: <em>Tipo Ingreso, Año, Rubro, Recurso, TR, Origen, Mes, Monto Autorizado, Monto Acreditado</em> (compatible con archivos exportados con cuentas, embargos y distribución)
+                        Detecta automáticamente el <strong>Modelo de Ingresos (Fuente Propia)</strong> o el <strong>Formato B del SIAF Web (Fase R)</strong> y aplica los porcentajes de distribución configurados.
                     </p>
                     <div style="display: flex; justify-content: center; gap: 1.5rem; font-size: 0.85rem; color: #475569;" onclick="event.stopPropagation()">
                         <label style="display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer;">
@@ -374,6 +374,7 @@
         <!-- Sección 1: Consolidado Matricial Mensual -->
         <section id="seccion-matriz" 
                  hx-get="/ingresos/matriz" 
+                 hx-include="#f-fuente, #f-ano"
                  hx-trigger="load, reloadMatriz from:body">
             <div style="text-align: center; padding: 2rem; color: #64748b;">
                 <p>Cargando matriz mensual de ingresos...</p>
@@ -430,7 +431,7 @@
                 <h4 style="margin: 0; font-size: 1.05rem; color: #0f172a; font-weight: 700;">
                     📋 Registro Detallado de Ingresos
                 </h4>
-                <small style="color: #64748b;">Gestión, edición y auditoría de ingresos y distribución corriente/capital</small>
+                <small style="color: #64748b;">Gestión, edición y auditoría de ingresos y distribución corriente/capital/deuda</small>
             </div>
             <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
                 <button type="button" 
@@ -469,8 +470,16 @@
 
                 <div class="filter-row">
                     <div class="filter-item">
+                        <label for="f-fuente" style="color: #0284c7;">Fuente de Ingresos</label>
+                        <select id="f-fuente" name="fuente" style="font-weight: 700; border-color: #bae6fd;" onchange="cambiarFuenteIngresos()">
+                            <option value="propia" {{if ne .FuenteActiva "formato_b"}}selected{{end}}>Propia (Modelo / MEF)</option>
+                            <option value="formato_b" {{if eq .FuenteActiva "formato_b"}}selected{{end}}>Formato B (SIAF)</option>
+                        </select>
+                    </div>
+
+                    <div class="filter-item">
                         <label for="f-ano">Año</label>
-                        <input type="text" id="f-ano" name="anoEje" placeholder="ej. 2026" oninput="resetPaginaIngresos()">
+                        <input type="text" id="f-ano" name="anoEje" placeholder="ej. 2026" oninput="resetPaginaIngresos(); htmx.trigger(document.body, 'reloadMatriz'); actualizarGrafico();">
                     </div>
 
                     <div class="filter-item">
@@ -533,7 +542,7 @@
 
                     <div class="filter-item">
                         <label for="f-busqueda">Búsqueda rápida</label>
-                        <input type="search" id="f-busqueda" name="busqueda" placeholder="Buscar cuenta o concepto..." oninput="resetPaginaIngresos()">
+                        <input type="search" id="f-busqueda" name="busqueda" placeholder="Buscar cuenta, banco o rubro..." oninput="resetPaginaIngresos()">
                     </div>
                 </div>
             </form>
@@ -542,6 +551,7 @@
         <!-- Sección 3: Contenedor de la Tabla Detallada -->
         <section id="seccion-tabla" 
                  hx-get="/ingresos/tabla" 
+                 hx-include="#form-filtros-ingresos"
                  hx-trigger="load, reloadTabla from:body">
             <div style="text-align: center; padding: 2rem; color: #64748b;">
                 <p>Cargando registros de ingresos...</p>
@@ -568,7 +578,7 @@
     <dialog id="modal-reglas">
         <article>
             <header>
-                <h3>Reglas de Distribución Corriente / Capital</h3>
+                <h3>Reglas de Distribución Corriente / Capital / Deuda</h3>
                 <button type="button" class="btn-modal-close" onclick="cerrarModalReglas()">✕</button>
             </header>
             <div id="modal-reglas-contenido" class="modal-body">
@@ -636,6 +646,20 @@
             }
         });
 
+        function sincronizarFuenteTrasCarga(respText) {
+            const selectFuente = document.getElementById('f-fuente');
+            if (selectFuente && respText) {
+                if (respText.indexOf('Formato B') !== -1) {
+                    selectFuente.value = 'formato_b';
+                } else if (respText.indexOf('Fuente: Propia') !== -1) {
+                    selectFuente.value = 'propia';
+                }
+            }
+            htmx.trigger(document.body, 'reloadMatriz');
+            htmx.trigger(document.body, 'reloadGrafico');
+            htmx.trigger(document.body, 'reloadTabla');
+        }
+
         // Modales
         const modalIngreso = document.getElementById('modal-ingreso');
         const modalReglas = document.getElementById('modal-reglas');
@@ -683,10 +707,16 @@
             }
         });
 
-        // Paginación
+        // Paginación y cambio de fuente
         function resetPaginaIngresos() {
             const pageInput = document.getElementById('filtro-ingreso-page');
             if (pageInput) pageInput.value = '1';
+        }
+
+        function cambiarFuenteIngresos() {
+            resetPaginaIngresos();
+            htmx.trigger(document.body, 'reloadMatriz');
+            actualizarGrafico();
         }
 
         function cambiarPaginaIngresos(p) {
@@ -751,11 +781,14 @@
         function actualizarGrafico() {
             const rubro = document.getElementById('grafico-rubro').value;
             const tr = document.getElementById('grafico-tr').value;
+            const fuente = document.getElementById('f-fuente') ? document.getElementById('f-fuente').value : 'propia';
+            const ano = document.getElementById('f-ano') ? document.getElementById('f-ano').value : '';
 
-            fetch(`/ingresos/grafico/datos?rubro=${encodeURIComponent(rubro)}&tr=${encodeURIComponent(tr)}`)
+            fetch(`/ingresos/grafico/datos?rubro=${encodeURIComponent(rubro)}&tr=${encodeURIComponent(tr)}&fuente=${encodeURIComponent(fuente)}&ano=${encodeURIComponent(ano)}`)
                 .then(r => r.json())
                 .then(data => {
-                    const titulo = `Ingresos Acreditados: Rubro ${data.rubro} - TR ${data.tipoRecurso} (Total: S/. ${data.total.toLocaleString('es-PE', {minimumFractionDigits: 2})})`;
+                    const descFuente = data.fuente === 'formato_b' ? 'Formato B SIAF' : 'Fuente Propia';
+                    const titulo = `[${descFuente}] Rubro ${data.rubro} - TR ${data.tipoRecurso} (Total: S/. ${data.total.toLocaleString('es-PE', {minimumFractionDigits: 2})})`;
                     inicializarGrafico(data.etiquetas, data.valores, titulo);
                 })
                 .catch(err => console.error("Error al actualizar gráfico:", err));
