@@ -130,18 +130,26 @@ func GenerarReporteCascadaPDF(data *ReporteCascadaData) ([]byte, error) {
 	dibujarCabecera()
 
 	trunc := func(s string, maxLen int) string {
+		s = strings.ReplaceAll(s, "\r\n", " ")
+		s = strings.ReplaceAll(s, "\n", " ")
+		s = strings.ReplaceAll(s, "\r", " ")
 		s = strings.TrimSpace(s)
-		if len(s) > maxLen {
-			return s[:maxLen-3] + "..."
+		runes := []rune(s)
+		if len(runes) > maxLen {
+			return string(runes[:maxLen-3]) + "..."
 		}
 		return s
 	}
 
 	rowHeight := 4.5
+	anchoTotal := 0.0
+	for _, w := range colWidths {
+		anchoTotal += w
+	}
 
 	for _, cert := range data.Items {
-		// Nivel 1: Certificado
-		if pdf.GetY()+rowHeight > 190 {
+		// Nivel 1: Certificado (2 líneas: 1.ª datos/montos, 2.ª glosa del certificado)
+		if pdf.GetY()+(rowHeight*2) > 190 {
 			pdf.AddPage()
 			pdf.SetY(15)
 			dibujarCabecera()
@@ -157,8 +165,13 @@ func GenerarReporteCascadaPDF(data *ReporteCascadaData) ([]byte, error) {
 			fecCert += " | " + cert.UltimaFechaCA
 		}
 
+		docCert := "-"
+		if strings.TrimSpace(cert.Documento) != "" {
+			docCert = "Doc: " + trunc(cert.Documento, 35)
+		}
+
 		pdf.CellFormat(colWidths[0], rowHeight, tr(fmt.Sprintf("CERTIFICADO %d", cert.Certificado)), "1", 0, "L", true, 0, "")
-		pdf.CellFormat(colWidths[1], rowHeight, tr(trunc(cert.Glosa, 40)), "1", 0, "L", true, 0, "")
+		pdf.CellFormat(colWidths[1], rowHeight, tr(docCert), "1", 0, "L", true, 0, "")
 		pdf.CellFormat(colWidths[2], rowHeight, tr(fecCert), "1", 0, "C", true, 0, "")
 		pdf.CellFormat(colWidths[3], rowHeight, tr("RB "+cert.Rubro), "1", 0, "C", true, 0, "")
 		pdf.CellFormat(colWidths[4], rowHeight, formatoMontoPDF(cert.MontoCE), "1", 0, "R", true, 0, "")
@@ -190,6 +203,18 @@ func GenerarReporteCascadaPDF(data *ReporteCascadaData) ([]byte, error) {
 		}
 		pdf.CellFormat(colWidths[12], rowHeight, formatoMontoPDF(cert.SaldoD_G), "1", 0, "R", true, 0, "")
 		pdf.SetTextColor(15, 23, 42)
+		pdf.Ln(-1)
+
+		// Segunda línea del Nivel 1: Exclusiva para la glosa del certificado
+		glosaCert := strings.TrimSpace(cert.Glosa)
+		if glosaCert == "" {
+			glosaCert = "-"
+		}
+		pdf.SetFont("Arial", "B", 6)
+		pdf.SetFillColor(224, 242, 254) // #E0F2FE
+		pdf.SetTextColor(15, 23, 42)
+		pdf.SetDrawColor(186, 230, 253)
+		pdf.CellFormat(anchoTotal, rowHeight, tr("GLOSA: "+trunc(glosaCert, 180)), "1", 0, "L", true, 0, "")
 		pdf.Ln(-1)
 
 		for _, ca := range cert.Compromisos {
