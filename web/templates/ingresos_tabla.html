@@ -126,7 +126,8 @@
                             style="padding: 0.2rem 0.5rem; font-size: 0.75rem; margin-left: 0.25rem;" 
                             hx-delete="/ingresos/eliminar?id={{.ID}}" 
                             hx-confirm="¿Estás seguro de eliminar este registro de ingreso?" 
-                            hx-target="#seccion-tabla" 
+                            hx-swap="none" 
+                            hx-on::after-request="if(event.detail.successful){ htmx.trigger(document.body, 'reloadTabla'); htmx.trigger(document.body, 'reloadMatriz'); htmx.trigger(document.body, 'reloadGrafico'); }"
                             hx-indicator="#filtro-indicador">
                         🗑️
                     </button>

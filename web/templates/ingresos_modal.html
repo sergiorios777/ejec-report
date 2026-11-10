@@ -1,7 +1,7 @@
 <form id="form-modal-ingreso" 
       hx-post="/ingresos/guardar" 
-      hx-target="#seccion-tabla" 
-      hx-on::after-request="if(event.detail.successful){ cerrarModalIngreso(); htmx.trigger(document.body, 'reloadMatriz'); htmx.trigger(document.body, 'reloadGrafico'); }">
+      hx-swap="none" 
+      hx-on::after-request="if(event.detail.successful){ cerrarModalIngreso(); htmx.trigger(document.body, 'reloadTabla'); htmx.trigger(document.body, 'reloadMatriz'); htmx.trigger(document.body, 'reloadGrafico'); }">
 
     <input type="hidden" name="id" value="{{if .Item}}{{.Item.ID}}{{else}}0{{end}}">
     <input type="hidden" id="modal-es-ajuste" name="esAjusteManual" value="{{if and .Item .Item.EsAjusteManual}}1{{else}}0{{end}}">

@@ -169,8 +169,7 @@ func (db *DB) migrar() error {
 		ano_cta TEXT NOT NULL DEFAULT '',
 		bnc TEXT NOT NULL DEFAULT '',
 		cta TEXT NOT NULL DEFAULT '',
-		fecha_registro DATETIME DEFAULT CURRENT_TIMESTAMP,
-		UNIQUE(ano_eje, mes, rubro, tipo_recurso, recurso_mef, tipo_ingreso, origen, fuente, ano_cta, bnc, cta)
+		fecha_registro DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
 
 	CREATE INDEX IF NOT EXISTS idx_ingresos_ano_mes ON ingresos_municipales(ano_eje, mes);
@@ -361,8 +360,8 @@ func (db *DB) migrarClaveUnicaIngresos() error {
 		return nil
 	}
 
-	// Si la definición de la restricción UNIQUE ya incluye 'fuente, ano_cta, bnc, cta', no hacer nada
-	if strings.Contains(createSQL, "origen, fuente, ano_cta, bnc, cta") {
+	// Si la tabla ya no tiene restricción UNIQUE rígida (permite múltiples registros por mes/rubro/TR), no hacer nada
+	if !strings.Contains(strings.ToUpper(createSQL), "UNIQUE") {
 		return nil
 	}
 
@@ -439,8 +438,7 @@ func (db *DB) migrarClaveUnicaIngresos() error {
 		ano_cta TEXT NOT NULL DEFAULT '',
 		bnc TEXT NOT NULL DEFAULT '',
 		cta TEXT NOT NULL DEFAULT '',
-		fecha_registro DATETIME DEFAULT CURRENT_TIMESTAMP,
-		UNIQUE(ano_eje, mes, rubro, tipo_recurso, recurso_mef, tipo_ingreso, origen, fuente, ano_cta, bnc, cta)
+		fecha_registro DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
 
 	INSERT INTO ingresos_municipales_new (
@@ -466,6 +464,7 @@ func (db *DB) migrarClaveUnicaIngresos() error {
 	CREATE INDEX IF NOT EXISTS idx_ingresos_ano_mes ON ingresos_municipales(ano_eje, mes);
 	CREATE INDEX IF NOT EXISTS idx_ingresos_rb_tr ON ingresos_municipales(rubro, tipo_recurso);
 	CREATE INDEX IF NOT EXISTS idx_ingresos_fuente ON ingresos_municipales(fuente, ano_eje, mes);
+	CREATE INDEX IF NOT EXISTS idx_ingresos_lookup ON ingresos_municipales(ano_eje, mes, rubro, tipo_recurso, fuente);
 	`, colPctDeuda, colMontoDeuda, colNombreCuenta, colEstaEmbargado, colEsProyectado, colFuente, colAnoCta, colBnc, colCta)
 
 	if _, err := tx.Exec(migSQL); err != nil {

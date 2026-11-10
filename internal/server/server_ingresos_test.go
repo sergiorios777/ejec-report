@@ -337,3 +337,90 @@ func TestServerIngresosUploadFormatoB(t *testing.T) {
 		t.Errorf("GET /ingresos/tabla?fuente=formato_b no muestra el monto o código de cuenta SIAF esperado")
 	}
 }
+
+func TestServerGuardarMultiplesIngresosMismoRubroTR(t *testing.T) {
+	tempDB := filepath.Join(t.TempDir(), "test_server_multi_ingresos.db")
+	database, err := db.Conectar(tempDB)
+	if err != nil {
+		t.Fatalf("db.Conectar error: %v", err)
+	}
+	defer database.Close()
+	repo := db.NewRepository(database)
+
+	shutdownChan := make(chan struct{}, 1)
+	srv, err := NewServer(repo, shutdownChan)
+	if err != nil {
+		t.Fatalf("NewServer error: %v", err)
+	}
+
+	mux := http.NewServeMux()
+	if err := srv.RegistrarRutas(mux); err != nil {
+		t.Fatalf("RegistrarRutas error: %v", err)
+	}
+
+	// 1. Primer ingreso manual: Rubro 00, TR 0, Enero, 24800.00 (100% Corriente)
+	form1 := url.Values{
+		"id":                  {"0"},
+		"fuente":              {"propia"},
+		"anoEje":              {"2026"},
+		"mes":                 {"1"},
+		"tipoIngreso":         {"A"},
+		"rubro":               {"00"},
+		"tipoRecurso":         {"0"},
+		"origen":              {"CUT"},
+		"montoAutorizado":     {"24800.00"},
+		"montoAcreditado":     {"24800.00"},
+		"porcentajeCorriente": {"100.00"},
+		"porcentajeCapital":   {"0.00"},
+		"porcentajeDeuda":     {"0.00"},
+		"montoCorriente":      {"24800.00"},
+		"montoCapital":        {"0.00"},
+		"montoDeuda":          {"0.00"},
+	}
+	req1 := httptest.NewRequest(http.MethodPost, "/ingresos/guardar", strings.NewReader(form1.Encode()))
+	req1.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec1 := httptest.NewRecorder()
+	mux.ServeHTTP(rec1, req1)
+	if rec1.Code != http.StatusOK {
+		t.Fatalf("POST /ingresos/guardar (1) status %d; esperaba 200", rec1.Code)
+	}
+
+	// 2. Segundo ingreso manual: Rubro 00, TR 0, Enero, 48193.55 (100% Capital)
+	form2 := url.Values{
+		"id":                  {"0"},
+		"fuente":              {"propia"},
+		"anoEje":              {"2026"},
+		"mes":                 {"1"},
+		"tipoIngreso":         {"A"},
+		"rubro":               {"00"},
+		"tipoRecurso":         {"0"},
+		"origen":              {"CUT"},
+		"montoAutorizado":     {"48193.55"},
+		"montoAcreditado":     {"48193.55"},
+		"porcentajeCorriente": {"0.00"},
+		"porcentajeCapital":   {"100.00"},
+		"porcentajeDeuda":     {"0.00"},
+		"montoCorriente":      {"0.00"},
+		"montoCapital":        {"48193.55"},
+		"montoDeuda":          {"0.00"},
+	}
+	req2 := httptest.NewRequest(http.MethodPost, "/ingresos/guardar", strings.NewReader(form2.Encode()))
+	req2.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec2 := httptest.NewRecorder()
+	mux.ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("POST /ingresos/guardar (2) status %d; esperaba 200", rec2.Code)
+	}
+
+	// 3. Consultar tabla filtrada por rubro=00 y tipoRecurso=0
+	reqTabla := httptest.NewRequest(http.MethodGet, "/ingresos/tabla?anoEje=2026&rubro=00&tipoRecurso=0&fuente=propia", nil)
+	recTabla := httptest.NewRecorder()
+	mux.ServeHTTP(recTabla, reqTabla)
+	if recTabla.Code != http.StatusOK {
+		t.Fatalf("GET /ingresos/tabla status %d; esperaba 200", recTabla.Code)
+	}
+	body := recTabla.Body.String()
+	if !strings.Contains(body, "24,800.00") || !strings.Contains(body, "48,193.55") || !strings.Contains(body, "72,993.55") {
+		t.Errorf("la tabla filtrada no muestra ambos ingresos y su suma total (72,993.55):\n%s", body)
+	}
+}

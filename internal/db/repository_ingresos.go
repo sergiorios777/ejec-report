@@ -22,51 +22,57 @@ func (r *Repository) GuardarOReemplazarIngresos(ctx context.Context, items []*in
 	}
 	defer tx.Rollback()
 
-	var sqlQuery string
-	if modo == "reemplazar" {
-		sqlQuery = `
-			INSERT INTO ingresos_municipales (
-				ano_eje, mes, tipo_ingreso, rubro, tipo_recurso, recurso_mef, origen,
-				monto_autorizado, monto_acreditado,
-				porcentaje_corriente, porcentaje_capital, porcentaje_deuda,
-				monto_corriente, monto_capital, monto_deuda,
-				es_ajuste_manual, nombre_cuenta, esta_embargado, es_proyectado,
-				fuente, ano_cta, bnc, cta
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT(ano_eje, mes, rubro, tipo_recurso, recurso_mef, tipo_ingreso, origen, fuente, ano_cta, bnc, cta) DO UPDATE SET
-				monto_autorizado = excluded.monto_autorizado,
-				monto_acreditado = excluded.monto_acreditado,
-				porcentaje_corriente = excluded.porcentaje_corriente,
-				porcentaje_capital = excluded.porcentaje_capital,
-				porcentaje_deuda = excluded.porcentaje_deuda,
-				monto_corriente = excluded.monto_corriente,
-				monto_capital = excluded.monto_capital,
-				monto_deuda = excluded.monto_deuda,
-				es_ajuste_manual = excluded.es_ajuste_manual,
-				nombre_cuenta = excluded.nombre_cuenta,
-				esta_embargado = excluded.esta_embargado,
-				es_proyectado = excluded.es_proyectado,
-				fecha_registro = CURRENT_TIMESTAMP
-		`
-	} else {
-		// Modo "agregar": ignora si ya existe la clave única
-		sqlQuery = `
-			INSERT OR IGNORE INTO ingresos_municipales (
-				ano_eje, mes, tipo_ingreso, rubro, tipo_recurso, recurso_mef, origen,
-				monto_autorizado, monto_acreditado,
-				porcentaje_corriente, porcentaje_capital, porcentaje_deuda,
-				monto_corriente, monto_capital, monto_deuda,
-				es_ajuste_manual, nombre_cuenta, esta_embargado, es_proyectado,
-				fuente, ano_cta, bnc, cta
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		`
+	stmtFind, err := tx.PrepareContext(ctx, `
+		SELECT id FROM ingresos_municipales
+		WHERE ano_eje = ? AND mes = ? AND rubro = ? AND tipo_recurso = ? AND recurso_mef = ?
+		  AND tipo_ingreso = ? AND origen = ? AND fuente = ? AND ano_cta = ? AND bnc = ? AND cta = ?
+		  AND ABS(porcentaje_corriente - ?) < 0.001
+		  AND ABS(porcentaje_capital - ?) < 0.001
+		  AND ABS(porcentaje_deuda - ?) < 0.001
+		  AND nombre_cuenta = ?
+		ORDER BY id ASC
+	`)
+	if err != nil {
+		return 0, fmt.Errorf("error preparando búsqueda de ingresos: %w", err)
 	}
+	defer stmtFind.Close()
 
-	stmt, err := tx.PrepareContext(ctx, sqlQuery)
+	stmtInsert, err := tx.PrepareContext(ctx, `
+		INSERT INTO ingresos_municipales (
+			ano_eje, mes, tipo_ingreso, rubro, tipo_recurso, recurso_mef, origen,
+			monto_autorizado, monto_acreditado,
+			porcentaje_corriente, porcentaje_capital, porcentaje_deuda,
+			monto_corriente, monto_capital, monto_deuda,
+			es_ajuste_manual, nombre_cuenta, esta_embargado, es_proyectado,
+			fuente, ano_cta, bnc, cta
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`)
 	if err != nil {
 		return 0, fmt.Errorf("error preparando sentencia de inserción de ingresos: %w", err)
 	}
-	defer stmt.Close()
+	defer stmtInsert.Close()
+
+	stmtUpdate, err := tx.PrepareContext(ctx, `
+		UPDATE ingresos_municipales SET
+			monto_autorizado = ?,
+			monto_acreditado = ?,
+			porcentaje_corriente = ?,
+			porcentaje_capital = ?,
+			porcentaje_deuda = ?,
+			monto_corriente = ?,
+			monto_capital = ?,
+			monto_deuda = ?,
+			es_ajuste_manual = ?,
+			nombre_cuenta = ?,
+			esta_embargado = ?,
+			es_proyectado = ?,
+			fecha_registro = CURRENT_TIMESTAMP
+		WHERE id = ?
+	`)
+	if err != nil {
+		return 0, fmt.Errorf("error preparando sentencia de actualización de ingresos: %w", err)
+	}
+	defer stmtUpdate.Close()
 
 	stmtCuenta, err := tx.PrepareContext(ctx, `
 		INSERT OR IGNORE INTO cuentas_bancarias_siaf (ano_cta, bnc, cta, origen, nombre_cuenta)
@@ -77,6 +83,7 @@ func (r *Repository) GuardarOReemplazarIngresos(ctx context.Context, items []*in
 	}
 	defer stmtCuenta.Close()
 
+	idsUsados := make(map[int64]bool)
 	guardados := 0
 	for _, it := range items {
 		esAjuste := 0
@@ -100,7 +107,44 @@ func (r *Repository) GuardarOReemplazarIngresos(ctx context.Context, items []*in
 			_, _ = stmtCuenta.ExecContext(ctx, it.AnoCta, it.Bnc, it.Cta, it.Origen, it.NombreCuenta)
 		}
 
-		res, err := stmt.ExecContext(ctx,
+		var matchID int64
+		rowsMatch, err := stmtFind.QueryContext(ctx,
+			it.AnoEje, it.Mes, it.Rubro, it.TipoRecurso, it.RecursoMEF,
+			it.TipoIngreso, it.Origen, fuente, it.AnoCta, it.Bnc, it.Cta,
+			it.PorcentajeCorriente, it.PorcentajeCapital, it.PorcentajeDeuda, it.NombreCuenta,
+		)
+		if err == nil {
+			for rowsMatch.Next() {
+				var candID int64
+				if err := rowsMatch.Scan(&candID); err == nil && !idsUsados[candID] {
+					matchID = candID
+					break
+				}
+			}
+			rowsMatch.Close()
+		}
+
+		if matchID > 0 {
+			idsUsados[matchID] = true
+			if modo == "reemplazar" {
+				res, err := stmtUpdate.ExecContext(ctx,
+					it.MontoAutorizado, it.MontoAcreditado,
+					it.PorcentajeCorriente, it.PorcentajeCapital, it.PorcentajeDeuda,
+					it.MontoCorriente, it.MontoCapital, it.MontoDeuda,
+					esAjuste, it.NombreCuenta, estaEmbargado, esProy,
+					matchID,
+				)
+				if err != nil {
+					return 0, fmt.Errorf("error actualizando ingreso ID %d: %w", matchID, err)
+				}
+				if rows, _ := res.RowsAffected(); rows > 0 {
+					guardados++
+				}
+			}
+			continue
+		}
+
+		res, err := stmtInsert.ExecContext(ctx,
 			it.AnoEje, it.Mes, it.TipoIngreso, it.Rubro, it.TipoRecurso, it.RecursoMEF, it.Origen,
 			it.MontoAutorizado, it.MontoAcreditado,
 			it.PorcentajeCorriente, it.PorcentajeCapital, it.PorcentajeDeuda,
@@ -110,6 +154,9 @@ func (r *Repository) GuardarOReemplazarIngresos(ctx context.Context, items []*in
 		)
 		if err != nil {
 			return 0, fmt.Errorf("error insertando ingreso (Año %s, Mes %d, RB %s, Rec %s, TR %s): %w", it.AnoEje, it.Mes, it.Rubro, it.RecursoMEF, it.TipoRecurso, err)
+		}
+		if newID, err := res.LastInsertId(); err == nil && newID > 0 {
+			idsUsados[newID] = true
 		}
 		if rows, _ := res.RowsAffected(); rows > 0 {
 			guardados++
@@ -627,7 +674,7 @@ func (r *Repository) GuardarIngresoManual(ctx context.Context, it *ingresos.Ingr
 		return err
 	}
 
-	// Insertar o reemplazar según clave única
+	// Insertar nuevo registro manual (independiente de otros ingresos del mismo mes/rubro/TR)
 	query := `
 		INSERT INTO ingresos_municipales (
 			ano_eje, mes, tipo_ingreso, rubro, tipo_recurso, recurso_mef, origen,
@@ -637,22 +684,8 @@ func (r *Repository) GuardarIngresoManual(ctx context.Context, it *ingresos.Ingr
 			es_ajuste_manual, nombre_cuenta, esta_embargado, es_proyectado,
 			fuente, ano_cta, bnc, cta
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(ano_eje, mes, rubro, tipo_recurso, recurso_mef, tipo_ingreso, origen, fuente, ano_cta, bnc, cta) DO UPDATE SET
-			monto_autorizado = excluded.monto_autorizado,
-			monto_acreditado = excluded.monto_acreditado,
-			porcentaje_corriente = excluded.porcentaje_corriente,
-			porcentaje_capital = excluded.porcentaje_capital,
-			porcentaje_deuda = excluded.porcentaje_deuda,
-			monto_corriente = excluded.monto_corriente,
-			monto_capital = excluded.monto_capital,
-			monto_deuda = excluded.monto_deuda,
-			es_ajuste_manual = excluded.es_ajuste_manual,
-			nombre_cuenta = excluded.nombre_cuenta,
-			esta_embargado = excluded.esta_embargado,
-			es_proyectado = excluded.es_proyectado,
-			fecha_registro = CURRENT_TIMESTAMP
 	`
-	_, err := r.db.ExecContext(ctx, query,
+	res, err := r.db.ExecContext(ctx, query,
 		it.AnoEje, it.Mes, it.TipoIngreso, it.Rubro, it.TipoRecurso, it.RecursoMEF, it.Origen,
 		it.MontoAutorizado, it.MontoAcreditado,
 		it.PorcentajeCorriente, it.PorcentajeCapital, it.PorcentajeDeuda,
@@ -660,7 +693,13 @@ func (r *Repository) GuardarIngresoManual(ctx context.Context, it *ingresos.Ingr
 		esAjuste, it.NombreCuenta, estaEmbargado, esProy,
 		fuente, it.AnoCta, it.Bnc, it.Cta,
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	if newID, err := res.LastInsertId(); err == nil {
+		it.ID = newID
+	}
+	return nil
 }
 
 // EliminarIngreso suprime un registro por ID

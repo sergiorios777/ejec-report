@@ -301,8 +301,71 @@ func (s *Server) handleIngresosTabla(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleIngresosNuevo(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+
+	anoEje := strings.TrimSpace(q.Get("anoEje"))
+	if anoEje == "" || anoEje == "todos" {
+		anoEje = "2026"
+	}
+
+	mes, _ := strconv.Atoi(q.Get("mes"))
+	if mes < 1 || mes > 12 {
+		mes = 1
+	}
+
+	rubro := strings.TrimSpace(q.Get("rubro"))
+	if rubro == "" || rubro == "todos" {
+		rubro = "07"
+	} else {
+		rubro = ingresos.NormalizarRubro(rubro)
+	}
+
+	tr := strings.ToUpper(strings.TrimSpace(q.Get("tipoRecurso")))
+	if tr == "" || tr == "TODOS" {
+		tr = "A"
+	}
+
+	tipoIng := strings.ToUpper(strings.TrimSpace(q.Get("tipoIngreso")))
+	if tipoIng != "A" && tipoIng != "I" && tipoIng != "S" {
+		tipoIng = "A"
+	}
+
+	origen := strings.ToUpper(strings.TrimSpace(q.Get("origen")))
+	if origen != "CUT" && origen != "BN" && origen != "BP" {
+		origen = "CUT"
+	}
+
+	fuente := ingresos.NormalizarFuente(q.Get("fuente"))
+
+	pctCte := 95.0
+	pctCap := 5.0
+	pctDeuda := 0.0
+	if s.repo != nil {
+		if _, reglasMapa, err := s.repo.ObtenerReglasDistribucion(r.Context()); err == nil {
+			if reg, ok := reglasMapa[fmt.Sprintf("%s_%s", rubro, tr)]; ok && reg != nil {
+				pctCte = reg.PorcentajeCorriente
+				pctCap = reg.PorcentajeCapital
+				pctDeuda = reg.PorcentajeDeuda
+			}
+		}
+	}
+
+	defaultItem := &ingresos.IngresoItem{
+		ID:                  0,
+		AnoEje:              anoEje,
+		Mes:                 mes,
+		TipoIngreso:         tipoIng,
+		Rubro:               rubro,
+		TipoRecurso:         tr,
+		Origen:              origen,
+		Fuente:              fuente,
+		PorcentajeCorriente: pctCte,
+		PorcentajeCapital:   pctCap,
+		PorcentajeDeuda:     pctDeuda,
+	}
+
 	data := map[string]interface{}{
-		"Item": nil,
+		"Item": defaultItem,
 	}
 	if err := s.tmpl.ExecuteTemplate(w, "ingresos_modal.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)

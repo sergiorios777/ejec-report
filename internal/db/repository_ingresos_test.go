@@ -456,3 +456,73 @@ func TestFuentesDiferenciadasYCuentasSIAF(t *testing.T) {
 		t.Errorf("cuenta SIAF registrada con datos inesperados: %+v", cuentas[0])
 	}
 }
+
+func TestMultiplesIngresosMismoRubroTRYMes(t *testing.T) {
+	db, repo := setupTestDB(t)
+	defer db.Close()
+
+	ctx := context.Background()
+
+	// Caso real: Rubro 00, TR 0 en Enero con 24,800 (100% Corriente) y 48,193.55 (100% Capital)
+	ingresoCorriente := &ingresos.IngresoItem{
+		AnoEje:              "2026",
+		Mes:                 1,
+		TipoIngreso:         "A",
+		Rubro:               "00",
+		TipoRecurso:         "0",
+		Origen:              "CUT",
+		Fuente:              "propia",
+		MontoAutorizado:     24800.00,
+		MontoAcreditado:     24800.00,
+		PorcentajeCorriente: 100.0,
+		PorcentajeCapital:   0.0,
+		MontoCorriente:      24800.00,
+		MontoCapital:        0.00,
+	}
+	if err := repo.GuardarIngresoManual(ctx, ingresoCorriente); err != nil {
+		t.Fatalf("error guardando primer ingreso manual (corriente): %v", err)
+	}
+
+	ingresoCapital := &ingresos.IngresoItem{
+		AnoEje:              "2026",
+		Mes:                 1,
+		TipoIngreso:         "A",
+		Rubro:               "00",
+		TipoRecurso:         "0",
+		Origen:              "CUT",
+		Fuente:              "propia",
+		MontoAutorizado:     48193.55,
+		MontoAcreditado:     48193.55,
+		PorcentajeCorriente: 0.0,
+		PorcentajeCapital:   100.0,
+		MontoCorriente:      0.00,
+		MontoCapital:        48193.55,
+	}
+	if err := repo.GuardarIngresoManual(ctx, ingresoCapital); err != nil {
+		t.Fatalf("error guardando segundo ingreso manual (capital): %v", err)
+	}
+
+	pag, err := repo.ConsultarIngresosPaginados(ctx, ingresos.FiltroIngresos{
+		AnoEje:      "2026",
+		Mes:         1,
+		Rubro:       "00",
+		TipoRecurso: "0",
+		Fuente:      "propia",
+	})
+	if err != nil {
+		t.Fatalf("ConsultarIngresosPaginados falló: %v", err)
+	}
+
+	if len(pag.Items) != 2 {
+		t.Fatalf("esperaba 2 registros coexistentes para Rubro 00 TR 0 en Enero, obtuvo %d", len(pag.Items))
+	}
+	if pag.TotalAcreditado != 72993.55 {
+		t.Errorf("TotalAcreditado = %.2f; esperaba 72993.55", pag.TotalAcreditado)
+	}
+	if pag.TotalCorriente != 24800.00 {
+		t.Errorf("TotalCorriente = %.2f; esperaba 24800.00", pag.TotalCorriente)
+	}
+	if pag.TotalCapital != 48193.55 {
+		t.Errorf("TotalCapital = %.2f; esperaba 48193.55", pag.TotalCapital)
+	}
+}
