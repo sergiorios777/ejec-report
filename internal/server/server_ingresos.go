@@ -550,6 +550,103 @@ func (s *Server) handleIngresosReglas(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (s *Server) handleIngresosRecalcular(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Método no permitido", http.StatusMethodNotAllowed)
+		return
+	}
+	if s.repo == nil {
+		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Formulario inválido", http.StatusBadRequest)
+		return
+	}
+
+	rawRubro := strings.TrimSpace(r.FormValue("rubro"))
+	rawTR := strings.TrimSpace(r.FormValue("tipoRecurso"))
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+
+	if rawRubro == "" || rawTR == "" {
+		fmt.Fprintf(w, `<div style="background: #fffbeb; border: 1px solid #fde68a; color: #92400e; padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; font-size: 0.88rem;">
+			<span>⚠️ Debe ingresar tanto el <strong>Rubro</strong> como el <strong>Tipo de Recurso (TR)</strong> en el bloque de filtros para recalcular.</span>
+			<button type="button" onclick="this.parentElement.remove()" style="background:transparent; border:none; color:#92400e; font-weight:700; cursor:pointer; padding:0 0.25rem;">✕</button>
+		</div>`)
+		return
+	}
+
+	rubro := ingresos.NormalizarRubro(rawRubro)
+	tr := strings.ToUpper(rawTR)
+
+	_, reglasMapa, err := s.repo.ObtenerReglasDistribucion(r.Context())
+	if err != nil {
+		log.Printf("[DB ERROR] Error obteniendo reglas de distribución para recálculo: %v", err)
+		fmt.Fprintf(w, `<div style="background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; font-size: 0.88rem;">
+			<span>❌ Error consultando las reglas de distribución: %s</span>
+			<button type="button" onclick="this.parentElement.remove()" style="background:transparent; border:none; color:#991b1b; font-weight:700; cursor:pointer; padding:0 0.25rem;">✕</button>
+		</div>`, err.Error())
+		return
+	}
+
+	clave := fmt.Sprintf("%s_%s", rubro, tr)
+	regla := reglasMapa[clave]
+	if regla == nil {
+		// Intentar búsqueda directa sin normalizar por si existiera con otro formato
+		regla = reglasMapa[fmt.Sprintf("%s_%s", strings.ToUpper(rawRubro), tr)]
+	}
+
+	if regla == nil {
+		fmt.Fprintf(w, `<div style="background: #fffbeb; border: 1px solid #f59e0b; color: #92400e; padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; font-size: 0.88rem;">
+			<span>⚠️ No hay porcentajes de distribución definidos para el Rubro <strong>%s</strong> y Tipo de Recurso <strong>%s</strong>. Por favor, especifíquelos primero en el botón <strong>"⚙️ Porcentajes Distribución"</strong>.</span>
+			<button type="button" onclick="this.parentElement.remove()" style="background:transparent; border:none; color:#92400e; font-weight:700; cursor:pointer; padding:0 0.25rem;">✕</button>
+		</div>`, rubro, tr)
+		return
+	}
+
+	mes, _ := strconv.Atoi(r.FormValue("mes"))
+	fuente := strings.ToLower(strings.TrimSpace(r.FormValue("fuente")))
+	if fuente == "" {
+		fuente = s.resolverFuenteIngresos(r)
+	}
+
+	filtro := ingresos.FiltroIngresos{
+		AnoEje:        strings.TrimSpace(r.FormValue("anoEje")),
+		Mes:           mes,
+		Rubro:         rubro,
+		TipoRecurso:   tr,
+		TipoIngreso:   strings.TrimSpace(r.FormValue("tipoIngreso")),
+		Origen:        strings.TrimSpace(r.FormValue("origen")),
+		Fuente:        fuente,
+		EstaEmbargado: strings.TrimSpace(r.FormValue("estaEmbargado")),
+		Busqueda:      strings.TrimSpace(r.FormValue("busqueda")),
+	}
+
+	actualizados, err := s.repo.RecalcularDistribucionIngresos(r.Context(), filtro, regla)
+	if err != nil {
+		log.Printf("[DB ERROR] Error recalculando distribución de ingresos: %v", err)
+		fmt.Fprintf(w, `<div style="background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; font-size: 0.88rem;">
+			<span>❌ Error al recalcular los montos de ingresos: %s</span>
+			<button type="button" onclick="this.parentElement.remove()" style="background:transparent; border:none; color:#991b1b; font-weight:700; cursor:pointer; padding:0 0.25rem;">✕</button>
+		</div>`, err.Error())
+		return
+	}
+
+	if actualizados == 0 {
+		fmt.Fprintf(w, `<div style="background: #f0f9ff; border: 1px solid #bae6fd; color: #0369a1; padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; font-size: 0.88rem;">
+			<span>ℹ️ No se encontraron registros de tipo <strong>A - Asignación</strong> o <strong>I - Interés</strong> para el Rubro <strong>%s</strong> y TR <strong>%s</strong> con los filtros actuales (el tipo <em>S - Saldo de balance</em> no se afecta).</span>
+			<button type="button" onclick="this.parentElement.remove()" style="background:transparent; border:none; color:#0369a1; font-weight:700; cursor:pointer; padding:0 0.25rem;">✕</button>
+		</div>`, rubro, tr)
+		return
+	}
+
+	w.Header().Set("HX-Trigger", "reloadTabla")
+	fmt.Fprintf(w, `<div style="background: #f0fdf4; border: 1px solid #86efac; color: #166534; padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; font-size: 0.88rem;">
+		<span>✅ Se recalcularon <strong>%d</strong> registro(s) del Rubro <strong>%s</strong> - TR <strong>%s</strong> (solo tipos <strong>A - Asignación</strong> e <strong>I - Interés</strong>; <em>S - Saldo de balance</em> intacto) aplicando: <strong>%.2f%% Corriente / %.2f%% Capital / %.2f%% Deuda</strong>.</span>
+		<button type="button" onclick="this.parentElement.remove()" style="background:transparent; border:none; color:#166534; font-weight:700; cursor:pointer; padding:0 0.25rem;">✕</button>
+	</div>`, actualizados, rubro, tr, regla.PorcentajeCorriente, regla.PorcentajeCapital, regla.PorcentajeDeuda)
+}
+
 func (s *Server) handleIngresosExportar(w http.ResponseWriter, r *http.Request) {
 	if s.repo == nil {
 		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)

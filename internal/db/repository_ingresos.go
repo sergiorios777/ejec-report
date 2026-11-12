@@ -242,6 +242,137 @@ func (r *Repository) GuardarReglaDistribucion(ctx context.Context, regla *ingres
 	return err
 }
 
+// RecalcularDistribucionIngresos recalcula los montos corriente, capital y deuda de los registros filtrados
+// empleando la regla de distribución del Rubro y TR especificados. Solo afecta a tipos 'A' (Asignación) e 'I' (Interés),
+// excluyendo siempre 'S' (Saldo de balance).
+func (r *Repository) RecalcularDistribucionIngresos(ctx context.Context, f ingresos.FiltroIngresos, regla *ingresos.ReglaDistribucion) (int, error) {
+	if regla == nil {
+		return 0, fmt.Errorf("regla de distribución no especificada")
+	}
+
+	whereClauses := []string{
+		"rubro = ?",
+		"tipo_recurso = ?",
+		"tipo_ingreso IN ('A', 'I')",
+	}
+	args := []interface{}{regla.Rubro, regla.TipoRecurso}
+
+	if f.AnoEje != "" && f.AnoEje != "todos" {
+		whereClauses = append(whereClauses, "ano_eje = ?")
+		args = append(args, f.AnoEje)
+	}
+	if f.Mes > 0 && f.Mes <= 12 {
+		whereClauses = append(whereClauses, "mes = ?")
+		args = append(args, f.Mes)
+	}
+	if f.TipoIngreso == "A" || f.TipoIngreso == "I" {
+		whereClauses = append(whereClauses, "tipo_ingreso = ?")
+		args = append(args, f.TipoIngreso)
+	}
+	if f.Origen != "" && f.Origen != "todos" {
+		whereClauses = append(whereClauses, "origen = ?")
+		args = append(args, f.Origen)
+	}
+	if f.Fuente != "" && f.Fuente != "todos" {
+		whereClauses = append(whereClauses, "fuente = ?")
+		args = append(args, f.Fuente)
+	}
+	if f.EstaEmbargado == "si" || f.EstaEmbargado == "1" || f.EstaEmbargado == "true" {
+		whereClauses = append(whereClauses, "esta_embargado = 1")
+	} else if f.EstaEmbargado == "no" || f.EstaEmbargado == "0" || f.EstaEmbargado == "false" {
+		whereClauses = append(whereClauses, "esta_embargado = 0")
+	}
+
+	busq := strings.TrimSpace(f.Busqueda)
+	if busq != "" {
+		whereClauses = append(whereClauses, "(rubro LIKE ? OR tipo_recurso LIKE ? OR recurso_mef LIKE ? OR nombre_cuenta LIKE ? OR bnc LIKE ? OR cta LIKE ?)")
+		args = append(args, "%"+busq+"%", "%"+busq+"%", "%"+busq+"%", "%"+busq+"%", "%"+busq+"%", "%"+busq+"%")
+	}
+
+	selectQuery := "SELECT id, monto_acreditado FROM ingresos_municipales WHERE " + strings.Join(whereClauses, " AND ")
+	rows, err := r.db.QueryContext(ctx, selectQuery, args...)
+	if err != nil {
+		return 0, fmt.Errorf("error consultando ingresos para recalcular: %w", err)
+	}
+
+	type targetRow struct {
+		id              int64
+		montoAcreditado float64
+	}
+	var targets []targetRow
+	for rows.Next() {
+		var t targetRow
+		if err := rows.Scan(&t.id, &t.montoAcreditado); err != nil {
+			rows.Close()
+			return 0, fmt.Errorf("error leyendo ingreso para recalcular: %w", err)
+		}
+		targets = append(targets, t)
+	}
+	rows.Close()
+
+	if len(targets) == 0 {
+		return 0, nil
+	}
+
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("error iniciando transacción de recálculo: %w", err)
+	}
+	defer tx.Rollback()
+
+	stmtUpd, err := tx.PrepareContext(ctx, `
+		UPDATE ingresos_municipales SET
+			porcentaje_corriente = ?,
+			porcentaje_capital = ?,
+			porcentaje_deuda = ?,
+			monto_corriente = ?,
+			monto_capital = ?,
+			monto_deuda = ?,
+			es_ajuste_manual = 0,
+			fecha_registro = CURRENT_TIMESTAMP
+		WHERE id = ? AND tipo_ingreso IN ('A', 'I')
+	`)
+	if err != nil {
+		return 0, fmt.Errorf("error preparando actualización de recálculo: %w", err)
+	}
+	defer stmtUpd.Close()
+
+	pctCte := regla.PorcentajeCorriente
+	pctCap := regla.PorcentajeCapital
+	pctDeuda := regla.PorcentajeDeuda
+	sumaPct := pctCte + pctCap + pctDeuda
+
+	actualizados := 0
+	for _, t := range targets {
+		mAcred := t.montoAcreditado
+		mCte := math.Round(mAcred*(pctCte/100.0)*100) / 100
+		mDeuda := math.Round(mAcred*(pctDeuda/100.0)*100) / 100
+		var mCap float64
+		if pctCap > 0 && math.Abs(sumaPct-100.0) < 0.01 {
+			mCap = math.Round((mAcred-mCte-mDeuda)*100) / 100
+		} else {
+			mCap = math.Round(mAcred*(pctCap/100.0)*100) / 100
+			if pctDeuda > 0 && pctCap == 0 && math.Abs(sumaPct-100.0) < 0.01 {
+				mDeuda = math.Round((mAcred-mCte)*100) / 100
+			}
+		}
+
+		res, err := stmtUpd.ExecContext(ctx, pctCte, pctCap, pctDeuda, mCte, mCap, mDeuda, t.id)
+		if err != nil {
+			return 0, fmt.Errorf("error actualizando ingreso ID %d: %w", t.id, err)
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			actualizados++
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("error confirmando recálculo de ingresos: %w", err)
+	}
+
+	return actualizados, nil
+}
+
 // ObtenerFuentePredeterminadaIngresos retorna 'propia' si tiene datos, o 'formato_b' si solo Formato B tiene datos
 func (r *Repository) ObtenerFuentePredeterminadaIngresos(ctx context.Context) string {
 	var cntPropia, cntFB int

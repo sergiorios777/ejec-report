@@ -129,6 +129,7 @@ func (s *Server) RegistrarRutas(mux *http.ServeMux) error {
 	mux.HandleFunc("/ingresos/guardar", s.handleIngresosGuardar)
 	mux.HandleFunc("/ingresos/eliminar", s.handleIngresosEliminar)
 	mux.HandleFunc("/ingresos/reglas", s.handleIngresosReglas)
+	mux.HandleFunc("/ingresos/recalcular", s.handleIngresosRecalcular)
 	mux.HandleFunc("/ingresos/exportar", s.handleIngresosExportar)
 
 	// Endpoints del Módulo de Certificados

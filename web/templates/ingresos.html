@@ -457,6 +457,17 @@
                         onclick="abrirModalReglas()">
                     ⚙️ Porcentajes Distribución
                 </button>
+                <button type="button" 
+                        id="btn-recalcular-ingresos"
+                        disabled
+                        title="Ingrese un Rubro y un Tipo de Recurso (TR) en los filtros para habilitar el recálculo"
+                        style="background: #e2e8f0; color: #94a3b8; border: 1px solid #cbd5e1; margin: 0; font-size: 0.85rem; font-weight: 700; padding: 0.45rem 1rem; border-radius: 6px; cursor: not-allowed; transition: all 0.15s ease;"
+                        hx-post="/ingresos/recalcular"
+                        hx-include="#form-filtros-ingresos"
+                        hx-target="#mensaje-recalculo"
+                        hx-swap="innerHTML">
+                    🔄 Recalcular Distribución
+                </button>
             </div>
         </div>
 
@@ -524,12 +535,12 @@
 
                     <div class="filter-item">
                         <label for="f-rubro">Rubro</label>
-                        <input type="text" id="f-rubro" name="rubro" placeholder="ej. 07, 18" oninput="resetPaginaIngresos()">
+                        <input type="text" id="f-rubro" name="rubro" placeholder="ej. 07, 18" oninput="resetPaginaIngresos(); actualizarEstadoBotonRecalcular()">
                     </div>
 
                     <div class="filter-item">
                         <label for="f-tr">Tipo Recurso (TR)</label>
-                        <input type="text" id="f-tr" name="tipoRecurso" placeholder="ej. A, H, C" oninput="resetPaginaIngresos()">
+                        <input type="text" id="f-tr" name="tipoRecurso" placeholder="ej. A, H, C" oninput="resetPaginaIngresos(); actualizarEstadoBotonRecalcular()">
                     </div>
 
                     <div class="filter-item">
@@ -548,6 +559,9 @@
                 </div>
             </form>
         </div>
+
+        <!-- Contenedor de mensajes de recálculo de distribución -->
+        <div id="mensaje-recalculo"></div>
 
         <!-- Sección 3: Contenedor de la Tabla Detallada -->
         <section id="seccion-tabla" 
@@ -714,6 +728,32 @@
             if (pageInput) pageInput.value = '1';
         }
 
+        function actualizarEstadoBotonRecalcular() {
+            const btn = document.getElementById('btn-recalcular-ingresos');
+            const fRubro = document.getElementById('f-rubro');
+            const fTr = document.getElementById('f-tr');
+            if (!btn || !fRubro || !fTr) return;
+
+            const tieneRubro = fRubro.value.trim() !== '';
+            const tieneTr = fTr.value.trim() !== '';
+            const habilitado = tieneRubro && tieneTr;
+
+            btn.disabled = !habilitado;
+            if (habilitado) {
+                btn.style.background = '#7c3aed';
+                btn.style.color = '#ffffff';
+                btn.style.borderColor = '#6d28d9';
+                btn.style.cursor = 'pointer';
+                btn.title = 'Recalcular montos de distribución (Tipos A e I) para el Rubro y TR filtrados';
+            } else {
+                btn.style.background = '#e2e8f0';
+                btn.style.color = '#94a3b8';
+                btn.style.borderColor = '#cbd5e1';
+                btn.style.cursor = 'not-allowed';
+                btn.title = 'Ingrese un Rubro y un Tipo de Recurso (TR) en los filtros para habilitar el recálculo';
+            }
+        }
+
         function cambiarFuenteIngresos() {
             resetPaginaIngresos();
             htmx.trigger(document.body, 'reloadMatriz');
@@ -798,6 +838,7 @@
         // Cargar gráfico inicial tras arranque
         document.addEventListener('DOMContentLoaded', () => {
             actualizarGrafico();
+            actualizarEstadoBotonRecalcular();
         });
 
         document.body.addEventListener('reloadGrafico', () => {

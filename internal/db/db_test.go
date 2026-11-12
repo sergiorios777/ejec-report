@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"ejec-report/internal/ingresos"
 	"ejec-report/internal/parser"
 )
 
@@ -707,6 +708,130 @@ func TestFiltroConsultaEspecial(t *testing.T) {
 		t.Errorf("error filtro SecFunc '35': %+v, err: %v", pag7, err)
 	}
 }
+
+func TestRecalcularDistribucionIngresos(t *testing.T) {
+	tempDB := filepath.Join(t.TempDir(), "test_recalculo_ingresos.db")
+	database, err := Conectar(tempDB)
+	if err != nil {
+		t.Fatalf("error al conectar con SQLite: %v", err)
+	}
+	defer database.Close()
+
+	repo := NewRepository(database)
+	ctx := context.Background()
+
+	// Insertar tres registros con Rubro 07, TR A:
+	// 1. Tipo A (Asignación) - monto 1000.00 (inicialmente 100% capital)
+	// 2. Tipo I (Interés)    - monto 200.00  (inicialmente 100% capital)
+	// 3. Tipo S (Saldo de balance) - monto 500.00 (100% capital, NO debe modificarse)
+	items := []*ingresos.IngresoItem{
+		{
+			AnoEje:              "2026",
+			Mes:                 1,
+			TipoIngreso:         "A",
+			Rubro:               "07",
+			TipoRecurso:         "A",
+			Origen:              "CUT",
+			Fuente:              "propia",
+			MontoAutorizado:     1000.00,
+			MontoAcreditado:     1000.00,
+			PorcentajeCorriente: 0.0,
+			PorcentajeCapital:   100.0,
+			PorcentajeDeuda:     0.0,
+			MontoCorriente:      0.0,
+			MontoCapital:        1000.00,
+			MontoDeuda:          0.0,
+		},
+		{
+			AnoEje:              "2026",
+			Mes:                 1,
+			TipoIngreso:         "I",
+			Rubro:               "07",
+			TipoRecurso:         "A",
+			Origen:              "CUT",
+			Fuente:              "propia",
+			MontoAutorizado:     200.00,
+			MontoAcreditado:     200.00,
+			PorcentajeCorriente: 0.0,
+			PorcentajeCapital:   100.0,
+			PorcentajeDeuda:     0.0,
+			MontoCorriente:      0.0,
+			MontoCapital:        200.00,
+			MontoDeuda:          0.0,
+		},
+		{
+			AnoEje:              "2026",
+			Mes:                 1,
+			TipoIngreso:         "S",
+			Rubro:               "07",
+			TipoRecurso:         "A",
+			Origen:              "CUT",
+			Fuente:              "propia",
+			MontoAutorizado:     500.00,
+			MontoAcreditado:     500.00,
+			PorcentajeCorriente: 0.0,
+			PorcentajeCapital:   100.0,
+			PorcentajeDeuda:     0.0,
+			MontoCorriente:      0.0,
+			MontoCapital:        500.00,
+			MontoDeuda:          0.0,
+		},
+	}
+
+	for _, it := range items {
+		if err := repo.GuardarIngresoManual(ctx, it); err != nil {
+			t.Fatalf("error guardando ingreso manual: %v", err)
+		}
+	}
+
+	regla := &ingresos.ReglaDistribucion{
+		Rubro:               "07",
+		TipoRecurso:         "A",
+		PorcentajeCorriente: 80.0,
+		PorcentajeCapital:   15.0,
+		PorcentajeDeuda:     5.0,
+	}
+
+	actualizados, err := repo.RecalcularDistribucionIngresos(ctx, ingresos.FiltroIngresos{
+		Rubro:       "07",
+		TipoRecurso: "A",
+		Fuente:      "propia",
+	}, regla)
+	if err != nil {
+		t.Fatalf("error en RecalcularDistribucionIngresos: %v", err)
+	}
+	if actualizados != 2 {
+		t.Fatalf("se esperaban 2 registros actualizados (A e I), se actualizaron %d", actualizados)
+	}
+
+	// Verificar tipo A
+	itA, err := repo.ObtenerIngresoPorID(ctx, items[0].ID)
+	if err != nil {
+		t.Fatalf("error obteniendo itA: %v", err)
+	}
+	if itA.MontoCorriente != 800.00 || itA.MontoCapital != 150.00 || itA.MontoDeuda != 50.00 {
+		t.Errorf("itA montos inesperados: Cte=%.2f, Cap=%.2f, Deuda=%.2f", itA.MontoCorriente, itA.MontoCapital, itA.MontoDeuda)
+	}
+
+	// Verificar tipo I
+	itI, err := repo.ObtenerIngresoPorID(ctx, items[1].ID)
+	if err != nil {
+		t.Fatalf("error obteniendo itI: %v", err)
+	}
+	if itI.MontoCorriente != 160.00 || itI.MontoCapital != 30.00 || itI.MontoDeuda != 10.00 {
+		t.Errorf("itI montos inesperados: Cte=%.2f, Cap=%.2f, Deuda=%.2f", itI.MontoCorriente, itI.MontoCapital, itI.MontoDeuda)
+	}
+
+	// Verificar que tipo S (Saldo de balance) NO fue alterado
+	itS, err := repo.ObtenerIngresoPorID(ctx, items[2].ID)
+	if err != nil {
+		t.Fatalf("error obteniendo itS: %v", err)
+	}
+	if itS.PorcentajeCorriente != 0.0 || itS.PorcentajeCapital != 100.0 || itS.MontoCapital != 500.00 || itS.MontoCorriente != 0.0 {
+		t.Errorf("el registro de tipo S (Saldo de balance) no debía ser modificado: %+v", itS)
+	}
+}
+
 
 
 
