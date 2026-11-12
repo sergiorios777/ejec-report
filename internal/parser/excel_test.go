@@ -1047,6 +1047,103 @@ func TestNormalizarFecha(t *testing.T) {
 	}
 }
 
+func TestExclusionCerosTCYGS(t *testing.T) {
+	f := excelize.NewFile()
+	sheet := f.GetSheetName(0)
+
+	// Fila 8: Encabezados que incluyen Tipo Op con salto de línea como en SIAF real
+	f.SetCellValue(sheet, "A8", "Expediente SIAF")
+	f.SetCellValue(sheet, "B8", "Año Ejec")
+	f.SetCellValue(sheet, "G8", "Tipo\nOp.")
+	f.SetCellValue(sheet, "L8", "Fase")
+	f.SetCellValue(sheet, "R8", "RB")
+	f.SetCellValue(sheet, "Y8", "TR")
+	f.SetCellValue(sheet, "AH8", "Clasificación")
+	f.SetCellValue(sheet, "AI8", "Sec. Func.")
+	f.SetCellValue(sheet, "AR8", "Monto S/.")
+	f.SetCellValue(sheet, "AV8", "Est Registro")
+	f.SetCellValue(sheet, "BN8", "Estado Envío")
+
+	casos := []struct {
+		exp       string
+		tipoOp    string
+		clasif    string
+		monto     string
+		excluir   bool
+	}{
+		// TC con 0.0.0.0.0.0 -> Excluido
+		{"101", "TC", "0.0.0.0.0.0", "500.00", true},
+		// YG con 0.0.0.0.0.0 -> Excluido
+		{"102", "YG", "0.0.0.0.0.0", "600.00", true},
+		// S con 0.0.0.0.0.0 -> Excluido
+		{"103", "S", "0.0.0.0.0.0", "700.00", true},
+		// S con clasificador presupuestario normal -> Incluido
+		{"104", "S", "2.3.1.5.1.2", "800.00", false},
+		// N con clasificador presupuestario normal -> Incluido
+		{"105", "N", "2.3.1.5.1.2", "900.00", false},
+		// N con 0.0.0.0.0.0 (no es TC, YG ni S) -> Incluido
+		{"106", "N", "0.0.0.0.0.0", "150.00", false},
+	}
+
+	fila := 9
+	esperadoCompromiso := 0.0
+	for _, c := range casos {
+		f.SetCellValue(sheet, fmt.Sprintf("A%d", fila), c.exp)
+		f.SetCellValue(sheet, fmt.Sprintf("B%d", fila), "2026")
+		f.SetCellValue(sheet, fmt.Sprintf("G%d", fila), c.tipoOp)
+		f.SetCellValue(sheet, fmt.Sprintf("L%d", fila), "C")
+		f.SetCellValue(sheet, fmt.Sprintf("R%d", fila), "07")
+		f.SetCellValue(sheet, fmt.Sprintf("Y%d", fila), "00")
+		f.SetCellValue(sheet, fmt.Sprintf("AH%d", fila), c.clasif)
+		f.SetCellValue(sheet, fmt.Sprintf("AI%d", fila), "0001")
+		f.SetCellValue(sheet, fmt.Sprintf("AR%d", fila), c.monto)
+		f.SetCellValue(sheet, fmt.Sprintf("AV%d", fila), "A")
+		f.SetCellValue(sheet, fmt.Sprintf("BN%d", fila), "A")
+
+		if !c.excluir {
+			esperadoCompromiso += LimpiarMonto(c.monto)
+		}
+		fila++
+	}
+
+	var buf bytes.Buffer
+	if err := f.Write(&buf); err != nil {
+		t.Fatalf("error escribiendo buffer Excel: %v", err)
+	}
+
+	resumen, err := ProcesarFormatoA(&buf, "test_exclusion_ceros.xlsx")
+	if err != nil {
+		t.Fatalf("ProcesarFormatoA falló: %v", err)
+	}
+
+	// Verificar que los expedientes excluidos no existan en los ítems
+	for _, it := range resumen.Items {
+		if it.Expediente == "101" {
+			t.Errorf("El expediente 101 (TC, 0.0.0.0.0.0) debía ser excluido pero fue procesado")
+		}
+		if it.Expediente == "102" {
+			t.Errorf("El expediente 102 (YG, 0.0.0.0.0.0) debía ser excluido pero fue procesado")
+		}
+		if it.Expediente == "103" {
+			t.Errorf("El expediente 103 (S, 0.0.0.0.0.0) debía ser excluido pero fue procesado")
+		}
+	}
+
+	// Verificar detalles
+	for _, det := range resumen.Detalles {
+		if (det.TipoOperacion == "TC" || det.TipoOperacion == "YG" || det.TipoOperacion == "S") &&
+			(det.Clasificador == "0.0.0.0.0.0" || det.Generica == "0.0") {
+			t.Errorf("Detalle no debió procesarse: Exp=%s, TipoOp=%s, Clasif=%s", det.Expediente, det.TipoOperacion, det.Clasificador)
+		}
+	}
+
+	// Verificar total compromiso consolidado
+	if resumen.TotalCompromiso != esperadoCompromiso {
+		t.Errorf("TotalCompromiso esperado %.2f, obtenido %.2f", esperadoCompromiso, resumen.TotalCompromiso)
+	}
+}
+
+
 
 
 

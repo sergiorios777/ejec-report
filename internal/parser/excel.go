@@ -489,6 +489,17 @@ func ProcesarFormatoA(r io.Reader, nombreArchivo string) (*ResumenSIAF, error) {
 			continue
 		}
 
+		// Regla 4: Excluir operaciones sin clasificador o sin relevancia presupuestal de gasto:
+		// Clasificación "0.0.0.0.0.0" con Tipo Op. TC, YG o S
+		tipoOperacion := strings.TrimSpace(getCol(hm.ColTipoOperacion))
+		clasif := getCol(hm.ColClasif)
+		clasifNorm := strings.ReplaceAll(strings.TrimSpace(clasif), " ", "")
+		tipoOpUpper := strings.ToUpper(tipoOperacion)
+		if (tipoOpUpper == "TC" || tipoOpUpper == "YG" || tipoOpUpper == "S") &&
+			(clasifNorm == "0.0.0.0.0.0" || strings.HasPrefix(clasifNorm, "0.0.0") || ExtraerGenerica(clasif) == "0.0") {
+			continue
+		}
+
 		// Regla 3 (Ampliada): Si alguna fila tiene 'V' o 'F' en 'Estado Envío' o en 'Est Registro', registrar para marcar el Expediente SIAF
 		marcaV := strings.HasPrefix(estadoEnvio, "V") || strings.HasPrefix(estRegistro, "V")
 		marcaF := strings.HasPrefix(estadoEnvio, "F") || strings.HasPrefix(estRegistro, "F")
@@ -508,7 +519,6 @@ func ProcesarFormatoA(r io.Reader, nombreArchivo string) (*ResumenSIAF, error) {
 		fase := strings.ToUpper(getCol(hm.ColFase))
 		rubro := getCol(hm.ColRubro)
 		tipoRecurso := getCol(hm.ColTipoRecurso)
-		clasif := getCol(hm.ColClasif)
 		secFunc := NormalizarSecFunc(getCol(hm.ColSecFunc))
 		montoStr := getCol(hm.ColMonto)
 		monto := LimpiarMonto(montoStr)
@@ -564,7 +574,6 @@ func ProcesarFormatoA(r io.Reader, nombreArchivo string) (*ResumenSIAF, error) {
 			certSecNum, _ = strconv.Atoi(cleanCertSec)
 		}
 
-		tipoOperacion := strings.TrimSpace(getCol(hm.ColTipoOperacion))
 		rucProveedor := strings.TrimSpace(getCol(hm.ColProveedor))
 		nombreProveedor := strings.TrimSpace(getCol(hm.ColNombreProveedor))
 		prodPry := strings.TrimSpace(getCol(hm.ColProdPry))
