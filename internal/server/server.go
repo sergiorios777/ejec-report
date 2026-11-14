@@ -147,6 +147,7 @@ func (s *Server) RegistrarRutas(mux *http.ServeMux) error {
 	mux.HandleFunc("/flujo", s.handleFlujoIndex)
 	mux.HandleFunc("/flujo/tabla", s.handleFlujoTabla)
 	mux.HandleFunc("/flujo/exportar", s.handleFlujoExportar)
+	mux.HandleFunc("/flujo/exportar/pdf", s.handleFlujoExportarPDF)
 
 	// Endpoints de Carga Centralizada de Archivos
 	mux.HandleFunc("/carga", s.handleCargaIndex)

@@ -184,6 +184,26 @@
             border-color: #059669;
             color: white;
         }
+        .btn-export-pdf {
+            background-color: #e11d48;
+            border-color: #e11d48;
+            color: white;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.45rem 1rem;
+            border-radius: 6px;
+            text-decoration: none;
+            font-size: 0.85rem;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .btn-export-pdf:hover {
+            background-color: #be123c;
+            border-color: #be123c;
+            color: white;
+        }
         .seccion-banner {
             padding: 0.65rem 1rem;
             font-weight: 700;
@@ -248,12 +268,18 @@
                     <small style="color: #64748b;">Ajusta la fuente de ingresos (Propia vs Formato B), horizonte temporal, rubros, categorías y fase de gasto</small>
                 </div>
                 <!-- Sección 2: Botones de informes -->
-                <div style="display: flex; gap: 0.5rem; align-items: center;">
+                <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
                     <button type="button" 
                             id="btn-exportar-flujo" 
                             class="btn-export" 
                             onclick="exportarExcelFlujo()">
                         📥 Exportar a Excel
+                    </button>
+                    <button type="button" 
+                            id="btn-exportar-pdf-flujo" 
+                            class="btn-export-pdf" 
+                            onclick="exportarPDFFlujo()">
+                        📄 Exportar a PDF
                     </button>
                 </div>
             </div>
@@ -366,6 +392,12 @@
             const form = document.getElementById('form-filtros-flujo');
             const params = new URLSearchParams(new FormData(form)).toString();
             window.location.href = '/flujo/exportar?' + params;
+        }
+
+        function exportarPDFFlujo() {
+            const form = document.getElementById('form-filtros-flujo');
+            const params = new URLSearchParams(new FormData(form)).toString();
+            window.location.href = '/flujo/exportar/pdf?' + params;
         }
     </script>
 </body>

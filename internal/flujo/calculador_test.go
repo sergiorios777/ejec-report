@@ -286,3 +286,60 @@ func TestExportarMatrizFlujoExcel(t *testing.T) {
 		t.Fatalf("El archivo Excel generado es demasiado pequeño (%d bytes)", buf.Len())
 	}
 }
+
+func TestExportarMatrizFlujoPDF(t *testing.T) {
+	ingresos := []*db.ItemIngresoFlujo{
+		{
+			Mes:          0,
+			Rubro:        "08",
+			TipoRecurso:  "0",
+			NombreRubro:  "IMPUESTOS MUNICIPALES",
+			TipoIngreso:  "S",
+			EsProyectado: false,
+			Categoria:    "corriente",
+			Monto:        20000.0,
+		},
+		{
+			Mes:          1,
+			Rubro:        "08",
+			TipoRecurso:  "0",
+			NombreRubro:  "IMPUESTOS MUNICIPALES",
+			TipoIngreso:  "A",
+			EsProyectado: true,
+			Categoria:    "corriente",
+			Monto:        10000.0,
+		},
+	}
+	gastos := []*db.ItemGastoFlujo{
+		{
+			Mes:         1,
+			Rubro:       "08",
+			TipoRecurso: "0",
+			NombreRubro: "IMPUESTOS MUNICIPALES",
+			Categoria:   "corriente",
+			Fase:        "G",
+			Monto:       15000.0,
+		},
+	}
+
+	filtro := FiltroFlujo{
+		AnoEje:        "2026",
+		MesLimite:     1,
+		FaseGasto:     "G",
+		FuenteIngreso: "propia",
+	}
+
+	matriz := ConstruirMatrizFlujo(ingresos, gastos, filtro)
+	var buf bytes.Buffer
+	err := ExportarMatrizFlujoPDF(matriz, filtro, &buf)
+	if err != nil {
+		t.Fatalf("Error al exportar matriz a PDF: %v", err)
+	}
+
+	if buf.Len() < 1000 {
+		t.Fatalf("El archivo PDF generado es demasiado pequeño (%d bytes)", buf.Len())
+	}
+	if !bytes.HasPrefix(buf.Bytes(), []byte("%PDF-")) {
+		t.Fatalf("El contenido generado no tiene cabecera %%PDF- válida")
+	}
+}

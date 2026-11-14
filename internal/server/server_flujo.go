@@ -153,3 +153,27 @@ func (s *Server) handleFlujoExportar(w http.ResponseWriter, r *http.Request) {
 		log.Printf("[FLUJO] Error exportando Excel: %v", err)
 	}
 }
+
+// handleFlujoExportarPDF descarga el reporte de flujo de caja en formato PDF (A4 Horizontal)
+func (s *Server) handleFlujoExportarPDF(w http.ResponseWriter, r *http.Request) {
+	f := parseFiltroFlujo(r)
+	matriz, err := s.obtenerMatrizFlujo(r, &f)
+	if err != nil {
+		http.Error(w, "Error al generar datos para exportación PDF", http.StatusInternalServerError)
+		return
+	}
+
+	pdfBytes, err := flujo.GenerarMatrizFlujoPDF(matriz, f)
+	if err != nil {
+		log.Printf("[FLUJO] Error exportando PDF: %v", err)
+		http.Error(w, "Error al generar archivo PDF", http.StatusInternalServerError)
+		return
+	}
+
+	nombreArchivo := fmt.Sprintf("Flujo_Caja_%s_%s_Fase_%s.pdf", f.AnoEje, f.FuenteIngreso, f.FaseGasto)
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", nombreArchivo))
+	w.Header().Set("Content-Length", strconv.Itoa(len(pdfBytes)))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(pdfBytes)
+}
