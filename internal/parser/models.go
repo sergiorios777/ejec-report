@@ -1,6 +1,10 @@
 package parser
 
-import "strings"
+import (
+	"strings"
+
+	"ejec-report/internal/libroauxiliar"
+)
 
 // OperacionSIAF representa el registro consolidado por Expediente, Rubro, TR y Genérica
 type OperacionSIAF struct {
@@ -109,9 +113,10 @@ type ResumenSIAF struct {
 	RubrosDisponibles       []string         `json:"rubrosDisponibles"`
 	TiposRecursoDisponibles []string         `json:"tiposRecursoDisponibles"`
 	GenericasDisponibles    []string                 `json:"genericasDisponibles"`
-	Items                   []*OperacionSIAF         `json:"items"`
-	Detalles                []*DetalleOperacionSIAF  `json:"detalles"`
-	GastosMensuales         []*GastoMensualItem      `json:"gastosMensuales"`
+	Items                   []*OperacionSIAF                `json:"items"`
+	Detalles                []*DetalleOperacionSIAF         `json:"detalles"`
+	GastosMensuales         []*GastoMensualItem             `json:"gastosMensuales"`
+	MovimientosLibro        []*libroauxiliar.MovimientoSIAF `json:"movimientosLibro"`
 }
 
 // GastoMensualItem almacena la ejecución mensualizada agrupada para el flujo de caja

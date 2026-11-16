@@ -1,0 +1,129 @@
+<!-- Tarjetas de Resumen del Periodo Filtrado -->
+{{if .Reporte}}
+<div class="totals-filter-grid" style="margin-bottom: 1rem;">
+    <div class="total-box">
+        <div class="title">Total Registros</div>
+        <div class="amount">{{.Paginacion.TotalRegistros}}</div>
+    </div>
+    {{if .Reporte.TieneSaldoInicial}}
+    <div class="total-box">
+        <div class="title">Saldo Inicial (Mes Ant.)</div>
+        <div class="amount" style="color: #0f172a; font-weight: 800;">S/. {{formatoMoneda .Reporte.SaldoInicialMesAnterior}}</div>
+    </div>
+    {{end}}
+    <div class="total-box">
+        <div class="title">Total Ingresos (Fase R)</div>
+        <div class="amount" style="color: #0f172a; font-weight: 700;">S/. {{formatoMoneda .Reporte.TotalIngresos}}</div>
+        {{if gt .Reporte.CountSaldoBalance 0}}
+        <small style="color: #475569; font-size: 0.72rem; display: block; margin-top: 0.15rem;">
+            Incl. Saldo Balance 1.9: <strong>S/. {{formatoMoneda .Reporte.TotalIngresosSaldoBalance}}</strong> ({{.Reporte.CountSaldoBalance}} reg.)
+        </small>
+        {{end}}
+    </div>
+    <div class="total-box">
+        <div class="title">Total Salidas (Fase G)</div>
+        <div class="amount" style="color: #0f172a; font-weight: 700;">S/. {{formatoMoneda .Reporte.TotalSalidas}}</div>
+    </div>
+    <div class="total-box">
+        <div class="title">Saldo Final Acumulado</div>
+        <div class="amount" style="color: #0f172a; font-weight: 800;">S/. {{formatoMoneda .Reporte.SaldoFinal}}</div>
+        {{if gt .Reporte.CountEstadoDistintoA 0}}
+        <small style="color: #0f172a; font-size: 0.72rem; display: block; margin-top: 0.15rem;">
+            <strong>Registros Est. != A: {{.Reporte.CountEstadoDistintoA}}</strong>
+        </small>
+        {{end}}
+    </div>
+</div>
+{{end}}
+
+<!-- Tabla Paginada (100 registros por vez) -->
+<div class="table-container">
+    <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1.25rem; background: #ffffff; border-bottom: 1px solid #cbd5e1; flex-wrap: wrap; gap: 0.5rem;">
+        <div>
+            <span style="font-weight: 700; color: #0f172a; font-size: 0.9rem;">
+                Movimientos del Libro Auxiliar SIAF
+            </span>
+            {{if gt .Paginacion.TotalRegistros 0}}
+            <span style="color: #475569; font-size: 0.82rem; margin-left: 0.5rem;">
+                (Mostrando {{.Paginacion.Desde}} al {{.Paginacion.Hasta}} de {{.Paginacion.TotalRegistros}})
+            </span>
+            {{end}}
+        </div>
+        <div style="font-size: 0.8rem; color: #475569; font-weight: 600;">
+            Página {{.Paginacion.PaginaActual}} de {{.Paginacion.TotalPaginas}}
+        </div>
+    </div>
+
+    <table style="font-size: 0.82rem; color: #000000;">
+        <thead>
+            <tr style="border-bottom: 2px solid #000000; background: #f8fafc;">
+                <th class="text-center" style="color: #000000; font-weight: 800;">N° Orden</th>
+                <th class="text-center" style="color: #000000; font-weight: 800;">Fecha</th>
+                <th class="text-center" style="color: #000000; font-weight: 800;">Exp. SIAF</th>
+                <th class="text-center" style="color: #000000; font-weight: 800;">Cuenta SIAF</th>
+                <th class="text-center" style="color: #000000; font-weight: 800;">RB / TR</th>
+                <th class="text-center" style="color: #000000; font-weight: 800;">Clasificador</th>
+                <th class="text-center" style="color: #000000; font-weight: 800;">Tipo de Giro</th>
+                <th style="color: #000000; font-weight: 800; min-width: 280px;">Detalle (Doc. B / Proveedor / Beneficiario)</th>
+                <th class="text-right" style="color: #000000; font-weight: 800;">Ingreso (S/.)</th>
+                <th class="text-right" style="color: #000000; font-weight: 800;">Salida (S/.)</th>
+                <th class="text-right" style="color: #000000; font-weight: 800;">Saldo (S/.)</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range .Items}}
+            <tr style="{{if .DebeResaltarNegrita}}font-weight: 700;{{else}}font-weight: 400;{{end}} color: #000000;">
+                <td class="text-center" style="font-weight: inherit; color: #000000;">{{.NumeroOrden}}</td>
+                <td class="text-center" style="font-weight: inherit; color: #000000; white-space: nowrap;">{{.Fecha}}</td>
+                <td class="text-center" style="font-weight: inherit; color: #000000; white-space: nowrap;">{{if .Expediente}}{{.Expediente}}{{else}}-{{end}}</td>
+                <td class="text-center" style="font-weight: inherit; color: #000000; white-space: nowrap;">{{if .CuentaSIAF}}{{.CuentaSIAF}}{{else}}-{{end}}</td>
+                <td class="text-center" style="font-weight: inherit; color: #000000; white-space: nowrap;">{{if .RubroTR}}{{.RubroTR}}{{else}}-{{end}}</td>
+                <td class="text-center" style="font-weight: inherit; color: #000000; white-space: nowrap;">{{if .Clasificador}}{{.Clasificador}}{{else}}-{{end}}</td>
+                <td class="text-center" style="font-weight: inherit; color: #000000; white-space: nowrap;">
+                    {{if .TipoGiro}}{{.TipoGiro}}{{else}}-{{end}}{{if .EsEstadoDistintoA}} (Est:{{.EstRegistro}}){{end}}
+                </td>
+                <td style="font-weight: inherit; color: #000000; white-space: pre-line; line-height: 1.35;">{{.DetalleFormateado}}</td>
+                <td class="text-right" style="font-weight: inherit; color: #000000; white-space: nowrap;">{{formatoMoneda .Ingreso}}</td>
+                <td class="text-right" style="font-weight: inherit; color: #000000; white-space: nowrap;">{{formatoMoneda .Salida}}</td>
+                <td class="text-right" style="font-weight: inherit; color: #000000; white-space: nowrap;">{{formatoMoneda .Saldo}}</td>
+            </tr>
+            {{else}}
+            <tr>
+                <td colspan="11" style="text-align: center; color: #64748b; padding: 2.5rem;">
+                    No se encontraron movimientos en el Libro Auxiliar SIAF para los filtros seleccionados.
+                </td>
+            </tr>
+            {{end}}
+        </tbody>
+        {{if and .Reporte (gt .Paginacion.TotalRegistros 0)}}
+        <tfoot>
+            <tr style="background: #f8fafc; font-weight: 800; color: #000000; border-top: 2px solid #000000; border-bottom: 3px double #000000;">
+                <td colspan="8" style="text-align: right; text-transform: uppercase; color: #000000; font-weight: 800;">
+                    Total General del Periodo (S/.)
+                </td>
+                <td class="text-right" style="color: #000000; font-weight: 800; white-space: nowrap;">{{formatoMoneda .Reporte.TotalIngresos}}</td>
+                <td class="text-right" style="color: #000000; font-weight: 800; white-space: nowrap;">{{formatoMoneda .Reporte.TotalSalidas}}</td>
+                <td class="text-right" style="color: #000000; font-weight: 800; white-space: nowrap;">{{formatoMoneda .Reporte.SaldoFinal}}</td>
+            </tr>
+        </tfoot>
+        {{end}}
+    </table>
+</div>
+
+<!-- Barra de Paginación -->
+{{if gt .Paginacion.TotalPaginas 1}}
+<div class="pagination-bar">
+    <div class="page-info">
+        Mostrando {{.Paginacion.Desde}} - {{.Paginacion.Hasta}} de {{.Paginacion.TotalRegistros}} registros
+    </div>
+    <div class="pagination-controls">
+        <button type="button" class="btn-page" {{if not .Paginacion.TienePrev}}disabled{{end}} onclick="cambiarPaginaLibroAuxiliar({{.Paginacion.PrevPagina}})">
+            ◀ Anterior
+        </button>
+        <span class="page-info">Página {{.Paginacion.PaginaActual}} de {{.Paginacion.TotalPaginas}}</span>
+        <button type="button" class="btn-page" {{if not .Paginacion.TieneNext}}disabled{{end}} onclick="cambiarPaginaLibroAuxiliar({{.Paginacion.NextPagina}})">
+            Siguiente ▶
+        </button>
+    </div>
+</div>
+{{end}}

@@ -1,9 +1,11 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"io"
 	"log"
 	"net/http"
 	"strconv"
@@ -72,7 +74,16 @@ func (s *Server) handleIngresosUpload(w http.ResponseWriter, r *http.Request) {
 		log.Printf("[DB ERROR] Error obteniendo reglas de distribución: %v", err)
 	}
 
-	items, err := ingresos.ProcesarArchivoIngresos(file, header.Filename, catMapa, reglasMapa)
+	rawBytes, err := io.ReadAll(file)
+	if err != nil {
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprintf(w, `<div style="background:#fee2e2;border:1px solid #f87171;color:#b91c1c;padding:1rem;border-radius:8px;">
+			<strong>Error al leer archivo:</strong> %s
+		</div>`, template.HTMLEscapeString(err.Error()))
+		return
+	}
+
+	items, err := ingresos.ProcesarArchivoIngresos(bytes.NewReader(rawBytes), header.Filename, catMapa, reglasMapa)
 	if err != nil {
 		log.Printf("[UPLOAD ERROR] Error procesando archivo de ingresos: %v", err)
 		w.WriteHeader(http.StatusOK)
@@ -97,6 +108,9 @@ func (s *Server) handleIngresosUpload(w http.ResponseWriter, r *http.Request) {
 	if len(items) > 0 && items[0].Fuente == "formato_b" {
 		moduloLog = "ingresos_formato_b"
 		etiquetaFuente = "Formato B (SIAF)"
+		if movsLibro, errMovs := ingresos.ExtraerMovimientosFormatoB(bytes.NewReader(rawBytes)); errMovs == nil && len(movsLibro) > 0 {
+			_, _ = s.repo.GuardarMovimientosLibroFormatoB(ctx, movsLibro, modo)
+		}
 	}
 	_ = s.repo.RegistrarCarga(ctx, moduloLog, header.Filename, guardados, "OK", "")
 
@@ -155,7 +169,16 @@ func (s *Server) handleIngresosUploadFormatoB(w http.ResponseWriter, r *http.Req
 		log.Printf("[DB ERROR] Error obteniendo reglas de distribución para Formato B: %v", err)
 	}
 
-	items, err := ingresos.ProcesarArchivoFormatoB(file, reglasMapa)
+	rawBytes, err := io.ReadAll(file)
+	if err != nil {
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprintf(w, `<div style="background:#fee2e2;border:1px solid #f87171;color:#b91c1c;padding:1rem;border-radius:8px;">
+			<strong>Error al leer archivo Formato B:</strong> %s
+		</div>`, template.HTMLEscapeString(err.Error()))
+		return
+	}
+
+	items, err := ingresos.ProcesarArchivoFormatoB(bytes.NewReader(rawBytes), reglasMapa)
 	if err != nil {
 		log.Printf("[UPLOAD ERROR] Error procesando Formato B SIAF: %v", err)
 		w.WriteHeader(http.StatusOK)
@@ -173,6 +196,12 @@ func (s *Server) handleIngresosUploadFormatoB(w http.ResponseWriter, r *http.Req
 			<strong>Error al persistir Formato B en base de datos:</strong> %s
 		</div>`, template.HTMLEscapeString(err.Error()))
 		return
+	}
+
+	if movsLibro, errMovs := ingresos.ExtraerMovimientosFormatoB(bytes.NewReader(rawBytes)); errMovs == nil && len(movsLibro) > 0 {
+		if _, errSave := s.repo.GuardarMovimientosLibroFormatoB(ctx, movsLibro, modo); errSave != nil {
+			log.Printf("[DB ERROR] Error guardando movimientos Formato B en Libro Auxiliar: %v", errSave)
+		}
 	}
 
 	_ = s.repo.RegistrarCarga(ctx, "ingresos_formato_b", header.Filename, guardados, "OK", "")

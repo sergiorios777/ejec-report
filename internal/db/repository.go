@@ -43,6 +43,9 @@ func (r *Repository) GuardarResumen(ctx context.Context, resumen *parser.Resumen
 	if _, err := tx.ExecContext(ctx, "DELETE FROM gastos_mensuales"); err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM libro_auxiliar_movimientos WHERE fuente = 'formato_a'"); err != nil {
+		return err
+	}
 
 	// Insertar metadatos
 	_, err = tx.ExecContext(ctx, `
@@ -155,6 +158,13 @@ func (r *Repository) GuardarResumen(ctx context.Context, resumen *parser.Resumen
 		}
 	}
 
+	// Inserción de movimientos de giro (Fase G) para el Libro Auxiliar SIAF
+	if len(resumen.MovimientosLibro) > 0 {
+		if err := insertarMovimientosLibroTx(ctx, tx, resumen.MovimientosLibro); err != nil {
+			return fmt.Errorf("error insertando movimientos de Libro Auxiliar (Formato A): %w", err)
+		}
+	}
+
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("error al confirmar transacción: %w", err)
 	}
@@ -181,6 +191,9 @@ func (r *Repository) LimpiarBD(ctx context.Context) error {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM gastos_mensuales"); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM libro_auxiliar_movimientos WHERE fuente = 'formato_a'"); err != nil {
 		return err
 	}
 

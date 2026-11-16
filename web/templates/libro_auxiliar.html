@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SIAF - Módulo Libro Auxiliar</title>
+    <link rel="stylesheet" href="/static/css/pico.min.css">
+    <link rel="stylesheet" href="/static/css/app.css">
+    <script src="/static/js/htmx.min.js"></script>
+</head>
+
+<body>
+    <div class="app-wrapper">
+        {{template "topbar" .}}
+
+        <div class="app-container">
+            {{template "sidebar" .}}
+
+            <main class="app-content">
+                <div class="page-header-box" style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
+                    <div>
+                        <h2>📒 Módulo Libro Auxiliar SIAF</h2>
+                        <p>Consulta interactiva y paginada de los movimientos cronológicos de ingresos (Formato B - Fase R) y gastos (Formato A - Fase G), con saldos acumulados continuos y exportación en vivo.</p>
+                    </div>
+                    <div id="indicador-carga-libro" class="htmx-indicator" style="align-self: center; color: #0284c7; font-weight: 700; font-size: 0.85rem;">
+                        ⏳ Actualizando resultados...
+                    </div>
+                </div>
+
+                <!-- Formulario de Filtros en Vivo y Exportación -->
+                <form id="form-modulo-libro-auxiliar"
+                      method="GET"
+                      hx-get="/libro-auxiliar/tabla"
+                      hx-target="#contenedor-tabla-libro"
+                      hx-indicator="#indicador-carga-libro"
+                      hx-trigger="change from:select, keyup changed delay:350ms from:input[type='text']">
+
+                    <input type="hidden" name="page" id="input-page-libro" value="1">
+
+                    <!-- Bloque 1: Filtros del Libro Auxiliar -->
+                    <div class="content-card">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.75rem; flex-wrap: wrap; gap: 0.75rem;">
+                            <h3 style="margin: 0; font-size: 1.05rem; font-weight: 700; color: #0f172a;">
+                                🔍 Filtros del Libro Auxiliar SIAF
+                            </h3>
+
+                            <!-- Botones de Exportación en Vivo + Restablecer -->
+                            <div style="display: flex; gap: 0.65rem; align-items: center; flex-wrap: wrap;">
+                                <button type="button" onclick="window.location.href='/libro-auxiliar';" style="background: none; border: none; color: #64748b; font-size: 0.8rem; cursor: pointer; text-decoration: underline; margin-right: 0.5rem;">
+                                    Restablecer filtros (Mes actual)
+                                </button>
+
+                                <button type="button" onclick="exportarLibroAuxiliar('/libro-auxiliar/exportar/excel', false)" class="btn-export-excel" style="padding: 0.45rem 0.9rem; font-size: 0.82rem;">
+                                    <span>📗</span>
+                                    <span>Exportar Excel (.xlsx)</span>
+                                </button>
+
+                                <button type="button" onclick="exportarLibroAuxiliar('/libro-auxiliar/exportar/pdf', true)" class="btn-export-pdf" style="padding: 0.45rem 0.9rem; font-size: 0.82rem;">
+                                    <span>📕</span>
+                                    <span>Exportar PDF (.pdf)</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Fila 1: Año Fiscal, Mes de Ejecución, Rubro, Tipo de Recurso, Cuenta SIAF -->
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 1rem;">
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Año Fiscal:</label>
+                                <select name="ano" id="filtro-ano" onchange="document.getElementById('input-page-libro').value='1';" style="font-size: 0.85rem; margin: 0;">
+                                    <option value="todos" {{if eq $.AnoSeleccionado "todos"}}selected{{end}}>-- Todos los Años --</option>
+                                    {{range .Anos}}
+                                        <option value="{{.}}" {{if eq . $.AnoSeleccionado}}selected{{end}}>Año {{.}}</option>
+                                    {{end}}
+                                </select>
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Mes de Ejecución:</label>
+                                <select name="mes" id="filtro-mes" onchange="document.getElementById('input-page-libro').value='1';" style="font-size: 0.85rem; margin: 0;">
+                                    <option value="0" {{if eq $.MesSeleccionado 0}}selected{{end}}>-- Todos los Meses --</option>
+                                    {{range .Meses}}
+                                        <option value="{{.Numero}}" {{if eq .Numero $.MesSeleccionado}}selected{{end}}>{{.Numero}} - {{.Nombre}}</option>
+                                    {{end}}
+                                </select>
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Rubro (RB):</label>
+                                <select name="rubro" onchange="document.getElementById('input-page-libro').value='1';" style="font-size: 0.85rem; margin: 0;">
+                                    <option value="">-- Todos los Rubros --</option>
+                                    {{range .Rubros}}
+                                        <option value="{{.}}">Rubro {{.}}</option>
+                                    {{end}}
+                                </select>
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Tipo de Recurso (TR):</label>
+                                <select name="tipoRecurso" onchange="document.getElementById('input-page-libro').value='1';" style="font-size: 0.85rem; margin: 0;">
+                                    <option value="">-- Todos los TR --</option>
+                                    {{range .TiposRecurso}}
+                                        <option value="{{.}}">TR {{.}}</option>
+                                    {{end}}
+                                </select>
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Cuenta SIAF (Año-Bnc-Cta):</label>
+                                <select name="cuentaSiaf" onchange="document.getElementById('input-page-libro').value='1';" style="font-size: 0.85rem; margin: 0;">
+                                    <option value="">-- Todas las Cuentas SIAF --</option>
+                                    {{range .CuentasSIAF}}
+                                        <option value="{{.}}">{{.}}</option>
+                                    {{end}}
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Fila 2: Clasificador de Ingreso, Clasificador de Gasto, Expediente SIAF, Texto del Detalle, Modo de Visualización -->
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem; margin-top: 1rem;">
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Clasificador de Ingreso:</label>
+                                <input type="text" name="clasifIngreso" oninput="document.getElementById('input-page-libro').value='1';" placeholder="Ej. 1.1.2.1, 1.9 o 0.0.0.0.0.0" style="font-size: 0.85rem; margin: 0;">
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Clasificador de Gasto:</label>
+                                <input type="text" name="clasifGasto" oninput="document.getElementById('input-page-libro').value='1';" placeholder="Ej. 2.3.2.9.1.1 o 0.0.0.0.0.0" style="font-size: 0.85rem; margin: 0;">
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Expediente SIAF Asociado:</label>
+                                <input type="text" name="expediente" oninput="document.getElementById('input-page-libro').value='1';" placeholder="Ej. 7 o varios: 7, 8, 1482" style="font-size: 0.85rem; margin: 0;">
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Texto del Detalle:</label>
+                                <input type="text" name="detalle" oninput="document.getElementById('input-page-libro').value='1';" placeholder="Doc. B, RUC o Beneficiario (ej. MDP)" style="font-size: 0.85rem; margin: 0;">
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Modo de Visualización:</label>
+                                <select name="modo" id="filtro-modo" onchange="document.getElementById('input-page-libro').value='1';" style="font-size: 0.85rem; margin: 0;">
+                                    <option value="detallado" selected>Detallado por clasificador</option>
+                                    <option value="consolidado">Consolidado por Documento B</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+
+                <!-- Contenedor de Tabla Paginada (100 registros por vez) -->
+                <div id="contenedor-tabla-libro">
+                    {{if .Resultado}}
+                        {{template "libro_auxiliar_tabla.html" .Resultado}}
+                    {{end}}
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script>
+        function cambiarPaginaLibroAuxiliar(nuevaPagina) {
+            const pageInput = document.getElementById('input-page-libro');
+            const form = document.getElementById('form-modulo-libro-auxiliar');
+            if (pageInput && form) {
+                pageInput.value = nuevaPagina;
+                htmx.trigger(form, 'submit');
+            }
+        }
+
+        function exportarLibroAuxiliar(baseUrl, enNuevaPestana) {
+            const form = document.getElementById('form-modulo-libro-auxiliar');
+            if (!form) return;
+            const params = new URLSearchParams(new FormData(form));
+            params.delete('page');
+            const url = baseUrl + '?' + params.toString();
+            if (enNuevaPestana) {
+                window.open(url, '_blank');
+            } else {
+                window.location.href = url;
+            }
+        }
+    </script>
+</body>
+
+</html>

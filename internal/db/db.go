@@ -230,6 +230,45 @@ func (db *DB) migrar() error {
 		mensaje_error TEXT NOT NULL DEFAULT ''
 	);
 	CREATE INDEX IF NOT EXISTS idx_reg_cargas_mod ON registro_cargas(modulo, fecha_carga DESC);
+
+	CREATE TABLE IF NOT EXISTS libro_auxiliar_movimientos (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		fuente TEXT NOT NULL CHECK (fuente IN ('formato_a', 'formato_b')),
+		tipo_movimiento TEXT NOT NULL CHECK (tipo_movimiento IN ('I', 'G')),
+		ano_eje TEXT NOT NULL,
+		mes INTEGER NOT NULL DEFAULT 0,
+		fecha_doc_b TEXT NOT NULL DEFAULT '',
+		expediente TEXT NOT NULL DEFAULT '',
+		fase TEXT NOT NULL DEFAULT '',
+		secuencia TEXT NOT NULL DEFAULT '',
+		correlativo TEXT NOT NULL DEFAULT '',
+		tipo_operacion TEXT NOT NULL DEFAULT '',
+		tipo_giro TEXT NOT NULL DEFAULT '',
+		rubro TEXT NOT NULL DEFAULT '',
+		tipo_recurso TEXT NOT NULL DEFAULT '',
+		clasificador TEXT NOT NULL DEFAULT '',
+		generica TEXT NOT NULL DEFAULT '',
+		ano_cta TEXT NOT NULL DEFAULT '',
+		bnc TEXT NOT NULL DEFAULT '',
+		cta TEXT NOT NULL DEFAULT '',
+		cuenta_siaf TEXT NOT NULL DEFAULT '',
+		cod_doc_b TEXT NOT NULL DEFAULT '',
+		num_doc_b TEXT NOT NULL DEFAULT '',
+		ruc_proveedor TEXT NOT NULL DEFAULT '',
+		nombre_beneficiario TEXT NOT NULL DEFAULT '',
+		detalle TEXT NOT NULL DEFAULT '',
+		monto REAL NOT NULL DEFAULT 0.0,
+		est_registro TEXT NOT NULL DEFAULT 'A',
+		estado_envio TEXT NOT NULL DEFAULT '',
+		es_saldo_balance INTEGER NOT NULL DEFAULT 0,
+		es_sin_clasificador INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE INDEX IF NOT EXISTS idx_lam_ano_mes ON libro_auxiliar_movimientos(ano_eje, mes);
+	CREATE INDEX IF NOT EXISTS idx_lam_fecha ON libro_auxiliar_movimientos(ano_eje, fecha_doc_b);
+	CREATE INDEX IF NOT EXISTS idx_lam_rb_tr ON libro_auxiliar_movimientos(ano_eje, rubro, tipo_recurso);
+	CREATE INDEX IF NOT EXISTS idx_lam_cta ON libro_auxiliar_movimientos(ano_eje, cuenta_siaf);
+	CREATE INDEX IF NOT EXISTS idx_lam_exp ON libro_auxiliar_movimientos(ano_eje, expediente);
+	CREATE INDEX IF NOT EXISTS idx_lam_fuente ON libro_auxiliar_movimientos(fuente, ano_eje);
 	`
 	if _, err := db.Exec(schema); err != nil {
 		return err
@@ -283,6 +322,7 @@ func (db *DB) migrar() error {
 	_, _ = db.Exec("CREATE INDEX IF NOT EXISTS idx_cert_mef_clasif ON certificados_mef(ano_eje, clasificador)")
 	_, _ = db.Exec("UPDATE certificados_mef SET sec_func = printf('%04d', CAST(sec_func AS INTEGER)) WHERE sec_func != '' AND CAST(sec_func AS INTEGER) > 0 AND length(sec_func) < 4")
 	_, _ = db.Exec("UPDATE operaciones_detalle SET sec_func = printf('%04d', CAST(sec_func AS INTEGER)) WHERE sec_func != '' AND CAST(sec_func AS INTEGER) > 0 AND length(sec_func) < 4")
+	_, _ = db.Exec("UPDATE libro_auxiliar_movimientos SET detalle = REPLACE(detalle, ' | ', char(10)) WHERE detalle LIKE '% | %'")
 
 	// Sembrado de catálogo oficial de Recursos MEF vs TR SIAF
 	seedCat := `

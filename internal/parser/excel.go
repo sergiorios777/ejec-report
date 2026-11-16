@@ -10,28 +10,40 @@ import (
 	"strings"
 	"time"
 
+	"ejec-report/internal/libroauxiliar"
+
 	"github.com/xuri/excelize/v2"
 )
 
 // HeaderMap guarda los índices de columnas basados en el texto del encabezado
 type HeaderMap struct {
-	ColExpediente  int
-	ColAnoEje      int
-	ColFase        int
-	ColRubro       int
-	ColTipoRecurso int
-	ColClasif      int
-	ColSecFunc     int
-	ColMonto       int
-	ColEstRegistro         int
-	ColEstadoEnvio         int
-	ColCertificado         int
+	ColExpediente           int
+	ColAnoEje               int
+	ColFase                 int
+	ColSecuencia            int
+	ColCorrelativo          int
+	ColRubro                int
+	ColTipoRecurso          int
+	ColClasif               int
+	ColSecFunc              int
+	ColMonto                int
+	ColEstRegistro          int
+	ColEstadoEnvio          int
+	ColCertificado          int
 	ColCertificadoSecuencia int
-	ColTipoOperacion       int
+	ColTipoOperacion        int
 	ColProveedor            int
 	ColNombreProveedor      int
 	ColCodDoc               int
 	ColNumDoc               int
+	ColAnoCta               int
+	ColBnc                  int
+	ColCta                  int
+	ColTipoGiro             int
+	ColCodDocB              int
+	ColNumDocB              int
+	ColNombreBeneficiario   int
+	ColFechaDocB            int
 	ColAnoProceso           int
 	ColMesProceso           int
 	ColDiaProceso           int
@@ -182,6 +194,8 @@ func detectarEncabezados(cols []string) (*HeaderMap, bool) {
 		ColExpediente:           -1,
 		ColAnoEje:               -1,
 		ColFase:                 -1,
+		ColSecuencia:            -1,
+		ColCorrelativo:          -1,
 		ColRubro:                -1,
 		ColTipoRecurso:          -1,
 		ColClasif:               -1,
@@ -196,6 +210,14 @@ func detectarEncabezados(cols []string) (*HeaderMap, bool) {
 		ColNombreProveedor:      -1,
 		ColCodDoc:               -1,
 		ColNumDoc:               -1,
+		ColAnoCta:               -1,
+		ColBnc:                  -1,
+		ColCta:                  -1,
+		ColTipoGiro:             -1,
+		ColCodDocB:              -1,
+		ColNumDocB:              -1,
+		ColNombreBeneficiario:   -1,
+		ColFechaDocB:            -1,
 		ColAnoProceso:           -1,
 		ColMesProceso:           -1,
 		ColDiaProceso:           -1,
@@ -216,6 +238,8 @@ func detectarEncabezados(cols []string) (*HeaderMap, bool) {
 		case (strings.Contains(norm, "AÑO") || strings.Contains(norm, "ANO")) && (strings.Contains(norm, "EJEC") || strings.Contains(norm, "EJE")) || norm == "AÑO" || norm == "ANO":
 			if hm.ColAnoEje == -1 {
 				hm.ColAnoEje = i
+			} else if (norm == "AÑO" || norm == "ANO") && hm.ColAnoCta == -1 {
+				hm.ColAnoCta = i
 			}
 		case strings.Contains(norm, "TIPO OP.") || strings.Contains(norm, "TIPO OP") || strings.Contains(norm, "TIPO OPERACION") || strings.Contains(norm, "TIPO OPERACIÓN"):
 			if hm.ColTipoOperacion == -1 {
@@ -225,6 +249,14 @@ func detectarEncabezados(cols []string) (*HeaderMap, bool) {
 			if hm.ColFase == -1 {
 				hm.ColFase = i
 			}
+		case norm == "SUB REG." || norm == "SUB REG" || norm == "SECUENCIA":
+			if hm.ColSecuencia == -1 {
+				hm.ColSecuencia = i
+			}
+		case norm == "CORR." || norm == "CORR" || norm == "CORRELATIVO":
+			if hm.ColCorrelativo == -1 {
+				hm.ColCorrelativo = i
+			}
 		case norm == "RB" || norm == "RUBRO" || strings.HasPrefix(norm, "RUBRO") || strings.HasPrefix(norm, "RB "):
 			if hm.ColRubro == -1 {
 				hm.ColRubro = i
@@ -232,6 +264,18 @@ func detectarEncabezados(cols []string) (*HeaderMap, bool) {
 		case norm == "TR" || strings.Contains(norm, "RECURSO") || strings.HasPrefix(norm, "TR "):
 			if hm.ColTipoRecurso == -1 {
 				hm.ColTipoRecurso = i
+			}
+		case norm == "BNC" || norm == "BANCO":
+			if hm.ColBnc == -1 {
+				hm.ColBnc = i
+			}
+		case norm == "CTA." || norm == "CTA" || norm == "CUENTA":
+			if hm.ColCta == -1 {
+				hm.ColCta = i
+			}
+		case strings.Contains(norm, "BENEFICIARI"):
+			if hm.ColNombreBeneficiario == -1 {
+				hm.ColNombreBeneficiario = i
 			}
 		case strings.Contains(norm, "NOMBRE PROVEEDOR") || strings.Contains(norm, "RAZON SOCIAL") || strings.Contains(norm, "RAZÓN SOCIAL"):
 			if hm.ColNombreProveedor == -1 {
@@ -248,6 +292,22 @@ func detectarEncabezados(cols []string) (*HeaderMap, bool) {
 		case strings.Contains(norm, "SEC. FUNC") || strings.Contains(norm, "SEC.FUNC") || strings.Contains(norm, "SECUENCIA FUNCIONAL") || strings.Contains(norm, "SEC FUNC"):
 			if hm.ColSecFunc == -1 {
 				hm.ColSecFunc = i
+			}
+		case strings.Contains(norm, "TIPO GIRO") || strings.Contains(norm, "TIPO DE GIRO"):
+			if hm.ColTipoGiro == -1 {
+				hm.ColTipoGiro = i
+			}
+		case strings.Contains(norm, "COD") && (strings.Contains(norm, "DOC. B") || strings.Contains(norm, "DOC B")):
+			if hm.ColCodDocB == -1 {
+				hm.ColCodDocB = i
+			}
+		case strings.Contains(norm, "NUM") && (strings.Contains(norm, "DOC. B") || strings.Contains(norm, "DOC B")):
+			if hm.ColNumDocB == -1 {
+				hm.ColNumDocB = i
+			}
+		case strings.Contains(norm, "FECHA") && (strings.Contains(norm, "DOC. B") || strings.Contains(norm, "DOC B")):
+			if hm.ColFechaDocB == -1 {
+				hm.ColFechaDocB = i
 			}
 		case strings.Contains(norm, "MONTO S") || strings.Contains(norm, "MONTO (S") || strings.Contains(norm, "MONTO SOLES"):
 			if hm.ColMonto == -1 {
@@ -311,6 +371,12 @@ func detectarEncabezados(cols []string) (*HeaderMap, bool) {
 		if hm.ColTipoOperacion == -1 && len(cols) > 6 {
 			hm.ColTipoOperacion = 6
 		}
+		if hm.ColSecuencia == -1 && len(cols) > 12 {
+			hm.ColSecuencia = 12
+		}
+		if hm.ColCorrelativo == -1 && len(cols) > 13 {
+			hm.ColCorrelativo = 13
+		}
 		if hm.ColRubro == -1 && len(cols) > 17 {
 			hm.ColRubro = 17
 		}
@@ -323,6 +389,15 @@ func detectarEncabezados(cols []string) (*HeaderMap, bool) {
 		if hm.ColTipoRecurso == -1 && len(cols) > 24 {
 			hm.ColTipoRecurso = 24
 		}
+		if hm.ColAnoCta == -1 && len(cols) > 26 {
+			hm.ColAnoCta = 26
+		}
+		if hm.ColBnc == -1 && len(cols) > 27 {
+			hm.ColBnc = 27
+		}
+		if hm.ColCta == -1 && len(cols) > 28 {
+			hm.ColCta = 28
+		}
 		if hm.ColProveedor == -1 && len(cols) > 30 {
 			hm.ColProveedor = 30
 		}
@@ -334,6 +409,21 @@ func detectarEncabezados(cols []string) (*HeaderMap, bool) {
 		}
 		if hm.ColSecFunc == -1 && len(cols) > 34 {
 			hm.ColSecFunc = 34
+		}
+		if hm.ColTipoGiro == -1 && len(cols) > 35 {
+			hm.ColTipoGiro = 35
+		}
+		if hm.ColCodDocB == -1 && len(cols) > 36 {
+			hm.ColCodDocB = 36
+		}
+		if hm.ColNumDocB == -1 && len(cols) > 37 {
+			hm.ColNumDocB = 37
+		}
+		if hm.ColNombreBeneficiario == -1 && len(cols) > 38 {
+			hm.ColNombreBeneficiario = 38
+		}
+		if hm.ColFechaDocB == -1 && len(cols) > 39 {
+			hm.ColFechaDocB = 39
 		}
 		if hm.ColMonto == -1 && len(cols) > 43 {
 			hm.ColMonto = 43
@@ -441,6 +531,7 @@ func ProcesarFormatoA(r io.Reader, nombreArchivo string) (*ResumenSIAF, error) {
 	acumulador := make(map[string]*OperacionSIAF)
 	acumuladorDetalle := make(map[string]*DetalleOperacionSIAF)
 	gastosMensualesAcum := make(map[string]*GastoMensualItem)
+	var movimientosLibro []*libroauxiliar.MovimientoSIAF
 	rubrosSet := make(map[string]bool)
 	trSet := make(map[string]bool)
 	genericasSet := make(map[string]bool)
@@ -479,10 +570,110 @@ func ProcesarFormatoA(r io.Reader, nombreArchivo string) (*ResumenSIAF, error) {
 			continue
 		}
 
-		// Regla 2 (Ampliada): Descartar filas con 'D' (Descartado) o 'R' (Rechazado) en 'Estado Envío'
-		// o con 'D' (Descartado) o 'R' (Rechazado) en 'Est Registro'
 		estadoEnvio := getCol(hm.ColEstadoEnvio)
 		estRegistro := getCol(hm.ColEstRegistro)
+		faseRaw := strings.ToUpper(getCol(hm.ColFase))
+
+		// Captura para Libro Auxiliar SIAF (Formato A - Fase G):
+		// Incluye todo movimiento financiero (incluso clasificador 0.0.0.0.0.0),
+		// descartando únicamente las filas con valor 'D' en 'Est Registro'.
+		if strings.HasPrefix(faseRaw, "G") && !strings.HasPrefix(strings.ToUpper(estRegistro), "D") {
+			montoLibro := redondear(LimpiarMonto(getCol(hm.ColMonto)))
+			if math.Abs(montoLibro) > 0.0001 {
+				estRegClean := strings.ToUpper(strings.TrimSpace(estRegistro))
+				if estRegClean == "" {
+					estRegClean = "A"
+				}
+				fechaDocB := NormalizarFecha(getCol(hm.ColFechaDocB))
+				if fechaDocB == "" {
+					fechaDocB = NormalizarFecha(getCol(hm.ColFechaAprobacion))
+				}
+				if fechaDocB == "" {
+					a, _ := strconv.Atoi(libroauxiliar.LimpiarCodigoSIAF(getCol(hm.ColAnoProceso)))
+					m, _ := strconv.Atoi(libroauxiliar.LimpiarCodigoSIAF(getCol(hm.ColMesProceso)))
+					d, _ := strconv.Atoi(libroauxiliar.LimpiarCodigoSIAF(getCol(hm.ColDiaProceso)))
+					if a >= 1900 && a <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31 {
+						fechaDocB = fmt.Sprintf("%04d-%02d-%02d", a, m, d)
+					}
+				}
+				mesLibro := 0
+				if len(fechaDocB) >= 7 {
+					mesLibro, _ = strconv.Atoi(fechaDocB[5:7])
+				}
+				if mesLibro < 1 || mesLibro > 12 {
+					mesLibro, _ = strconv.Atoi(libroauxiliar.LimpiarCodigoSIAF(getCol(hm.ColMesProceso)))
+				}
+				anoLibro := libroauxiliar.LimpiarCodigoSIAF(getCol(hm.ColAnoEje))
+				if anoLibro == "" && len(fechaDocB) >= 4 {
+					anoLibro = fechaDocB[:4]
+				}
+				rbLibro := strings.TrimSpace(getCol(hm.ColRubro))
+				if len(rbLibro) == 1 {
+					rbLibro = "0" + rbLibro
+				}
+				trLibro := strings.ToUpper(libroauxiliar.LimpiarCodigoSIAF(getCol(hm.ColTipoRecurso)))
+				if (rbLibro == "08" || rbLibro == "09") && (trLibro == "0" || trLibro == "00") {
+					trLibro = "7"
+				}
+				clasifRaw := getCol(hm.ColClasif)
+				clasifLibro := libroauxiliar.NormalizarClasificadorSIAF(clasifRaw)
+				genLibro := ExtraerGenerica(clasifRaw)
+				esSinClasif := clasifLibro == "0.0.0.0.0.0" || strings.HasPrefix(clasifLibro, "0.0.0") || genLibro == "0.0"
+
+				anoCta, bnc, cta, cuentaSIAF := libroauxiliar.NormalizarCuentaSIAF(
+					getCol(hm.ColAnoCta),
+					getCol(hm.ColBnc),
+					getCol(hm.ColCta),
+				)
+				codDocB := libroauxiliar.LimpiarCodigoSIAF(getCol(hm.ColCodDocB))
+				numDocB := libroauxiliar.LimpiarCodigoSIAF(getCol(hm.ColNumDocB))
+				rucProv := libroauxiliar.LimpiarCodigoSIAF(getCol(hm.ColProveedor))
+				nomBenef := strings.TrimSpace(getCol(hm.ColNombreBeneficiario))
+				if nomBenef == "" {
+					nomBenef = strings.TrimSpace(getCol(hm.ColNombreProveedor))
+				}
+				tipoOpLibro := strings.TrimSpace(getCol(hm.ColTipoOperacion))
+				tipoGiroLibro := strings.TrimSpace(getCol(hm.ColTipoGiro))
+				if tipoGiroLibro == "" {
+					tipoGiroLibro = tipoOpLibro
+				}
+
+				movimientosLibro = append(movimientosLibro, &libroauxiliar.MovimientoSIAF{
+					Fuente:             "formato_a",
+					TipoMovimiento:     "G",
+					AnoEje:             anoLibro,
+					Mes:                mesLibro,
+					FechaDocB:          fechaDocB,
+					Expediente:         libroauxiliar.LimpiarCodigoSIAF(expediente),
+					Fase:               "G",
+					Secuencia:          libroauxiliar.LimpiarCodigoSIAF(getCol(hm.ColSecuencia)),
+					Correlativo:        libroauxiliar.LimpiarCodigoSIAF(getCol(hm.ColCorrelativo)),
+					TipoOperacion:      tipoOpLibro,
+					TipoGiro:           tipoGiroLibro,
+					Rubro:              rbLibro,
+					TipoRecurso:        trLibro,
+					Clasificador:       clasifLibro,
+					Generica:           genLibro,
+					AnoCta:             anoCta,
+					Bnc:                bnc,
+					Cta:                cta,
+					CuentaSIAF:         cuentaSIAF,
+					CodDocB:            codDocB,
+					NumDocB:            numDocB,
+					RUCProveedor:       rucProv,
+					NombreBeneficiario: nomBenef,
+					Detalle:            libroauxiliar.ConstruirDetalleMovimiento(codDocB, numDocB, rucProv, nomBenef),
+					Monto:              montoLibro,
+					EstRegistro:        estRegClean,
+					EstadoEnvio:        strings.ToUpper(strings.TrimSpace(estadoEnvio)),
+					EsSaldoBalance:     false,
+					EsSinClasificador:  esSinClasif,
+				})
+			}
+		}
+
+		// Regla 2 (Ampliada): Descartar filas con 'D' (Descartado) o 'R' (Rechazado) en 'Estado Envío'
+		// o con 'D' (Descartado) o 'R' (Rechazado) en 'Est Registro'
 		if strings.HasPrefix(estadoEnvio, "D") || strings.HasPrefix(estadoEnvio, "R") ||
 			strings.HasPrefix(estRegistro, "D") || strings.HasPrefix(estRegistro, "R") {
 			filasDescartadasDR++
@@ -720,6 +911,7 @@ func ProcesarFormatoA(r io.Reader, nombreArchivo string) (*ResumenSIAF, error) {
 		Items:              make([]*OperacionSIAF, 0, len(acumulador)),
 		Detalles:           make([]*DetalleOperacionSIAF, 0, len(acumuladorDetalle)),
 		GastosMensuales:    make([]*GastoMensualItem, 0, len(gastosMensualesAcum)),
+		MovimientosLibro:   movimientosLibro,
 	}
 
 	for _, gm := range gastosMensualesAcum {

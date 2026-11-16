@@ -149,6 +149,12 @@ func (s *Server) RegistrarRutas(mux *http.ServeMux) error {
 	mux.HandleFunc("/flujo/exportar", s.handleFlujoExportar)
 	mux.HandleFunc("/flujo/exportar/pdf", s.handleFlujoExportarPDF)
 
+	// Endpoints del Módulo de Libro Auxiliar
+	mux.HandleFunc("/libro-auxiliar", s.handleLibroAuxiliarIndex)
+	mux.HandleFunc("/libro-auxiliar/tabla", s.handleLibroAuxiliarTabla)
+	mux.HandleFunc("/libro-auxiliar/exportar/excel", s.handleReportesLibroAuxiliarExcel)
+	mux.HandleFunc("/libro-auxiliar/exportar/pdf", s.handleReportesLibroAuxiliarPDF)
+
 	// Endpoints de Carga Centralizada de Archivos
 	mux.HandleFunc("/carga", s.handleCargaIndex)
 
@@ -157,6 +163,9 @@ func (s *Server) RegistrarRutas(mux *http.ServeMux) error {
 	mux.HandleFunc("/reportes/cascada", s.handleReportesCascadaIndex)
 	mux.HandleFunc("/reportes/cascada/excel", s.handleReportesCascadaExcel)
 	mux.HandleFunc("/reportes/cascada/pdf", s.handleReportesCascadaPDF)
+	mux.HandleFunc("/reportes/libro-auxiliar", s.handleReportesLibroAuxiliarIndex)
+	mux.HandleFunc("/reportes/libro-auxiliar/excel", s.handleReportesLibroAuxiliarExcel)
+	mux.HandleFunc("/reportes/libro-auxiliar/pdf", s.handleReportesLibroAuxiliarPDF)
 
 	return nil
 }

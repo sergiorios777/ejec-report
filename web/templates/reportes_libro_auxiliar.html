@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SIAF - Libro Auxiliar SIAF</title>
+    <link rel="stylesheet" href="/static/css/pico.min.css">
+    <link rel="stylesheet" href="/static/css/app.css">
+    <script src="/static/js/htmx.min.js"></script>
+</head>
+
+<body>
+    <div class="app-wrapper">
+        {{template "topbar" .}}
+
+        <div class="app-container">
+            {{template "sidebar" .}}
+
+            <main class="app-content">
+                <div style="margin-bottom: 1rem;">
+                    <a href="/reportes" style="text-decoration: none; color: #0284c7; font-weight: 600; font-size: 0.85rem;">
+                        ← Volver al Catálogo de Reportes
+                    </a>
+                </div>
+
+                <div class="page-header-box">
+                    <h2>📒 Reporte: Libro auxiliar SIAF</h2>
+                    <p>Movimientos cronológicos de ingresos (Formato B - Fase R) y gastos (Formato A - Fase G), incluyendo operaciones financieras entre cuentas (clasificador 0.0.0.0.0.0), marcación de saldos de balance (1.9) y estados de registro diferentes de A.</p>
+                </div>
+
+                <!-- Banner Informativo -->
+                <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 0.85rem 1.25rem; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 0.75rem; color: #166534; font-size: 0.85rem;">
+                    <span style="font-size: 1.25rem;">ℹ️</span>
+                    <div>
+                        <strong>Exportación Directa:</strong> Esta vista no renderiza la tabla en pantalla para optimizar rendimiento. Configura los criterios de filtrado y genera directamente el Libro Auxiliar SIAF en Excel o PDF.
+                    </div>
+                </div>
+
+                <form id="form-libro-auxiliar" method="GET">
+                    <!-- Sección 1: Filtros de Consulta -->
+                    <div class="content-card">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.75rem;">
+                            <h3 style="margin: 0; font-size: 1.1rem; font-weight: 700; color: #0f172a;">
+                                🔍 Configuración de Filtros del Libro Auxiliar
+                            </h3>
+                            <button type="button" onclick="window.location.href='/reportes/libro-auxiliar';" style="background: none; border: none; color: #64748b; font-size: 0.8rem; cursor: pointer; text-decoration: underline;">
+                                Restablecer filtros (Mes actual)
+                            </button>
+                        </div>
+
+                        <!-- Fila 1: Año Fiscal, Mes de Ejecución, Rubro, Tipo de Recurso, Cuenta SIAF -->
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 1rem;">
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Año Fiscal:</label>
+                                <select name="ano" id="filtro-ano" onchange="window.location.href='/reportes/libro-auxiliar?ano=' + this.value + '&mes=' + document.getElementById('filtro-mes').value" style="font-size: 0.85rem; margin: 0;">
+                                    <option value="todos" {{if eq $.AnoSeleccionado "todos"}}selected{{end}}>-- Todos los Años --</option>
+                                    {{range .Anos}}
+                                        <option value="{{.}}" {{if eq . $.AnoSeleccionado}}selected{{end}}>Año {{.}}</option>
+                                    {{end}}
+                                </select>
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Mes de Ejecución:</label>
+                                <select name="mes" id="filtro-mes" style="font-size: 0.85rem; margin: 0;">
+                                    <option value="0" {{if eq $.MesSeleccionado 0}}selected{{end}}>-- Todos los Meses --</option>
+                                    {{range .Meses}}
+                                        <option value="{{.Numero}}" {{if eq .Numero $.MesSeleccionado}}selected{{end}}>{{.Numero}} - {{.Nombre}}</option>
+                                    {{end}}
+                                </select>
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Rubro (RB):</label>
+                                <select name="rubro" style="font-size: 0.85rem; margin: 0;">
+                                    <option value="">-- Todos los Rubros --</option>
+                                    {{range .Rubros}}
+                                        <option value="{{.}}">Rubro {{.}}</option>
+                                    {{end}}
+                                </select>
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Tipo de Recurso (TR):</label>
+                                <select name="tipoRecurso" style="font-size: 0.85rem; margin: 0;">
+                                    <option value="">-- Todos los TR --</option>
+                                    {{range .TiposRecurso}}
+                                        <option value="{{.}}">TR {{.}}</option>
+                                    {{end}}
+                                </select>
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Cuenta SIAF (Año-Bnc-Cta):</label>
+                                <select name="cuentaSiaf" style="font-size: 0.85rem; margin: 0;">
+                                    <option value="">-- Todas las Cuentas SIAF --</option>
+                                    {{range .CuentasSIAF}}
+                                        <option value="{{.}}">{{.}}</option>
+                                    {{end}}
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Fila 2: Clasificador de Ingreso, Clasificador de Gasto, Expediente SIAF, Texto del Detalle, Nivel de Agrupación -->
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem; margin-top: 1rem;">
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Clasificador de Ingreso:</label>
+                                <input type="text" name="clasifIngreso" placeholder="Ej. 1.1.2.1, 1.9 o 0.0.0.0.0.0" style="font-size: 0.85rem; margin: 0;">
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Clasificador de Gasto:</label>
+                                <input type="text" name="clasifGasto" placeholder="Ej. 2.3.2.9.1.1 o 0.0.0.0.0.0" style="font-size: 0.85rem; margin: 0;">
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Expediente SIAF Asociado:</label>
+                                <input type="text" name="expediente" placeholder="Ej. 7 o varios: 7, 8, 1482" style="font-size: 0.85rem; margin: 0;">
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Texto del Detalle:</label>
+                                <input type="text" name="detalle" placeholder="Doc. B, RUC o Beneficiario (ej. MDP)" style="font-size: 0.85rem; margin: 0;">
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Modo de Visualización:</label>
+                                <select name="modo" id="filtro-modo" style="font-size: 0.85rem; margin: 0;">
+                                    <option value="detallado" selected>Detallado por clasificador</option>
+                                    <option value="consolidado">Consolidado por Documento B</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Sección 2: Botones de Exportación -->
+                    <div class="content-card" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; background: #f8fafc;">
+                        <div>
+                            <h4 style="margin: 0 0 0.25rem 0; font-size: 1rem; color: #0f172a;">Formato de Salida</h4>
+                            <small style="color: #64748b;">Exporta el Libro Auxiliar SIAF cronológico con los filtros y nivel de agrupación configurados.</small>
+                        </div>
+
+                        <div style="display: flex; gap: 1rem; align-items: center;">
+                            <!-- Botón Excel -->
+                            <button type="submit" formaction="/reportes/libro-auxiliar/excel" class="btn-export-excel">
+                                <span style="font-size: 1.15rem;">📗</span>
+                                <span>Exportar a Excel (.xlsx)</span>
+                            </button>
+
+                            <!-- Botón PDF con target="_blank" -->
+                            <button type="submit" formaction="/reportes/libro-auxiliar/pdf" formtarget="_blank" class="btn-export-pdf">
+                                <span style="font-size: 1.15rem;">📕</span>
+                                <span>Exportar a PDF (.pdf)</span>
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </main>
+        </div>
+    </div>
+</body>
+</html>
