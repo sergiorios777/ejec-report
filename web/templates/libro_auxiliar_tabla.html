@@ -117,12 +117,18 @@
         Mostrando {{.Paginacion.Desde}} - {{.Paginacion.Hasta}} de {{.Paginacion.TotalRegistros}} registros
     </div>
     <div class="pagination-controls">
+        <button type="button" class="btn-page" {{if not .Paginacion.TienePrev}}disabled{{end}} onclick="cambiarPaginaLibroAuxiliar(1)" title="Primera página">
+            «
+        </button>
         <button type="button" class="btn-page" {{if not .Paginacion.TienePrev}}disabled{{end}} onclick="cambiarPaginaLibroAuxiliar({{.Paginacion.PrevPagina}})">
             ◀ Anterior
         </button>
         <span class="page-info">Página {{.Paginacion.PaginaActual}} de {{.Paginacion.TotalPaginas}}</span>
         <button type="button" class="btn-page" {{if not .Paginacion.TieneNext}}disabled{{end}} onclick="cambiarPaginaLibroAuxiliar({{.Paginacion.NextPagina}})">
             Siguiente ▶
+        </button>
+        <button type="button" class="btn-page" {{if not .Paginacion.TieneNext}}disabled{{end}} onclick="cambiarPaginaLibroAuxiliar({{.Paginacion.TotalPaginas}})" title="Última página">
+            »
         </button>
     </div>
 </div>

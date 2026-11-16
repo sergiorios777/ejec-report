@@ -160,4 +160,61 @@ func TestEndpointsLibroAuxiliarSIAF(t *testing.T) {
 	if !strings.Contains(recTabla.Body.String(), "SALDO FINAL ACUMULADO DEL MES ANTERIOR (AL CIERRE DE OCTUBRE)") {
 		t.Errorf("GET /libro-auxiliar/tabla mes 11 no contiene la primera línea de Saldo Final Acumulado de Octubre")
 	}
+
+	// 7. Verificar que el formulario incluya el trigger 'submit' y el llamado JS correcto a htmx.trigger
+	if !strings.Contains(bodyMod, "hx-trigger=\"change from:select, keyup changed delay:350ms from:input[type='text'], submit\"") {
+		t.Errorf("GET /libro-auxiliar formulario no contiene el trigger 'submit'")
+	}
+	if !strings.Contains(bodyMod, "htmx.trigger('#form-modulo-libro-auxiliar', 'submit')") {
+		t.Errorf("GET /libro-auxiliar no contiene trigger JS con selector '#form-modulo-libro-auxiliar'")
+	}
+
+	// 8. Insertar más de 100 registros para verificar paginación efectiva en /libro-auxiliar/tabla (página 2)
+	var muchosMovs []*libroauxiliar.MovimientoSIAF
+	for i := 1; i <= 105; i++ {
+		muchosMovs = append(muchosMovs, &libroauxiliar.MovimientoSIAF{
+			Fuente:             "formato_b",
+			TipoMovimiento:     "I",
+			AnoEje:             "2026",
+			Mes:                1,
+			FechaDocB:          "2026-01-15",
+			Expediente:         "0000000002",
+			Fase:               "R",
+			TipoOperacion:      "N",
+			TipoGiro:           "N",
+			Rubro:              "08",
+			TipoRecurso:        "7",
+			Clasificador:       "1.1.2.1.1.1",
+			Generica:           "1.1",
+			AnoCta:             "2010",
+			Bnc:                "001",
+			Cta:                "043",
+			CuentaSIAF:         "2010-001-043",
+			CodDocB:            "066",
+			NumDocB:            "002",
+			RUCProveedor:       "0",
+			NombreBeneficiario: "MDP",
+			Detalle:            "Ingreso adicional",
+			Monto:              10.0,
+			EstRegistro:        "A",
+		})
+	}
+	if _, err := repo.GuardarMovimientosLibroFormatoB(ctx, muchosMovs, "acumular"); err != nil {
+		t.Fatalf("GuardarMovimientosLibroFormatoB muchosMovs falló: %v", err)
+	}
+
+	// Solicitar página 2
+	reqPag2 := httptest.NewRequest(http.MethodGet, "/libro-auxiliar/tabla?ano=2026&mes=1&page=2", nil)
+	recPag2 := httptest.NewRecorder()
+	mux.ServeHTTP(recPag2, reqPag2)
+	if recPag2.Code != http.StatusOK {
+		t.Fatalf("GET /libro-auxiliar/tabla page=2 código %d: %s", recPag2.Code, recPag2.Body.String())
+	}
+	bodyPag2 := recPag2.Body.String()
+	if !strings.Contains(bodyPag2, "Página 2 de 2") {
+		t.Errorf("GET /libro-auxiliar/tabla page=2 no indica 'Página 2 de 2', body: %s", bodyPag2)
+	}
+	if !strings.Contains(bodyPag2, "cambiarPaginaLibroAuxiliar(1)") {
+		t.Errorf("GET /libro-auxiliar/tabla page=2 no contiene botón para regresar a página 1")
+	}
 }

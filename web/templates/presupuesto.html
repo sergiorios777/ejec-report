@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SIAF - Módulo de Presupuesto MEF</title>
+    <link rel="stylesheet" href="/static/css/pico.min.css">
+    <link rel="stylesheet" href="/static/css/app.css">
+    <script src="/static/js/htmx.min.js"></script>
+    <script src="/static/js/chart.min.js"></script>
+    <style>
+        :root {
+            --pico-font-size: 87.5%;
+            --primary: #0284c7;
+            --primary-hover: #0369a1;
+        }
+
+        body {
+            padding-bottom: 3rem;
+            background-color: #f8fafc;
+        }
+
+        .drop-zone {
+            border: 2px dashed #94a3b8;
+            border-radius: 12px;
+            padding: 1.6rem 1.25rem;
+            text-align: center;
+            background: #ffffff;
+            transition: all 0.2s ease;
+            cursor: pointer;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+        }
+
+        .drop-zone:hover,
+        .drop-zone.dragover {
+            border-color: #0284c7;
+            background: #f0f9ff;
+        }
+
+        .drop-zone-icon {
+            font-size: 2.1rem;
+            margin-bottom: 0.35rem;
+            color: #0284c7;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .stat-card {
+            background: white;
+            border-radius: 10px;
+            padding: 1rem;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+        }
+
+        .stat-card .label {
+            font-size: 0.74rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #64748b;
+            font-weight: 700;
+            margin-bottom: 0.3rem;
+        }
+
+        .stat-card .value {
+            font-size: 1.4rem;
+            font-weight: 700;
+            color: #0f172a;
+        }
+
+        .table-container {
+            background: white;
+            border-radius: 10px;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+            overflow-x: auto;
+            margin-bottom: 1.5rem;
+        }
+
+        table {
+            margin-bottom: 0;
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th,
+        td {
+            padding: 0.55rem 0.75rem;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        th {
+            background-color: #f8fafc;
+            color: #475569;
+            font-weight: 700;
+            font-size: 0.76rem;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+        }
+
+        .text-right {
+            text-align: right;
+        }
+
+        .text-center {
+            text-align: center;
+        }
+
+        .badge-tag {
+            background-color: #0f172a;
+            color: white;
+            font-size: 0.75rem;
+            font-weight: 700;
+            padding: 0.2rem 0.6rem;
+            border-radius: 4px;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+
+        .btn-drilldown {
+            background-color: #e0f2fe;
+            color: #0284c7;
+            border: 1px solid #bae6fd;
+            padding: 0.22rem 0.6rem;
+            font-size: 0.78rem;
+            font-weight: 700;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 0;
+            transition: all 0.15s ease;
+        }
+
+        .btn-drilldown:hover {
+            background-color: #0284c7;
+            color: white;
+            border-color: #0284c7;
+        }
+
+        .btn-export-excel {
+            background-color: #059669;
+            color: white;
+            border: 1px solid #047857;
+            font-size: 0.82rem;
+            font-weight: 700;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+        }
+
+        .btn-export-excel:hover {
+            background-color: #047857;
+            color: white;
+        }
+
+        .btn-export-pdf {
+            background-color: #ef4444;
+            color: white;
+            border: 1px solid #dc2626;
+            font-size: 0.82rem;
+            font-weight: 700;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+        }
+
+        .btn-export-pdf:hover {
+            background-color: #dc2626;
+            color: white;
+        }
+
+        .btn-pagination {
+            background: white;
+            border: 1px solid #cbd5e1;
+            color: #475569;
+            padding: 0.35rem 0.85rem;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            margin: 0;
+        }
+
+        .btn-pagination:hover:not(:disabled) {
+            background: #f1f5f9;
+            color: #0f172a;
+        }
+
+        .btn-pagination:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .filter-card {
+            background: white;
+            border-radius: 10px;
+            padding: 1.2rem;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+            margin-bottom: 1.25rem;
+        }
+
+        /* Modal */
+        dialog#modal-detalle-ppto {
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+
+        dialog#modal-detalle-ppto article {
+            max-width: 1120px;
+            width: 96vw;
+            max-height: 90vh;
+            display: flex;
+            flex-direction: column;
+            padding: 0;
+            overflow: hidden;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.15);
+            border-radius: 12px;
+            border: 1px solid #cbd5e1;
+        }
+
+        dialog#modal-detalle-ppto header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1rem 1.5rem;
+            margin-bottom: 0;
+            background: #ffffff;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        .modal-body {
+            padding: 1.25rem 1.5rem;
+            overflow-y: auto;
+            flex: 1;
+            background: #f8fafc;
+        }
+
+        .btn-modal-close {
+            background: none !important;
+            border: none !important;
+            font-size: 1.4rem;
+            cursor: pointer;
+            color: #64748b;
+            line-height: 1;
+            padding: 0.25rem 0.5rem !important;
+            margin: 0 !important;
+        }
+
+        details.resumen-retractil summary {
+            cursor: pointer;
+            user-select: none;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="app-wrapper">
+        {{template "topbar" .}}
+
+        <div class="app-container">
+            {{template "sidebar" .}}
+
+            <main class="app-content">
+                <div class="page-header-box" style="margin-bottom: 1.25rem;">
+                    <h2>🏛️ Módulo de Presupuesto Institucional (SIAF - MEF)</h2>
+                    <p>
+                        Análisis integral de la estructura funcional y programática, clasificador de gasto, fases de ejecución (PIA, PIM, CE, CA, C, D, G) y <strong>Presupuesto de Libre Disponibilidad (<code>Saldo PIM - CE</code>)</strong> a nivel de Rubro.
+                    </p>
+                </div>
+
+                <!-- Zona de Carga del Reporte de Gastos MEF -->
+                <section id="seccion-carga-ppto" style="margin-bottom: 1.5rem;">
+                    <form id="form-upload-ppto" hx-post="/presupuesto/upload" hx-encoding="multipart/form-data"
+                        hx-target="#mensaje-upload-ppto" hx-indicator="#indicador-carga-ppto"
+                        hx-on::after-request="if(event.detail.successful){ setTimeout(() => window.location.reload(), 1100); }">
+
+                        <input type="file" id="file-input-ppto" name="archivo" accept=".xlsx,.xlsm" style="display:none;"
+                            onchange="this.form.requestSubmit();">
+
+                        <div class="drop-zone" id="drop-zone-ppto"
+                            onclick="document.getElementById('file-input-ppto').click()">
+                            <div class="drop-zone-icon">🏛️</div>
+                            <h4 style="margin-bottom: 0.25rem; color: #1e293b; font-size: 1rem;">
+                                Haz clic o arrastra aquí el Reporte de Gastos MEF ("Operaciones en Línea")
+                            </h4>
+                            <p style="color: #64748b; font-size: 0.83rem; margin-bottom: 0;">
+                                Formato aceptado: <code>ReporteGasto_xxxx.xlsx</code> / <code>.xlsm</code> (86 columnas A–CH — reemplaza automáticamente los registros del año)
+                            </p>
+                        </div>
+                    </form>
+
+                    <div id="indicador-carga-ppto" class="htmx-indicator" style="text-align: center; margin-top: 0.75rem;">
+                        <small style="color: #0284c7; font-weight: 700;">⏳ Procesando estructura presupuestal MEF... por favor espera.</small>
+                    </div>
+
+                    <div id="mensaje-upload-ppto" style="margin-top: 0.75rem;"></div>
+                </section>
+
+                <!-- Resumen Retráctil: Matriz Rubro x Genérica y Gráfico Comparativo -->
+                <details class="resumen-retractil" open
+                    style="margin-bottom: 1.5rem; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); overflow: hidden;">
+                    <summary
+                        style="font-size: 1rem; font-weight: 700; color: #0f172a; padding: 0.85rem 1.25rem; background: #f8fafc; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between;">
+                        <span>📊 Resumen Global Presupuestal (Matriz Rubro x Genérica y Gráfico de Libre Disponibilidad)</span>
+                        <small style="font-size: 0.78rem; font-weight: normal; color: #64748b;">(Clic para expandir / contraer)</small>
+                    </summary>
+                    <div style="padding: 1.25rem;">
+                        <section id="contenedor-matriz-presupuesto" hx-get="/presupuesto/matriz?ano={{.AnoEje}}"
+                            hx-trigger="presupuestoActualizado from:body" hx-swap="innerHTML">
+                            {{template "presupuesto_matriz.html" .}}
+                        </section>
+
+                        <!-- Gráfico Interactivo de Fases y Libre Disponibilidad -->
+                        <section class="table-container" style="padding: 1.25rem; margin-bottom: 0;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem;">
+                                <div>
+                                    <h4 style="margin: 0; font-size: 1rem; color: #0f172a; font-weight: 700;">
+                                        📈 Comparativa Presupuestal: PIM vs CE vs Libre Disponibilidad (PIM - CE) vs CA vs C vs D vs G
+                                    </h4>
+                                    <small style="color: #64748b;">Evalúa visualmente el techo presupuestal, la libre disponibilidad y el avance por Rubro y Genérica</small>
+                                </div>
+
+                                <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
+                                    <div style="display: flex; align-items: center; gap: 0.35rem;">
+                                        <label for="grafico-ppto-rubro" style="font-size: 0.8rem; font-weight: 700; margin: 0; color: #475569;">Rubro:</label>
+                                        <select id="grafico-ppto-rubro" onchange="actualizarGraficoPresupuesto()"
+                                            style="margin: 0; padding: 0.35rem 0.65rem; font-size: 0.83rem; width: auto; font-weight: 600;">
+                                            <option value="TODOS">Todos los Rubros</option>
+                                            {{range .Opciones.Rubros}}
+                                            <option value="{{.Codigo}}" {{if eq .Codigo "07"}}selected{{end}}>Rubro {{.Codigo}} - {{.Descripcion}}</option>
+                                            {{else}}
+                                            <option value="07" selected>Rubro 07 - FONCOMUN</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div style="display: flex; align-items: center; gap: 0.35rem;">
+                                        <label for="grafico-ppto-generica" style="font-size: 0.8rem; font-weight: 700; margin: 0; color: #475569;">Genérica:</label>
+                                        <select id="grafico-ppto-generica" onchange="actualizarGraficoPresupuesto()"
+                                            style="margin: 0; padding: 0.35rem 0.65rem; font-size: 0.83rem; width: auto; font-weight: 600;">
+                                            <option value="TODAS">Todas las Genéricas</option>
+                                            {{range .Opciones.Genericas}}
+                                            <option value="{{.Codigo}}" {{if eq .Codigo "2.3"}}selected{{end}}>Genérica {{.Codigo}} - {{.Descripcion}}</option>
+                                            {{else}}
+                                            <option value="2.3" selected>Genérica 2.3 - Bienes y Servicios</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div style="position: relative; height: 290px; width: 100%;">
+                                <canvas id="chart-presupuesto"></canvas>
+                            </div>
+                        </section>
+                    </div>
+                </details>
+
+                <!-- Bloque de Filtros y Selector de Agrupación -->
+                <section>
+                    <div class="filter-card">
+                        <form id="form-filtros-presupuesto" hx-get="/presupuesto/tabla"
+                            hx-target="#contenedor-tabla-presupuesto" hx-indicator="#indicador-filtrado-ppto"
+                            style="margin: 0;">
+
+                            <input type="hidden" name="pagina" id="filtro-ppto-pagina" value="1">
+                            <input type="hidden" name="porPagina" value="100">
+
+                            <!-- Barra Superior: Selector de Modo de Agrupación (3 opciones) y Filtro de Libre Disponibilidad -->
+                            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; padding-bottom: 0.9rem; margin-bottom: 0.9rem; border-bottom: 1px solid #e2e8f0;">
+                                <div style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+                                    <label for="filtro-ppto-agrupacion" style="margin: 0; font-size: 0.85rem; font-weight: 800; color: #0f172a;">
+                                        🗂️ Nivel de Vista / Agrupación:
+                                    </label>
+                                    <select name="agrupacion" id="filtro-ppto-agrupacion" onchange="resetYFiltrarPresupuesto()"
+                                        style="margin: 0; width: auto; font-weight: 700; font-size: 0.85rem; background-color: #f0f9ff; border-color: #0284c7; color: #0369a1; padding: 0.4rem 2rem 0.4rem 0.75rem;">
+                                        <option value="detalle" {{if eq .Filtro.Agrupacion "detalle"}}selected{{end}}>1. Detalle por Clasificador (Sec. Func. + Rubro + Clasificador)</option>
+                                        <option value="meta" {{if eq .Filtro.Agrupacion "meta"}}selected{{end}}>2. Agrupado por Meta Presupuestal (Sec. Func.)</option>
+                                        <option value="programa" {{if eq .Filtro.Agrupacion "programa"}}selected{{end}}>3. Agrupado por Programa / Producto-Proyecto</option>
+                                    </select>
+                                </div>
+
+                                <div style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+                                    <label for="filtro-ppto-estado-saldo" style="margin: 0; font-size: 0.83rem; font-weight: 700; color: #065f46;">
+                                        🟢 Filtro de Disponibilidad / Saldos:
+                                    </label>
+                                    <select name="estadoSaldo" id="filtro-ppto-estado-saldo" onchange="resetYFiltrarPresupuesto()"
+                                        style="margin: 0; width: auto; font-weight: 700; font-size: 0.83rem; background-color: #ecfdf5; border-color: #10b981; color: #065f46; padding: 0.4rem 2rem 0.4rem 0.75rem;">
+                                        <option value="">Todos los Registros</option>
+                                        <option value="libre_disp">🟢 Con Libre Disponibilidad (Saldo PIM - CE > 0)</option>
+                                        <option value="sin_libre_disp">⚪ Sin Libre Disponibilidad (Saldo PIM - CE = 0)</option>
+                                        <option value="sobrecertificado">🔴 Saldo PIM - CE Negativo</option>
+                                        <option value="ce_ca">🟠 Con Saldo CE - CA > 0 (Pendiente Comp. Anual)</option>
+                                        <option value="ca_c">🟠 Con Saldo CA - C > 0 (Pendiente Comp. Mensual)</option>
+                                        <option value="c_d">🔴 Con Saldo C - D > 0 (Pendiente Devengado)</option>
+                                        <option value="d_g">🟠 Con Saldo D - G > 0 (Pendiente Giro)</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <!-- Fila 1: Filtros Rápidos Financieros y Clasificador -->
+                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 0.85rem; align-items: flex-end;">
+                                <div>
+                                    <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Año Fiscal</label>
+                                    <input type="text" name="ano" id="filtro-ppto-ano" value="{{.AnoEje}}" placeholder="Ej. 2026"
+                                        onchange="resetYFiltrarPresupuesto()" style="margin: 0; font-size: 0.83rem;">
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Fuente Financ. (Y)</label>
+                                    <select name="fuenteFinanc" id="filtro-ppto-ff" onchange="resetYFiltrarPresupuesto()" style="margin: 0; font-size: 0.83rem;">
+                                        <option value="">Todas las Fuentes</option>
+                                        {{range .Opciones.FuentesFinanc}}
+                                        <option value="{{.Codigo}}">{{.Codigo}}. {{.Descripcion}}</option>
+                                        {{end}}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Rubro (Z)</label>
+                                    <select name="rubro" id="filtro-ppto-rubro" onchange="resetYFiltrarPresupuesto()" style="margin: 0; font-size: 0.83rem;">
+                                        <option value="">Todos los Rubros</option>
+                                        {{range .Opciones.Rubros}}
+                                        <option value="{{.Codigo}}">{{.Codigo}}. {{.Descripcion}}</option>
+                                        {{end}}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Categoría Gasto (AA)</label>
+                                    <select name="categoriaGasto" id="filtro-ppto-cat" onchange="resetYFiltrarPresupuesto()" style="margin: 0; font-size: 0.83rem;">
+                                        <option value="">Todas (5, 6, 7)</option>
+                                        {{range .Opciones.CategoriasGasto}}
+                                        <option value="{{.Codigo}}">{{.Codigo}}. {{.Descripcion}}</option>
+                                        {{end}}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Genérica (AB.AC)</label>
+                                    <select name="generica" id="filtro-ppto-gen" onchange="resetYFiltrarPresupuesto()" style="margin: 0; font-size: 0.83rem;">
+                                        <option value="">Todas las Genéricas</option>
+                                        {{range .Opciones.Genericas}}
+                                        <option value="{{.Codigo}}">{{.Codigo}} - {{.Descripcion}}</option>
+                                        {{end}}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Meta / Sec. Func. (U)</label>
+                                    <input type="text" name="secFunc" id="filtro-ppto-secfunc" list="datalist-secfuncs"
+                                        placeholder="Ej. 1, 0035..." oninput="resetPaginaPresupuesto()" onchange="resetYFiltrarPresupuesto()" style="margin: 0; font-size: 0.83rem;">
+                                    <datalist id="datalist-secfuncs">
+                                        {{range .Opciones.SecFuncs}}
+                                        <option value="{{.Codigo}}">Sec.Func {{.Codigo}} - {{.Descripcion}}</option>
+                                        {{end}}
+                                    </datalist>
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Clasificador / Específica</label>
+                                    <input type="text" name="clasificador" id="filtro-ppto-clasif"
+                                        placeholder="Ej. 2.3.2.7.11.6 o texto..." oninput="resetPaginaPresupuesto()" style="margin: 0; font-size: 0.83rem;">
+                                </div>
+
+                                <div style="display: flex; gap: 0.35rem; align-items: flex-end;">
+                                    <button type="submit" class="primary" style="margin: 0; padding: 0.5rem 0.8rem; font-weight: 700; font-size: 0.83rem;">
+                                        Filtrar
+                                    </button>
+                                    <button type="button" onclick="limpiarFiltrosPresupuesto()"
+                                        style="margin: 0; background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; padding: 0.5rem 0.7rem; font-size: 0.83rem;"
+                                        title="Limpiar todos los filtros">
+                                        ✕
+                                    </button>
+                                    <button type="button" class="btn-export-excel" onclick="exportarExcelPresupuesto()"
+                                        style="margin: 0; padding: 0.5rem 0.7rem;" title="Exportar vista filtrada a Excel (.xlsx)">
+                                        📥 Excel
+                                    </button>
+                                    <button type="button" class="btn-export-pdf" onclick="exportarPDFPresupuesto()"
+                                        style="margin: 0; padding: 0.5rem 0.7rem;" title="Exportar vista filtrada a PDF (.pdf)">
+                                        📄 PDF
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Bloque Desplegable: Cadena Programática (F:J, O), Funcional (K:M) y Desagregación de Clasificador (AD:AG) -->
+                            <details style="margin-top: 0.9rem; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 0.6rem 1rem; background: #f8fafc;">
+                                <summary style="font-weight: 700; color: #0369a1; cursor: pointer; user-select: none; font-size: 0.86rem; display: flex; align-items: center; justify-content: space-between;">
+                                    <span>🧭 Filtros de Cadena Programática (F:J, O), Estructura Funcional (K:M) y Subcategorías de Clasificador (AD:AG)</span>
+                                    <small style="font-size: 0.75rem; color: #64748b; font-weight: normal;">(Clic para desplegar / ocultar)</small>
+                                </summary>
+
+                                <div style="margin-top: 0.85rem;">
+                                    <!-- Sub-bloque 1: Cadena Programática -->
+                                    <div style="font-size: 0.76rem; font-weight: 800; color: #0284c7; text-transform: uppercase; margin-bottom: 0.4rem;">
+                                        1. Cadena Programática (Columnas F:J y O)
+                                    </div>
+                                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.75rem; margin-bottom: 0.85rem;">
+                                        <div>
+                                            <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Programa Presupuestal (F)</label>
+                                            <select name="programa" id="filtro-ppto-programa" onchange="resetYFiltrarPresupuesto()" style="margin: 0; font-size: 0.8rem;">
+                                                <option value="">Todos los Programas</option>
+                                                {{range .Opciones.Programas}}
+                                                <option value="{{.Codigo}}">{{.Codigo}}. {{.Descripcion}}</option>
+                                                {{end}}
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Tipo Prod. / Proy. (G)</label>
+                                            <select name="tipoProdProy" id="filtro-ppto-tipoprod" onchange="resetYFiltrarPresupuesto()" style="margin: 0; font-size: 0.8rem;">
+                                                <option value="">Todos (Producto / Proyecto)</option>
+                                                {{range .Opciones.TiposProdProy}}
+                                                <option value="{{.Codigo}}">{{.Codigo}}. {{.Descripcion}}</option>
+                                                {{end}}
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Producto / Proyecto (H)</label>
+                                            <select name="prodProy" id="filtro-ppto-prodproy" onchange="resetYFiltrarPresupuesto()" style="margin: 0; font-size: 0.8rem;">
+                                                <option value="">Todos los Productos / Proyectos</option>
+                                                {{range .Opciones.ProductosProyectos}}
+                                                <option value="{{.Codigo}}">{{.Codigo}}. {{.Descripcion}}</option>
+                                                {{end}}
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Tipo Act. / Obra / Acc. (I)</label>
+                                            <select name="tipoActObra" id="filtro-ppto-tipoact" onchange="resetYFiltrarPresupuesto()" style="margin: 0; font-size: 0.8rem;">
+                                                <option value="">Todos (Act. / Obra / Acc. Inv.)</option>
+                                                {{range .Opciones.TiposActObra}}
+                                                <option value="{{.Codigo}}">{{.Codigo}}. {{.Descripcion}}</option>
+                                                {{end}}
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Actividad / Obra / Acc. Inv. (J)</label>
+                                            <select name="actObra" id="filtro-ppto-actobra" onchange="resetYFiltrarPresupuesto()" style="margin: 0; font-size: 0.8rem;">
+                                                <option value="">Todas las Actividades / Obras</option>
+                                                {{range .Opciones.ActividadesObras}}
+                                                <option value="{{.Codigo}}">{{.Codigo}}. {{.Descripcion}}</option>
+                                                {{end}}
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Finalidad (O)</label>
+                                            <select name="finalidad" id="filtro-ppto-finalidad" onchange="resetYFiltrarPresupuesto()" style="margin: 0; font-size: 0.8rem;">
+                                                <option value="">Todas las Finalidades</option>
+                                                {{range .Opciones.Finalidades}}
+                                                <option value="{{.Codigo}}">{{.Codigo}}. {{.Descripcion}}</option>
+                                                {{end}}
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <!-- Sub-bloque 2: Cadena Funcional y Desagregación de Clasificador -->
+                                    <div style="font-size: 0.76rem; font-weight: 800; color: #047857; text-transform: uppercase; margin-bottom: 0.4rem;">
+                                        2. Cadena Funcional (Columnas K:M) y Subcategorías del Clasificador (Columnas AD:AG)
+                                    </div>
+                                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 0.75rem;">
+                                        <div>
+                                            <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Función (K)</label>
+                                            <select name="funcion" id="filtro-ppto-funcion" onchange="resetYFiltrarPresupuesto()" style="margin: 0; font-size: 0.8rem;">
+                                                <option value="">Todas las Funciones</option>
+                                                {{range .Opciones.Funciones}}
+                                                <option value="{{.Codigo}}">{{.Codigo}}. {{.Descripcion}}</option>
+                                                {{end}}
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">División Funcional (L)</label>
+                                            <select name="divisionFn" id="filtro-ppto-divfn" onchange="resetYFiltrarPresupuesto()" style="margin: 0; font-size: 0.8rem;">
+                                                <option value="">Todas las Divisiones Fn.</option>
+                                                {{range .Opciones.DivisionesFn}}
+                                                <option value="{{.Codigo}}">{{.Codigo}}. {{.Descripcion}}</option>
+                                                {{end}}
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Grupo Funcional (M)</label>
+                                            <select name="grupoFn" id="filtro-ppto-grupofn" onchange="resetYFiltrarPresupuesto()" style="margin: 0; font-size: 0.8rem;">
+                                                <option value="">Todos los Grupos Fn.</option>
+                                                {{range .Opciones.GruposFn}}
+                                                <option value="{{.Codigo}}">{{.Codigo}}. {{.Descripcion}}</option>
+                                                {{end}}
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Subgenérica (AD)</label>
+                                            <select name="subgenerica" id="filtro-ppto-subgen" onchange="resetYFiltrarPresupuesto()" style="margin: 0; font-size: 0.8rem;">
+                                                <option value="">Todas las Subgenéricas</option>
+                                                {{range .Opciones.Subgenericas}}
+                                                <option value="{{.Codigo}}">{{.Codigo}}. {{.Descripcion}}</option>
+                                                {{end}}
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Subgenérica Det. (AE)</label>
+                                            <select name="subgenericaDet" id="filtro-ppto-subgendet" onchange="resetYFiltrarPresupuesto()" style="margin: 0; font-size: 0.8rem;">
+                                                <option value="">Todas las Subgen. Det.</option>
+                                                {{range .Opciones.SubgenericasDet}}
+                                                <option value="{{.Codigo}}">{{.Codigo}}. {{.Descripcion}}</option>
+                                                {{end}}
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Específica (AF)</label>
+                                            <select name="especifica" id="filtro-ppto-esp" onchange="resetYFiltrarPresupuesto()" style="margin: 0; font-size: 0.8rem;">
+                                                <option value="">Todas las Específicas</option>
+                                                {{range .Opciones.Especificas}}
+                                                <option value="{{.Codigo}}">{{.Codigo}}. {{.Descripcion}}</option>
+                                                {{end}}
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Específica Det. (AG)</label>
+                                            <select name="especificaDet" id="filtro-ppto-espdet" onchange="resetYFiltrarPresupuesto()" style="margin: 0; font-size: 0.8rem;">
+                                                <option value="">Todas las Específicas Det.</option>
+                                                {{range .Opciones.EspecificasDet}}
+                                                <option value="{{.Codigo}}">{{.Codigo}}. {{.Descripcion}}</option>
+                                                {{end}}
+                                            </select>
+                                        </div>
+                                    </div>
+                                </div>
+                            </details>
+                        </form>
+
+                        <div id="indicador-filtrado-ppto" class="htmx-indicator" style="text-align: center; margin-top: 0.65rem;">
+                            <small style="color: #0284c7; font-weight: 700;">⏳ Actualizando análisis presupuestal...</small>
+                        </div>
+                    </div>
+
+                    <!-- Contenedor Dinámico de KPIs + Tabla Presupuestal -->
+                    <div id="contenedor-tabla-presupuesto" hx-trigger="presupuestoActualizado from:body"
+                        hx-get="/presupuesto/tabla?ano={{.AnoEje}}&pagina=1&porPagina=100">
+                        {{template "presupuesto_tabla.html" .}}
+                    </div>
+                </section>
+            </main>
+        </div>
+    </div>
+
+    <!-- Modal para Ficha Completa de Cadena Presupuestal -->
+    <dialog id="modal-detalle-ppto">
+        <article id="modal-ppto-contenido">
+            <!-- Cargado vía HTMX desde /presupuesto/detalle?id=X -->
+        </article>
+    </dialog>
+
+    <script>
+        let chartPresupuestoInstance = null;
+
+        function resetPaginaPresupuesto() {
+            const inputPag = document.getElementById('filtro-ppto-pagina');
+            if (inputPag) inputPag.value = '1';
+        }
+
+        function resetYFiltrarPresupuesto() {
+            resetPaginaPresupuesto();
+            const form = document.getElementById('form-filtros-presupuesto');
+            if (form) form.requestSubmit();
+        }
+
+        function irPaginaPresupuesto(num) {
+            const inputPag = document.getElementById('filtro-ppto-pagina');
+            if (inputPag) inputPag.value = String(num);
+            const form = document.getElementById('form-filtros-presupuesto');
+            if (form) form.requestSubmit();
+        }
+
+        function limpiarFiltrosPresupuesto() {
+            const form = document.getElementById('form-filtros-presupuesto');
+            if (!form) return;
+            const selects = form.querySelectorAll('select');
+            selects.forEach(s => {
+                if (s.id === 'filtro-ppto-agrupacion') {
+                    s.value = 'detalle';
+                } else {
+                    s.value = '';
+                }
+            });
+            ['filtro-ppto-secfunc', 'filtro-ppto-clasif'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
+            resetYFiltrarPresupuesto();
+        }
+
+        function filtrarPorMetaPresupuesto(secFunc) {
+            const selAgrup = document.getElementById('filtro-ppto-agrupacion');
+            const inpSec = document.getElementById('filtro-ppto-secfunc');
+            if (selAgrup) selAgrup.value = 'detalle';
+            if (inpSec) inpSec.value = secFunc;
+            resetYFiltrarPresupuesto();
+        }
+
+        function filtrarPorProgramaPresupuesto(codProg, codProd, codAct) {
+            const selAgrup = document.getElementById('filtro-ppto-agrupacion');
+            const selProg = document.getElementById('filtro-ppto-programa');
+            const selProd = document.getElementById('filtro-ppto-prodproy');
+            const selAct = document.getElementById('filtro-ppto-actobra');
+            if (selAgrup) selAgrup.value = 'detalle';
+            if (selProg) selProg.value = codProg;
+            if (selProd) selProd.value = codProd;
+            if (selAct) selAct.value = codAct;
+            resetYFiltrarPresupuesto();
+        }
+
+        function construirQueryFiltrosPresupuesto() {
+            const form = document.getElementById('form-filtros-presupuesto');
+            if (!form) return '';
+            const params = new URLSearchParams(new FormData(form));
+            return params.toString();
+        }
+
+        function exportarExcelPresupuesto() {
+            const qs = construirQueryFiltrosPresupuesto();
+            window.location.href = '/presupuesto/exportar/excel?' + qs;
+        }
+
+        function exportarPDFPresupuesto() {
+            const qs = construirQueryFiltrosPresupuesto();
+            window.open('/presupuesto/exportar/pdf?' + qs, '_blank');
+        }
+
+        async function actualizarGraficoPresupuesto() {
+            const anoEl = document.getElementById('filtro-ppto-ano');
+            const rubroEl = document.getElementById('grafico-ppto-rubro');
+            const genEl = document.getElementById('grafico-ppto-generica');
+            const canvas = document.getElementById('chart-presupuesto');
+            if (!canvas) return;
+
+            const ano = anoEl ? anoEl.value : '';
+            const rubro = rubroEl ? rubroEl.value : '07';
+            const generica = genEl ? genEl.value : '2.3';
+
+            try {
+                const resp = await fetch(`/presupuesto/grafico/datos?ano=${encodeURIComponent(ano)}&rubro=${encodeURIComponent(rubro)}&generica=${encodeURIComponent(generica)}`);
+                if (!resp.ok) return;
+                const d = await resp.json();
+
+                const labels = [
+                    'PIM Vigente',
+                    'Certificado (CE)',
+                    '🟢 Libre Disp. (PIM-CE)',
+                    'Comp. Anual (CA)',
+                    'Compromiso (C)',
+                    'Devengado (D)',
+                    'Girado (G)'
+                ];
+                const valores = [d.pim, d.ce, d.saldoPimCe, d.ca, d.c, d.d, d.g];
+                const colores = [
+                    '#334155',
+                    '#2563eb',
+                    '#059669',
+                    '#16a34a',
+                    '#0284c7',
+                    '#7c3aed',
+                    '#0d9488'
+                ];
+
+                if (chartPresupuestoInstance) {
+                    chartPresupuestoInstance.data.datasets[0].data = valores;
+                    chartPresupuestoInstance.update();
+                    return;
+                }
+
+                chartPresupuestoInstance = new Chart(canvas.getContext('2d'), {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Monto S/',
+                            data: valores,
+                            backgroundColor: colores,
+                            borderRadius: 6
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(ctx) {
+                                        const v = Number(ctx.raw || 0);
+                                        return ' S/ ' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                ticks: {
+                                    callback: function(value) {
+                                        return 'S/ ' + Number(value).toLocaleString('en-US');
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            } catch (e) {
+                console.error('Error actualizando gráfico de presupuesto:', e);
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            actualizarGraficoPresupuesto();
+        });
+    </script>
+</body>
+
+</html>

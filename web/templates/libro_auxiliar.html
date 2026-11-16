@@ -34,7 +34,7 @@
                       hx-get="/libro-auxiliar/tabla"
                       hx-target="#contenedor-tabla-libro"
                       hx-indicator="#indicador-carga-libro"
-                      hx-trigger="change from:select, keyup changed delay:350ms from:input[type='text']">
+                      hx-trigger="change from:select, keyup changed delay:350ms from:input[type='text'], submit">
 
                     <input type="hidden" name="page" id="input-page-libro" value="1">
 
@@ -162,10 +162,13 @@
     <script>
         function cambiarPaginaLibroAuxiliar(nuevaPagina) {
             const pageInput = document.getElementById('input-page-libro');
-            const form = document.getElementById('form-modulo-libro-auxiliar');
-            if (pageInput && form) {
+            if (pageInput) {
                 pageInput.value = nuevaPagina;
-                htmx.trigger(form, 'submit');
+                htmx.trigger('#form-modulo-libro-auxiliar', 'submit');
+                const contenedor = document.getElementById('contenedor-tabla-libro');
+                if (contenedor) {
+                    contenedor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
             }
         }
 

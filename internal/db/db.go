@@ -269,6 +269,86 @@ func (db *DB) migrar() error {
 	CREATE INDEX IF NOT EXISTS idx_lam_cta ON libro_auxiliar_movimientos(ano_eje, cuenta_siaf);
 	CREATE INDEX IF NOT EXISTS idx_lam_exp ON libro_auxiliar_movimientos(ano_eje, expediente);
 	CREATE INDEX IF NOT EXISTS idx_lam_fuente ON libro_auxiliar_movimientos(fuente, ano_eje);
+
+	CREATE TABLE IF NOT EXISTS presupuesto_gastos (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		ano_eje TEXT NOT NULL,
+		departamento TEXT NOT NULL DEFAULT '',
+		provincia TEXT NOT NULL DEFAULT '',
+		pliego TEXT NOT NULL DEFAULT '',
+		sec_ejec TEXT NOT NULL DEFAULT '',
+		cod_programa TEXT NOT NULL DEFAULT '',
+		desc_programa TEXT NOT NULL DEFAULT '',
+		cod_tipo_prod TEXT NOT NULL DEFAULT '',
+		desc_tipo_prod TEXT NOT NULL DEFAULT '',
+		cod_prod_proy TEXT NOT NULL DEFAULT '',
+		desc_prod_proy TEXT NOT NULL DEFAULT '',
+		cod_tipo_act TEXT NOT NULL DEFAULT '',
+		desc_tipo_act TEXT NOT NULL DEFAULT '',
+		cod_act_obra TEXT NOT NULL DEFAULT '',
+		desc_act_obra TEXT NOT NULL DEFAULT '',
+		cod_funcion TEXT NOT NULL DEFAULT '',
+		desc_funcion TEXT NOT NULL DEFAULT '',
+		cod_division_fn TEXT NOT NULL DEFAULT '',
+		desc_division_fn TEXT NOT NULL DEFAULT '',
+		cod_grupo_fn TEXT NOT NULL DEFAULT '',
+		desc_grupo_fn TEXT NOT NULL DEFAULT '',
+		meta TEXT NOT NULL DEFAULT '',
+		cod_finalidad TEXT NOT NULL DEFAULT '',
+		desc_finalidad TEXT NOT NULL DEFAULT '',
+		cod_unidad_medida TEXT NOT NULL DEFAULT '',
+		desc_unidad_medida TEXT NOT NULL DEFAULT '',
+		cant_meta_anual REAL NOT NULL DEFAULT 0,
+		cant_meta_sem REAL NOT NULL DEFAULT 0,
+		avan_fisico_anual REAL NOT NULL DEFAULT 0,
+		avan_fisico_sem REAL NOT NULL DEFAULT 0,
+		sec_func TEXT NOT NULL DEFAULT '',
+		departamento_meta TEXT NOT NULL DEFAULT '',
+		provincia_meta TEXT NOT NULL DEFAULT '',
+		distrito_meta TEXT NOT NULL DEFAULT '',
+		cod_fuente_financ TEXT NOT NULL DEFAULT '',
+		desc_fuente_financ TEXT NOT NULL DEFAULT '',
+		rubro TEXT NOT NULL DEFAULT '',
+		nombre_rubro TEXT NOT NULL DEFAULT '',
+		cod_categoria TEXT NOT NULL DEFAULT '',
+		desc_categoria TEXT NOT NULL DEFAULT '',
+		cod_tipo_trans TEXT NOT NULL DEFAULT '',
+		desc_tipo_trans TEXT NOT NULL DEFAULT '',
+		cod_generica TEXT NOT NULL DEFAULT '',
+		generica TEXT NOT NULL DEFAULT '',
+		nombre_generica TEXT NOT NULL DEFAULT '',
+		cod_subgenerica TEXT NOT NULL DEFAULT '',
+		desc_subgenerica TEXT NOT NULL DEFAULT '',
+		cod_subgenerica_det TEXT NOT NULL DEFAULT '',
+		desc_subgenerica_det TEXT NOT NULL DEFAULT '',
+		cod_especifica TEXT NOT NULL DEFAULT '',
+		desc_especifica TEXT NOT NULL DEFAULT '',
+		cod_especifica_det TEXT NOT NULL DEFAULT '',
+		desc_especifica_det TEXT NOT NULL DEFAULT '',
+		clasificador TEXT NOT NULL DEFAULT '',
+		pia REAL NOT NULL DEFAULT 0,
+		modificaciones REAL NOT NULL DEFAULT 0,
+		pim REAL NOT NULL DEFAULT 0,
+		certificado REAL NOT NULL DEFAULT 0,
+		compromiso_anual REAL NOT NULL DEFAULT 0,
+		compromiso REAL NOT NULL DEFAULT 0,
+		devengado REAL NOT NULL DEFAULT 0,
+		girado REAL NOT NULL DEFAULT 0,
+		pagado REAL NOT NULL DEFAULT 0,
+		saldo_pim_ce REAL NOT NULL DEFAULT 0,
+		saldo_ce_ca REAL NOT NULL DEFAULT 0,
+		saldo_ca_c REAL NOT NULL DEFAULT 0,
+		saldo_c_d REAL NOT NULL DEFAULT 0,
+		saldo_d_g REAL NOT NULL DEFAULT 0,
+		saldo_pim_d REAL NOT NULL DEFAULT 0
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_ppto_ano ON presupuesto_gastos(ano_eje);
+	CREATE INDEX IF NOT EXISTS idx_ppto_rubro_gen ON presupuesto_gastos(ano_eje, rubro, generica);
+	CREATE INDEX IF NOT EXISTS idx_ppto_sec_func ON presupuesto_gastos(ano_eje, sec_func);
+	CREATE INDEX IF NOT EXISTS idx_ppto_prog ON presupuesto_gastos(ano_eje, cod_programa, cod_prod_proy, cod_act_obra);
+	CREATE INDEX IF NOT EXISTS idx_ppto_func ON presupuesto_gastos(ano_eje, cod_funcion, cod_division_fn, cod_grupo_fn);
+	CREATE INDEX IF NOT EXISTS idx_ppto_clasif ON presupuesto_gastos(ano_eje, clasificador);
 	`
 	if _, err := db.Exec(schema); err != nil {
 		return err

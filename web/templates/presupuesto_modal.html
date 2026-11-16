@@ -1,0 +1,170 @@
+<!-- Contenido del Modal de Detalle de Línea Presupuestal -->
+<header>
+    <div>
+        <h3 style="margin: 0; font-size: 1.15rem; color: #0f172a; font-weight: 800;">
+            🏛️ Ficha de Cadena Presupuestal — Meta (Sec. Func.) {{.SecFunc}} · Clasificador {{.Clasificador}}
+        </h3>
+        <small style="color: #64748b;">
+            Año {{.AnoEje}} | Ejecutora: {{.SecEjec}} ({{.Pliego}}) | Rubro {{.Rubro}} - {{.NombreRubro}}
+        </small>
+    </div>
+    <button type="button" class="btn-modal-close" onclick="document.getElementById('modal-detalle-ppto').close()" title="Cerrar">✕</button>
+</header>
+
+<div class="modal-body" style="font-size: 0.85rem;">
+    <!-- Resumen Financiero Rápido -->
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; margin-bottom: 1.25rem;">
+        <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.75rem;">
+            <div style="font-size: 0.72rem; color: #64748b; font-weight: 700; text-transform: uppercase;">PIM Vigente</div>
+            <div style="font-size: 1.15rem; font-weight: 800; color: #0f172a;">S/ {{formatoMoneda .PIM}}</div>
+            <small style="color: #64748b; font-size: 0.72rem;">PIA: S/ {{formatoMoneda .PIA}}</small>
+        </div>
+
+        <div style="background: #ecfdf5; border: 1px solid #6ee7b7; border-radius: 8px; padding: 0.75rem;">
+            <div style="font-size: 0.72rem; color: #065f46; font-weight: 800; text-transform: uppercase;">🟢 Libre Disp. (PIM - CE)</div>
+            <div style="font-size: 1.2rem; font-weight: 800; color: #047857;">S/ {{formatoMoneda .SaldoPIM_CE}}</div>
+            <small style="color: #065f46; font-size: 0.72rem;">A nivel de Rubro {{.Rubro}}</small>
+        </div>
+
+        <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.75rem;">
+            <div style="font-size: 0.72rem; color: #1e40af; font-weight: 700; text-transform: uppercase;">Certificado (CE)</div>
+            <div style="font-size: 1.15rem; font-weight: 800; color: #1e40af;">S/ {{formatoMoneda .Certificado}}</div>
+            <small style="color: #b45309; font-size: 0.72rem; font-weight: 700;">Saldo CE-CA: S/ {{formatoMoneda .SaldoCE_CA}}</small>
+        </div>
+
+        <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.75rem;">
+            <div style="font-size: 0.72rem; color: #166534; font-weight: 700; text-transform: uppercase;">Comp. Anual (CA) / Mens. (C)</div>
+            <div style="font-size: 1.15rem; font-weight: 800; color: #166534;">S/ {{formatoMoneda .CompromisoAnual}}</div>
+            <small style="color: #b45309; font-size: 0.72rem; font-weight: 700;">Saldo CA-C: S/ {{formatoMoneda .SaldoCA_C}}</small>
+        </div>
+
+        <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.75rem;">
+            <div style="font-size: 0.72rem; color: #6d28d9; font-weight: 700; text-transform: uppercase;">Devengado (D) ({{printf "%.1f" .AvancePIM}}%)</div>
+            <div style="font-size: 1.15rem; font-weight: 800; color: #0f172a;">S/ {{formatoMoneda .Devengado}}</div>
+            <small style="color: #dc2626; font-size: 0.72rem; font-weight: 700;">Saldo C-D: S/ {{formatoMoneda .SaldoC_D}}</small>
+        </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 1rem;">
+        <!-- Columna Izquierda: Cadena Programática y Funcional -->
+        <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1rem;">
+            <h4 style="margin: 0 0 0.75rem 0; font-size: 0.92rem; color: #0284c7; border-bottom: 1px solid #f1f5f9; padding-bottom: 0.4rem;">
+                🧭 Estructura Programática y Funcional
+            </h4>
+            <table style="font-size: 0.8rem;">
+                <tbody>
+                    <tr>
+                        <th style="width: 155px;">Programa Presupuestal</th>
+                        <td><strong>{{.CodPrograma}}</strong>. {{.DescPrograma}}</td>
+                    </tr>
+                    <tr>
+                        <th>Tipo Prod. / Proy.</th>
+                        <td><strong>{{.CodTipoProd}}</strong>. {{.DescTipoProd}}</td>
+                    </tr>
+                    <tr>
+                        <th>Producto / Proyecto</th>
+                        <td><strong>{{.CodProdProy}}</strong>. {{.DescProdProy}}</td>
+                    </tr>
+                    <tr>
+                        <th>Tipo Act. / Obra / Acc.</th>
+                        <td><strong>{{.CodTipoAct}}</strong>. {{.DescTipoAct}}</td>
+                    </tr>
+                    <tr>
+                        <th>Actividad / Obra / Acc.</th>
+                        <td><strong>{{.CodActObra}}</strong>. {{.DescActObra}}</td>
+                    </tr>
+                    <tr>
+                        <th>Función (K)</th>
+                        <td><strong>{{.CodFuncion}}</strong>. {{.DescFuncion}}</td>
+                    </tr>
+                    <tr>
+                        <th>División Funcional (L)</th>
+                        <td><strong>{{.CodDivisionFn}}</strong>. {{.DescDivisionFn}}</td>
+                    </tr>
+                    <tr>
+                        <th>Grupo Funcional (M)</th>
+                        <td><strong>{{.CodGrupoFn}}</strong>. {{.DescGrupoFn}}</td>
+                    </tr>
+                    <tr>
+                        <th>Finalidad (O)</th>
+                        <td><strong>{{.CodFinalidad}}</strong>. {{.DescFinalidad}}</td>
+                    </tr>
+                    <tr>
+                        <th>Meta / Sec. Funcional</th>
+                        <td>
+                            <strong>Sec. Func. {{.SecFunc}}</strong> (Meta {{.Meta}}) —
+                            Unidad: <strong>{{.CodUnidadMedida}}. {{.DescUnidadMedida}}</strong>
+                            <br><small style="color:#64748b;">Meta Anual: {{.CantMetaAnual}} | Meta Sem.: {{.CantMetaSem}} | Avance Físico Anual: {{.AvanFisicoAnual}} | Avance Sem.: {{.AvanFisicoSem}}</small>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th>Ubicación de la Meta</th>
+                        <td>{{.DepartamentoMeta}} / {{.ProvinciaMeta}} / {{.DistritoMeta}}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Columna Derecha: Financiamiento y Desagregación del Clasificador -->
+        <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1rem;">
+            <h4 style="margin: 0 0 0.75rem 0; font-size: 0.92rem; color: #047857; border-bottom: 1px solid #f1f5f9; padding-bottom: 0.4rem;">
+                🏷️ Financiamiento y Construcción del Clasificador (AA:AG)
+            </h4>
+            <table style="font-size: 0.8rem;">
+                <tbody>
+                    <tr>
+                        <th style="width: 165px;">Fuente de Financ. (Y)</th>
+                        <td><strong>{{.CodFuenteFinanc}}</strong>. {{.DescFuenteFinanc}}</td>
+                    </tr>
+                    <tr>
+                        <th>Rubro (Z)</th>
+                        <td><strong style="color:#0284c7;">{{.Rubro}}</strong>. {{.NombreRubro}}</td>
+                    </tr>
+                    <tr>
+                        <th>Categoría de Gasto (AA)</th>
+                        <td><strong>{{.CodCategoria}}</strong>. {{.DescCategoria}}</td>
+                    </tr>
+                    <tr>
+                        <th>Tipo Transacción (AB)</th>
+                        <td><strong>{{.CodTipoTrans}}</strong>. {{.DescTipoTrans}}</td>
+                    </tr>
+                    <tr>
+                        <th>Genérica (AC)</th>
+                        <td><strong>{{.CodGenerica}}</strong>. {{.NombreGenerica}} (Genérica: <code>{{.Generica}}</code>)</td>
+                    </tr>
+                    <tr>
+                        <th>Subgenérica (AD)</th>
+                        <td><strong>{{.CodSubgenerica}}</strong>. {{.DescSubgenerica}}</td>
+                    </tr>
+                    <tr>
+                        <th>Subgenérica Det. (AE)</th>
+                        <td><strong>{{.CodSubgenericaDet}}</strong>. {{.DescSubgenericaDet}}</td>
+                    </tr>
+                    <tr>
+                        <th>Específica (AF)</th>
+                        <td><strong>{{.CodEspecifica}}</strong>. {{.DescEspecifica}}</td>
+                    </tr>
+                    <tr>
+                        <th>Específica Det. (AG)</th>
+                        <td><strong>{{.CodEspecificaDet}}</strong>. {{.DescEspecificaDet}}</td>
+                    </tr>
+                    <tr style="background: #f8fafc;">
+                        <th>Clasificador Construido</th>
+                        <td>
+                            <strong style="font-family: monospace; font-size: 1rem; color: #0f172a;">{{.Clasificador}}</strong>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th>Ejecución Adicional</th>
+                        <td>
+                            Compromiso (C): <strong>S/ {{formatoMoneda .Compromiso}}</strong> |
+                            Girado (G): <strong>S/ {{formatoMoneda .Girado}}</strong> |
+                            Pagado (P): <strong>S/ {{formatoMoneda .Pagado}}</strong>
+                            <br><small style="color:#ea580c; font-weight:700;">Saldo D - G: S/ {{formatoMoneda .SaldoD_G}} | Saldo PIM - D: S/ {{formatoMoneda .SaldoPIM_D}}</small>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

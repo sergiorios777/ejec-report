@@ -1,0 +1,378 @@
+<!-- Tarjetas KPI Dinámicas según Filtros Activos -->
+{{if .Tabla}}
+<div class="stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 0.9rem; margin-bottom: 1.1rem;">
+    <!-- KPI 1: PIM y PIA -->
+    <div class="stat-card" style="border-left: 4px solid #0284c7;">
+        <div class="label">PIM Vigente (Techo Presupuestal)</div>
+        <div class="value" style="font-size: 1.35rem; color: #0f172a;">S/ {{formatoMoneda .Tabla.Totales.PIM}}</div>
+        <small style="color: #64748b; font-size: 0.75rem;">
+            PIA: S/ {{formatoMoneda .Tabla.Totales.PIA}} | Modif.: S/ {{formatoMoneda .Tabla.Totales.Modificaciones}}
+        </small>
+    </div>
+
+    <!-- KPI 2: Presupuesto de Libre Disponibilidad (Saldo PIM - CE) -->
+    <div class="stat-card" style="border-left: 5px solid #059669; background: #f0fdf4; border-color: #a7f3d0;">
+        <div class="label" style="color: #065f46; display: flex; justify-content: space-between; align-items: center;">
+            <span>🟢 Libre Disponibilidad (PIM - CE)</span>
+            <span style="background: #059669; color: white; padding: 0.1rem 0.45rem; border-radius: 4px; font-size: 0.7rem;">{{printf "%.1f" .Tabla.Totales.PorcentajeLibreDisp}}%</span>
+        </div>
+        <div class="value" style="font-size: 1.45rem; color: #065f46; font-weight: 800;">
+            S/ {{formatoMoneda .Tabla.Totales.SaldoPIM_CE}}
+        </div>
+        <small style="color: #047857; font-size: 0.73rem; display: block; line-height: 1.25;">
+            Disponible para certificar <strong>a nivel de Rubro</strong> (sin Tipo de Recurso TR).
+        </small>
+    </div>
+
+    <!-- KPI 3: Certificado y Saldo CE - CA -->
+    <div class="stat-card" style="border-left: 4px solid #2563eb;">
+        <div class="label">Certificado (CE)</div>
+        <div class="value" style="font-size: 1.35rem; color: #1e40af;">S/ {{formatoMoneda .Tabla.Totales.Certificado}}</div>
+        <small style="color: #b45309; font-weight: 600; font-size: 0.75rem;">
+            Saldo CE - CA: S/ {{formatoMoneda .Tabla.Totales.SaldoCE_CA}}
+        </small>
+    </div>
+
+    <!-- KPI 4: Compromiso Anual y Mensual -->
+    <div class="stat-card" style="border-left: 4px solid #16a34a;">
+        <div class="label">Compromiso Anual (CA) / Mensual (C)</div>
+        <div class="value" style="font-size: 1.35rem; color: #166534;">S/ {{formatoMoneda .Tabla.Totales.CompromisoAnual}}</div>
+        <small style="color: #475569; font-size: 0.75rem;">
+            Comp. (C): S/ {{formatoMoneda .Tabla.Totales.Compromiso}} | <strong style="color:#b45309;">Saldo CA-C: S/ {{formatoMoneda .Tabla.Totales.SaldoCA_C}}</strong>
+        </small>
+    </div>
+
+    <!-- KPI 5: Devengado y Avance -->
+    <div class="stat-card" style="border-left: 4px solid #7c3aed;">
+        <div class="label" style="display: flex; justify-content: space-between;">
+            <span>Devengado (D) / Girado (G)</span>
+            <strong style="color: #6d28d9;">Avance: {{printf "%.1f" .Tabla.Totales.AvancePIM}}%</strong>
+        </div>
+        <div class="value" style="font-size: 1.35rem; color: #0f172a;">S/ {{formatoMoneda .Tabla.Totales.Devengado}}</div>
+        <small style="color: #dc2626; font-weight: 600; font-size: 0.75rem;">
+            Saldo C - D: S/ {{formatoMoneda .Tabla.Totales.SaldoC_D}} | Saldo D - G: S/ {{formatoMoneda .Tabla.Totales.SaldoD_G}}
+        </small>
+    </div>
+</div>
+{{end}}
+
+{{if and .Tabla (gt .Tabla.TotalRegistros 0)}}
+<div class="table-container">
+    <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.85rem 1.25rem; background: #ffffff; border-bottom: 1px solid #e2e8f0; flex-wrap: wrap; gap: 0.5rem;">
+        <div>
+            <span style="font-weight: 700; color: #0f172a; font-size: 0.95rem;">
+                {{if eq .Tabla.ModoAgrupacion "meta"}}
+                    Metas Presupuestales (Sec. Func.) encontradas: {{.Tabla.TotalRegistros}}
+                {{else if eq .Tabla.ModoAgrupacion "programa"}}
+                    Actividades / Obras por Programa encontradas: {{.Tabla.TotalRegistros}} ({{.Tabla.Totales.TotalMetas}} metas)
+                {{else}}
+                    Líneas Presupuestales encontradas: {{.Tabla.TotalRegistros}} ({{.Tabla.Totales.TotalMetas}} metas)
+                {{end}}
+            </span>
+            <span style="color: #64748b; font-size: 0.85rem; margin-left: 0.5rem;">
+                (Mostrando {{.Tabla.Desde}} al {{.Tabla.Hasta}})
+            </span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 0.65rem;">
+            <span class="badge-tag" style="background: #0f172a;">
+                Vista: {{if eq .Tabla.ModoAgrupacion "meta"}}Por Meta (Sec. Func.){{else if eq .Tabla.ModoAgrupacion "programa"}}Por Programa / Producto-Proyecto{{else}}Detalle por Clasificador{{end}}
+            </span>
+            <span style="font-size: 0.8rem; color: #64748b;">Página {{.Tabla.PaginaActual}} de {{.Tabla.TotalPaginas}}</span>
+        </div>
+    </div>
+
+    {{if eq .Tabla.ModoAgrupacion "meta"}}
+    <!-- ==================== VISTA 2: AGRUPADO POR META (SEC. FUNC.) ==================== -->
+    <table style="font-size: 0.78rem; white-space: nowrap;">
+        <thead>
+            <tr>
+                <th style="position: sticky; left: 0; z-index: 2; background: #f1f5f9;">Sec. Func.</th>
+                <th>RB(s)</th>
+                <th>Programa / Producto-Proyecto / Actividad-Obra</th>
+                <th>Finalidad y Meta Física</th>
+                <th class="text-center">Clasif.</th>
+                <th class="text-right">PIA</th>
+                <th class="text-right">Modif.</th>
+                <th class="text-right" style="background: #f1f5f9; font-weight: 800;">PIM</th>
+                <th class="text-right" style="background: #eff6ff; color: #1e40af;">CE (Certif.)</th>
+                <th class="text-right" style="background: #ecfdf5; color: #065f46; font-weight: 800;">🟢 Saldo PIM - CE</th>
+                <th class="text-right" style="background: #f0fdf4; color: #166534;">CA (Comp. Anual)</th>
+                <th class="text-right" style="color: #b45309; font-weight: 700;">Saldo CE - CA</th>
+                <th class="text-right">C (Compromiso)</th>
+                <th class="text-right" style="color: #b45309; font-weight: 700;">Saldo CA - C</th>
+                <th class="text-right" style="font-weight: 700;">D (Devengado)</th>
+                <th class="text-right" style="color: #dc2626; font-weight: 700;">Saldo C - D</th>
+                <th class="text-right">G (Girado)</th>
+                <th class="text-right" style="color: #ea580c; font-weight: 700;">Saldo D - G</th>
+                <th class="text-right">% Av.</th>
+                <th class="text-center">Acción</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range .Tabla.ItemsMeta}}
+            <tr>
+                <td style="position: sticky; left: 0; background: white; font-weight: 800; color: #0f172a;">{{.SecFunc}}</td>
+                <td style="font-weight: 700; color: #0284c7;">{{.RubrosTexto}}</td>
+                <td style="max-width: 250px; overflow: hidden; text-overflow: ellipsis;" title="Prog: {{.CodPrograma}}.{{.DescPrograma}} | Prod/Proy: {{.CodProdProy}}.{{.DescProdProy}} | Act/Obra: {{.CodActObra}}.{{.DescActObra}}">
+                    <strong>{{.CodPrograma}}</strong> · {{.CodProdProy}} · <span style="color:#334155;">{{.DescActObra}}</span>
+                </td>
+                <td style="max-width: 240px; overflow: hidden; text-overflow: ellipsis;" title="Finalidad: {{.CodFinalidad}}.{{.DescFinalidad}} | Meta Anual: {{.CantMetaAnual}} {{.DescUnidadMedida}} (Avance: {{.AvanFisicoAnual}})">
+                    <span style="color:#0f172a; font-weight:600;">{{.DescFinalidad}}</span>
+                    <br><small style="color:#64748b;">Meta: {{.CantMetaAnual}} {{.DescUnidadMedida}} (Físico: {{.AvanFisicoAnual}})</small>
+                </td>
+                <td class="text-center"><span class="badge badge-neutral">{{.TotalClasificadores}}</span></td>
+                <td class="text-right">{{formatoMoneda .PIA}}</td>
+                <td class="text-right">{{formatoMoneda .Modificaciones}}</td>
+                <td class="text-right" style="background: #f8fafc; font-weight: 700;">{{formatoMoneda .PIM}}</td>
+                <td class="text-right" style="background: #f8fafc; font-weight: 600; color: #1e40af;">{{formatoMoneda .Certificado}}</td>
+                <td class="text-right" style="background: #ecfdf5; font-weight: 800; {{if gtZero .SaldoPIM_CE}}color: #047857;{{else if ltZero .SaldoPIM_CE}}color: #dc2626;{{else}}color: #94a3b8;{{end}}">
+                    {{formatoMoneda .SaldoPIM_CE}}
+                </td>
+                <td class="text-right" style="background: #f8fafc; font-weight: 600; color: #166534;">{{formatoMoneda .CompromisoAnual}}</td>
+                <td class="text-right" style="{{if gtZero .SaldoCE_CA}}color: #b45309; font-weight: 700;{{else}}color: #94a3b8;{{end}}">{{formatoMoneda .SaldoCE_CA}}</td>
+                <td class="text-right">{{formatoMoneda .Compromiso}}</td>
+                <td class="text-right" style="{{if gtZero .SaldoCA_C}}color: #b45309; font-weight: 700;{{else}}color: #94a3b8;{{end}}">{{formatoMoneda .SaldoCA_C}}</td>
+                <td class="text-right" style="font-weight: 700;">{{formatoMoneda .Devengado}}</td>
+                <td class="text-right" style="{{if gtZero .SaldoC_D}}color: #dc2626; font-weight: 700;{{else}}color: #94a3b8;{{end}}">{{formatoMoneda .SaldoC_D}}</td>
+                <td class="text-right">{{formatoMoneda .Girado}}</td>
+                <td class="text-right" style="{{if gtZero .SaldoD_G}}color: #ea580c; font-weight: 700;{{else}}color: #94a3b8;{{end}}">{{formatoMoneda .SaldoD_G}}</td>
+                <td class="text-right" style="font-weight: 700;">{{printf "%.1f" .AvancePIM}}%</td>
+                <td class="text-center">
+                    <button type="button" class="btn-drilldown" onclick="filtrarPorMetaPresupuesto('{{.SecFunc}}')" title="Ver los clasificadores de esta Meta">
+                        🔍 Clasif.
+                    </button>
+                </td>
+            </tr>
+            {{end}}
+        </tbody>
+        <tfoot>
+            <tr style="background: #f1f5f9; font-weight: 800; border-top: 2px solid #cbd5e1;">
+                <td colspan="5" style="text-align: right; text-transform: uppercase;">Totales S/</td>
+                <td class="text-right">{{formatoMoneda .Tabla.Totales.PIA}}</td>
+                <td class="text-right">{{formatoMoneda .Tabla.Totales.Modificaciones}}</td>
+                <td class="text-right">{{formatoMoneda .Tabla.Totales.PIM}}</td>
+                <td class="text-right" style="color: #1e40af;">{{formatoMoneda .Tabla.Totales.Certificado}}</td>
+                <td class="text-right" style="background: #d1fae5; color: #065f46;">{{formatoMoneda .Tabla.Totales.SaldoPIM_CE}}</td>
+                <td class="text-right" style="color: #166534;">{{formatoMoneda .Tabla.Totales.CompromisoAnual}}</td>
+                <td class="text-right" style="color: #b45309;">{{formatoMoneda .Tabla.Totales.SaldoCE_CA}}</td>
+                <td class="text-right">{{formatoMoneda .Tabla.Totales.Compromiso}}</td>
+                <td class="text-right" style="color: #b45309;">{{formatoMoneda .Tabla.Totales.SaldoCA_C}}</td>
+                <td class="text-right">{{formatoMoneda .Tabla.Totales.Devengado}}</td>
+                <td class="text-right" style="color: #dc2626;">{{formatoMoneda .Tabla.Totales.SaldoC_D}}</td>
+                <td class="text-right">{{formatoMoneda .Tabla.Totales.Girado}}</td>
+                <td class="text-right" style="color: #ea580c;">{{formatoMoneda .Tabla.Totales.SaldoD_G}}</td>
+                <td class="text-right">{{printf "%.1f" .Tabla.Totales.AvancePIM}}%</td>
+                <td></td>
+            </tr>
+        </tfoot>
+    </table>
+
+    {{else if eq .Tabla.ModoAgrupacion "programa"}}
+    <!-- ==================== VISTA 3: AGRUPADO POR PROGRAMA Y PRODUCTO/PROYECTO ==================== -->
+    <table style="font-size: 0.78rem; white-space: nowrap;">
+        <thead>
+            <tr>
+                <th style="position: sticky; left: 0; z-index: 2; background: #f1f5f9;">Programa Presupuestal</th>
+                <th>Producto / Proyecto</th>
+                <th>Actividad / Obra / Acción Inv.</th>
+                <th class="text-center">Metas</th>
+                <th class="text-center">Clasif.</th>
+                <th class="text-right">PIA</th>
+                <th class="text-right">Modif.</th>
+                <th class="text-right" style="background: #f1f5f9; font-weight: 800;">PIM</th>
+                <th class="text-right" style="background: #eff6ff; color: #1e40af;">CE (Certif.)</th>
+                <th class="text-right" style="background: #ecfdf5; color: #065f46; font-weight: 800;">🟢 Saldo PIM - CE</th>
+                <th class="text-right" style="background: #f0fdf4; color: #166534;">CA (Comp. Anual)</th>
+                <th class="text-right" style="color: #b45309; font-weight: 700;">Saldo CE - CA</th>
+                <th class="text-right">C (Compromiso)</th>
+                <th class="text-right" style="color: #b45309; font-weight: 700;">Saldo CA - C</th>
+                <th class="text-right" style="font-weight: 700;">D (Devengado)</th>
+                <th class="text-right" style="color: #dc2626; font-weight: 700;">Saldo C - D</th>
+                <th class="text-right">G (Girado)</th>
+                <th class="text-right" style="color: #ea580c; font-weight: 700;">Saldo D - G</th>
+                <th class="text-right">% Av.</th>
+                <th class="text-center">Acción</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range .Tabla.ItemsPrograma}}
+            <tr>
+                <td style="position: sticky; left: 0; background: white; max-width: 210px; overflow: hidden; text-overflow: ellipsis;" title="{{.CodPrograma}}. {{.DescPrograma}}">
+                    <strong style="color:#0284c7;">{{.CodPrograma}}</strong> · {{.DescPrograma}}
+                </td>
+                <td style="max-width: 220px; overflow: hidden; text-overflow: ellipsis;" title="{{.CodTipoProd}}.{{.DescTipoProd}}: {{.CodProdProy}}. {{.DescProdProy}}">
+                    <strong>{{.CodProdProy}}</strong> · {{.DescProdProy}}
+                </td>
+                <td style="max-width: 230px; overflow: hidden; text-overflow: ellipsis;" title="{{.CodTipoAct}}.{{.DescTipoAct}}: {{.CodActObra}}. {{.DescActObra}}">
+                    <strong>{{.CodActObra}}</strong> · {{.DescActObra}}
+                </td>
+                <td class="text-center"><span class="badge badge-info">{{.TotalMetas}}</span></td>
+                <td class="text-center"><span class="badge badge-neutral">{{.TotalClasificadores}}</span></td>
+                <td class="text-right">{{formatoMoneda .PIA}}</td>
+                <td class="text-right">{{formatoMoneda .Modificaciones}}</td>
+                <td class="text-right" style="background: #f8fafc; font-weight: 700;">{{formatoMoneda .PIM}}</td>
+                <td class="text-right" style="background: #f8fafc; font-weight: 600; color: #1e40af;">{{formatoMoneda .Certificado}}</td>
+                <td class="text-right" style="background: #ecfdf5; font-weight: 800; {{if gtZero .SaldoPIM_CE}}color: #047857;{{else if ltZero .SaldoPIM_CE}}color: #dc2626;{{else}}color: #94a3b8;{{end}}">
+                    {{formatoMoneda .SaldoPIM_CE}}
+                </td>
+                <td class="text-right" style="background: #f8fafc; font-weight: 600; color: #166534;">{{formatoMoneda .CompromisoAnual}}</td>
+                <td class="text-right" style="{{if gtZero .SaldoCE_CA}}color: #b45309; font-weight: 700;{{else}}color: #94a3b8;{{end}}">{{formatoMoneda .SaldoCE_CA}}</td>
+                <td class="text-right">{{formatoMoneda .Compromiso}}</td>
+                <td class="text-right" style="{{if gtZero .SaldoCA_C}}color: #b45309; font-weight: 700;{{else}}color: #94a3b8;{{end}}">{{formatoMoneda .SaldoCA_C}}</td>
+                <td class="text-right" style="font-weight: 700;">{{formatoMoneda .Devengado}}</td>
+                <td class="text-right" style="{{if gtZero .SaldoC_D}}color: #dc2626; font-weight: 700;{{else}}color: #94a3b8;{{end}}">{{formatoMoneda .SaldoC_D}}</td>
+                <td class="text-right">{{formatoMoneda .Girado}}</td>
+                <td class="text-right" style="{{if gtZero .SaldoD_G}}color: #ea580c; font-weight: 700;{{else}}color: #94a3b8;{{end}}">{{formatoMoneda .SaldoD_G}}</td>
+                <td class="text-right" style="font-weight: 700;">{{printf "%.1f" .AvancePIM}}%</td>
+                <td class="text-center">
+                    <button type="button" class="btn-drilldown" onclick="filtrarPorProgramaPresupuesto('{{.CodPrograma}}', '{{.CodProdProy}}', '{{.CodActObra}}')" title="Ver clasificadores de esta Actividad/Obra">
+                        🔍 Detalle
+                    </button>
+                </td>
+            </tr>
+            {{end}}
+        </tbody>
+        <tfoot>
+            <tr style="background: #f1f5f9; font-weight: 800; border-top: 2px solid #cbd5e1;">
+                <td colspan="5" style="text-align: right; text-transform: uppercase;">Totales S/</td>
+                <td class="text-right">{{formatoMoneda .Tabla.Totales.PIA}}</td>
+                <td class="text-right">{{formatoMoneda .Tabla.Totales.Modificaciones}}</td>
+                <td class="text-right">{{formatoMoneda .Tabla.Totales.PIM}}</td>
+                <td class="text-right" style="color: #1e40af;">{{formatoMoneda .Tabla.Totales.Certificado}}</td>
+                <td class="text-right" style="background: #d1fae5; color: #065f46;">{{formatoMoneda .Tabla.Totales.SaldoPIM_CE}}</td>
+                <td class="text-right" style="color: #166534;">{{formatoMoneda .Tabla.Totales.CompromisoAnual}}</td>
+                <td class="text-right" style="color: #b45309;">{{formatoMoneda .Tabla.Totales.SaldoCE_CA}}</td>
+                <td class="text-right">{{formatoMoneda .Tabla.Totales.Compromiso}}</td>
+                <td class="text-right" style="color: #b45309;">{{formatoMoneda .Tabla.Totales.SaldoCA_C}}</td>
+                <td class="text-right">{{formatoMoneda .Tabla.Totales.Devengado}}</td>
+                <td class="text-right" style="color: #dc2626;">{{formatoMoneda .Tabla.Totales.SaldoC_D}}</td>
+                <td class="text-right">{{formatoMoneda .Tabla.Totales.Girado}}</td>
+                <td class="text-right" style="color: #ea580c;">{{formatoMoneda .Tabla.Totales.SaldoD_G}}</td>
+                <td class="text-right">{{printf "%.1f" .Tabla.Totales.AvancePIM}}%</td>
+                <td></td>
+            </tr>
+        </tfoot>
+    </table>
+
+    {{else}}
+    <!-- ==================== VISTA 1: DETALLE POR CLASIFICADOR (POR DEFECTO) ==================== -->
+    <table style="font-size: 0.78rem; white-space: nowrap;">
+        <thead>
+            <tr>
+                <th style="position: sticky; left: 0; z-index: 2; background: #f1f5f9;">Sec.F</th>
+                <th style="position: sticky; left: 52px; z-index: 2; background: #f1f5f9;">RB</th>
+                <th>Cadena Programática / Finalidad</th>
+                <th>Clasificador Construido y Específica</th>
+                <th class="text-right">PIA</th>
+                <th class="text-right">Modif.</th>
+                <th class="text-right" style="background: #f1f5f9; font-weight: 800;">PIM</th>
+                <th class="text-right" style="background: #eff6ff; color: #1e40af;">CE (Certif.)</th>
+                <th class="text-right" style="background: #ecfdf5; color: #065f46; font-weight: 800;" title="Presupuesto de Libre Disponibilidad (PIM - CE) a nivel de Rubro">🟢 Saldo PIM - CE</th>
+                <th class="text-right" style="background: #f0fdf4; color: #166534;">CA (Comp. Anual)</th>
+                <th class="text-right" style="color: #b45309; font-weight: 700;">Saldo CE - CA</th>
+                <th class="text-right">C (Compromiso)</th>
+                <th class="text-right" style="color: #b45309; font-weight: 700;">Saldo CA - C</th>
+                <th class="text-right" style="font-weight: 700;">D (Devengado)</th>
+                <th class="text-right" style="color: #dc2626; font-weight: 700;">Saldo C - D</th>
+                <th class="text-right">G (Girado)</th>
+                <th class="text-right" style="color: #ea580c; font-weight: 700;">Saldo D - G</th>
+                <th class="text-right">% Av.</th>
+                <th class="text-center">Cadena</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range .Tabla.ItemsDetalle}}
+            <tr>
+                <td style="position: sticky; left: 0; background: white; font-weight: 800; color: #0f172a;">{{.SecFunc}}</td>
+                <td style="position: sticky; left: 52px; background: white; font-weight: 700; color: #0284c7;" title="{{.Rubro}}. {{.NombreRubro}}">{{.Rubro}}</td>
+                <td style="max-width: 245px; overflow: hidden; text-overflow: ellipsis;" title="Prog: {{.CodPrograma}}.{{.DescPrograma}} | Prod/Proy: {{.CodProdProy}}.{{.DescProdProy}} | Act/Obra: {{.CodActObra}}.{{.DescActObra}} | Función: {{.CodFuncion}}.{{.DescFuncion}} | Finalidad: {{.CodFinalidad}}.{{.DescFinalidad}}">
+                    <strong style="color:#334155;">{{.CodPrograma}} · {{.CodProdProy}}</strong>
+                    <br><small style="color:#64748b;">{{.DescFinalidad}}</small>
+                </td>
+                <td style="max-width: 245px; overflow: hidden; text-overflow: ellipsis;" title="{{.Clasificador}} - {{.DescEspecificaDet}} (Subgen: {{.DescSubgenericaDet}})">
+                    <strong style="color:#0f172a; font-family: monospace; font-size: 0.82rem;">{{.Clasificador}}</strong>
+                    <br><small style="color:#475569;">{{.DescEspecificaDet}}</small>
+                </td>
+                <td class="text-right">{{formatoMoneda .PIA}}</td>
+                <td class="text-right">{{formatoMoneda .Modificaciones}}</td>
+                <td class="text-right" style="background: #f8fafc; font-weight: 700;">{{formatoMoneda .PIM}}</td>
+                <td class="text-right" style="background: #f8fafc; font-weight: 600; color: #1e40af;">{{formatoMoneda .Certificado}}</td>
+                <td class="text-right" style="background: #ecfdf5; font-weight: 800; {{if gtZero .SaldoPIM_CE}}color: #047857;{{else if ltZero .SaldoPIM_CE}}color: #dc2626;{{else}}color: #94a3b8;{{end}}">
+                    {{formatoMoneda .SaldoPIM_CE}}
+                </td>
+                <td class="text-right" style="background: #f8fafc; font-weight: 600; color: #166534;">{{formatoMoneda .CompromisoAnual}}</td>
+                <td class="text-right" style="{{if gtZero .SaldoCE_CA}}color: #b45309; font-weight: 700;{{else}}color: #94a3b8;{{end}}">{{formatoMoneda .SaldoCE_CA}}</td>
+                <td class="text-right">{{formatoMoneda .Compromiso}}</td>
+                <td class="text-right" style="{{if gtZero .SaldoCA_C}}color: #b45309; font-weight: 700;{{else}}color: #94a3b8;{{end}}">{{formatoMoneda .SaldoCA_C}}</td>
+                <td class="text-right" style="font-weight: 700;">{{formatoMoneda .Devengado}}</td>
+                <td class="text-right" style="{{if gtZero .SaldoC_D}}color: #dc2626; font-weight: 700;{{else}}color: #94a3b8;{{end}}">{{formatoMoneda .SaldoC_D}}</td>
+                <td class="text-right">{{formatoMoneda .Girado}}</td>
+                <td class="text-right" style="{{if gtZero .SaldoD_G}}color: #ea580c; font-weight: 700;{{else}}color: #94a3b8;{{end}}">{{formatoMoneda .SaldoD_G}}</td>
+                <td class="text-right" style="font-weight: 700;">{{printf "%.1f" .AvancePIM}}%</td>
+                <td class="text-center">
+                    <button type="button"
+                            class="btn-drilldown"
+                            hx-get="/presupuesto/detalle?id={{.ID}}"
+                            hx-target="#modal-ppto-contenido"
+                            onclick="document.getElementById('modal-detalle-ppto').showModal()"
+                            title="Ver cadena funcional, programática y clasificador detallado">
+                        🔍 Ver
+                    </button>
+                </td>
+            </tr>
+            {{end}}
+        </tbody>
+        <tfoot>
+            <tr style="background: #f1f5f9; font-weight: 800; border-top: 2px solid #cbd5e1;">
+                <td colspan="4" style="text-align: right; text-transform: uppercase;">Totales del Filtro S/</td>
+                <td class="text-right">{{formatoMoneda .Tabla.Totales.PIA}}</td>
+                <td class="text-right">{{formatoMoneda .Tabla.Totales.Modificaciones}}</td>
+                <td class="text-right">{{formatoMoneda .Tabla.Totales.PIM}}</td>
+                <td class="text-right" style="color: #1e40af;">{{formatoMoneda .Tabla.Totales.Certificado}}</td>
+                <td class="text-right" style="background: #d1fae5; color: #065f46;">{{formatoMoneda .Tabla.Totales.SaldoPIM_CE}}</td>
+                <td class="text-right" style="color: #166534;">{{formatoMoneda .Tabla.Totales.CompromisoAnual}}</td>
+                <td class="text-right" style="color: #b45309;">{{formatoMoneda .Tabla.Totales.SaldoCE_CA}}</td>
+                <td class="text-right">{{formatoMoneda .Tabla.Totales.Compromiso}}</td>
+                <td class="text-right" style="color: #b45309;">{{formatoMoneda .Tabla.Totales.SaldoCA_C}}</td>
+                <td class="text-right">{{formatoMoneda .Tabla.Totales.Devengado}}</td>
+                <td class="text-right" style="color: #dc2626;">{{formatoMoneda .Tabla.Totales.SaldoC_D}}</td>
+                <td class="text-right">{{formatoMoneda .Tabla.Totales.Girado}}</td>
+                <td class="text-right" style="color: #ea580c;">{{formatoMoneda .Tabla.Totales.SaldoD_G}}</td>
+                <td class="text-right">{{printf "%.1f" .Tabla.Totales.AvancePIM}}%</td>
+                <td></td>
+            </tr>
+        </tfoot>
+    </table>
+    {{end}}
+
+    <!-- Barra de Paginación -->
+    <div style="display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.25rem; background: #ffffff; border-top: 1px solid #e2e8f0; flex-wrap: wrap; gap: 0.5rem;">
+        <span class="page-info">
+            Página <strong>{{.Tabla.PaginaActual}}</strong> de <strong>{{.Tabla.TotalPaginas}}</strong>
+        </span>
+        <div style="display: flex; gap: 0.5rem; align-items: center;">
+            {{if .Tabla.TienePrev}}
+            <button type="button" class="btn-pagination" onclick="irPaginaPresupuesto({{.Tabla.PrevPagina}})">
+                ← Anterior
+            </button>
+            {{else}}
+            <button type="button" class="btn-pagination" disabled>← Anterior</button>
+            {{end}}
+
+            {{if .Tabla.TieneNext}}
+            <button type="button" class="btn-pagination" onclick="irPaginaPresupuesto({{.Tabla.NextPagina}})">
+                Siguiente →
+            </button>
+            {{else}}
+            <button type="button" class="btn-pagination" disabled>Siguiente →</button>
+            {{end}}
+        </div>
+    </div>
+</div>
+{{else}}
+<div class="table-container" style="padding: 3rem 1.5rem; text-align: center; color: #64748b;">
+    <div style="font-size: 2.5rem; margin-bottom: 0.75rem;">🏛️</div>
+    <h4 style="margin: 0 0 0.5rem 0; color: #1e293b;">No se encontraron registros presupuestales</h4>
+    <p style="margin: 0; font-size: 0.9rem;">Prueba ajustando los filtros de estructura funcional/programática o importa el archivo Excel del Reporte de Gastos MEF.</p>
+</div>
+{{end}}

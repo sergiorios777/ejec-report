@@ -1,0 +1,99 @@
+<!-- Matriz Resumen Anual de Presupuesto y Ejecución por Rubro y Genérica -->
+<div class="table-container" style="margin-bottom: 1.5rem;">
+    <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.85rem 1.25rem; background: #ffffff; border-bottom: 1px solid #e2e8f0; flex-wrap: wrap; gap: 0.5rem;">
+        <div>
+            <h4 style="margin: 0; font-size: 1.05rem; color: #0f172a; font-weight: 700;">
+                📊 Matriz Presupuestal por Rubro y Genérica de Gasto {{if .AnoEje}}(Año {{.AnoEje}}){{end}}
+            </h4>
+            <small style="color: #64748b;">
+                Techo presupuestal (PIA, Modificaciones, PIM), Ejecución (CE, CA, C, D, G) y <strong>Presupuesto de Libre Disponibilidad (Saldo PIM - CE)</strong>
+            </small>
+        </div>
+        <div style="display: flex; align-items: center; gap: 0.5rem;">
+            <span class="badge-tag" style="background: #047857;">Libre Disp.: S/ {{formatoMoneda .TotalesGlobal.SaldoPIM_CE}} ({{printf "%.1f" .TotalesGlobal.PorcentajeLibreDisp}}%)</span>
+            <span class="badge-tag">Matriz Consolidada</span>
+        </div>
+    </div>
+
+    {{if .Matriz}}
+    <table style="font-size: 0.78rem; white-space: nowrap;">
+        <thead>
+            <tr>
+                <th style="position: sticky; left: 0; z-index: 2; background: #f1f5f9;">RB</th>
+                <th style="position: sticky; left: 48px; z-index: 2; background: #f1f5f9;">Genérica</th>
+                <th>Nombre del Rubro</th>
+                <th class="text-right">PIA</th>
+                <th class="text-right">Modif.</th>
+                <th class="text-right" style="background: #f1f5f9; font-weight: 800; color: #0f172a;">PIM</th>
+                <th class="text-right" style="background: #eff6ff; color: #1e40af;">CE (Certif.)</th>
+                <th class="text-right" style="background: #ecfdf5; color: #065f46; font-weight: 800;" title="Presupuesto de Libre Disponibilidad (PIM - Certificado) a nivel de Rubro">🟢 Saldo PIM - CE</th>
+                <th class="text-right" style="background: #f0fdf4; color: #166534;">CA (Comp. Anual)</th>
+                <th class="text-right" style="color: #b45309; font-weight: 700;">Saldo CE - CA</th>
+                <th class="text-right">C (Compromiso)</th>
+                <th class="text-right" style="color: #b45309; font-weight: 700;">Saldo CA - C</th>
+                <th class="text-right" style="font-weight: 700;">D (Devengado)</th>
+                <th class="text-right" style="color: #dc2626; font-weight: 700;">Saldo C - D</th>
+                <th class="text-right">G (Girado)</th>
+                <th class="text-right" style="color: #ea580c; font-weight: 700;">Saldo D - G</th>
+                <th class="text-right" style="background: #f8fafc;">% Av.</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range .Matriz}}
+            <tr>
+                <td style="position: sticky; left: 0; background: white; font-weight: 800; color: #0284c7;">{{.Rubro}}</td>
+                <td style="position: sticky; left: 48px; background: white; font-weight: 700; color: #0f172a;" title="{{.NombreGenerica}}">{{.Generica}}</td>
+                <td style="color: #475569; max-width: 210px; overflow: hidden; text-overflow: ellipsis;" title="{{.NombreRubro}}">{{.NombreRubro}}</td>
+                <td class="text-right">{{formatoMoneda .PIA}}</td>
+                <td class="text-right" style="{{if ltZero .Modificaciones}}color:#dc2626;{{end}}">{{formatoMoneda .Modificaciones}}</td>
+                <td class="text-right" style="background: #f8fafc; font-weight: 700; color: #0f172a;">{{formatoMoneda .PIM}}</td>
+                <td class="text-right" style="background: #f8fafc; font-weight: 600; color: #1e40af;">{{formatoMoneda .Certificado}}</td>
+                <td class="text-right" style="background: #ecfdf5; font-weight: 800; {{if gtZero .SaldoPIM_CE}}color: #047857;{{else if ltZero .SaldoPIM_CE}}color: #dc2626;{{else}}color: #94a3b8;{{end}}">
+                    {{formatoMoneda .SaldoPIM_CE}}
+                </td>
+                <td class="text-right" style="background: #f8fafc; font-weight: 600; color: #166534;">{{formatoMoneda .CompromisoAnual}}</td>
+                <td class="text-right" style="{{if gtZero .SaldoCE_CA}}color: #b45309; font-weight: 700;{{else}}color: #94a3b8;{{end}}">
+                    {{formatoMoneda .SaldoCE_CA}}
+                </td>
+                <td class="text-right">{{formatoMoneda .Compromiso}}</td>
+                <td class="text-right" style="{{if gtZero .SaldoCA_C}}color: #b45309; font-weight: 700;{{else}}color: #94a3b8;{{end}}">
+                    {{formatoMoneda .SaldoCA_C}}
+                </td>
+                <td class="text-right" style="font-weight: 700; color: #0f172a;">{{formatoMoneda .Devengado}}</td>
+                <td class="text-right" style="{{if gtZero .SaldoC_D}}color: #dc2626; font-weight: 700;{{else}}color: #94a3b8;{{end}}">
+                    {{formatoMoneda .SaldoC_D}}
+                </td>
+                <td class="text-right">{{formatoMoneda .Girado}}</td>
+                <td class="text-right" style="{{if gtZero .SaldoD_G}}color: #ea580c; font-weight: 700;{{else}}color: #94a3b8;{{end}}">
+                    {{formatoMoneda .SaldoD_G}}
+                </td>
+                <td class="text-right" style="background: #f8fafc; font-weight: 700; color: #334155;">{{printf "%.1f" .AvancePIM}}%</td>
+            </tr>
+            {{end}}
+        </tbody>
+        <tfoot>
+            <tr style="background: #f1f5f9; font-weight: 800; border-top: 2px solid #cbd5e1;">
+                <td colspan="3" style="text-align: right; text-transform: uppercase;">Total General S/</td>
+                <td class="text-right">{{formatoMoneda .TotalesGlobal.PIA}}</td>
+                <td class="text-right">{{formatoMoneda .TotalesGlobal.Modificaciones}}</td>
+                <td class="text-right" style="color: #0f172a;">{{formatoMoneda .TotalesGlobal.PIM}}</td>
+                <td class="text-right" style="color: #1e40af;">{{formatoMoneda .TotalesGlobal.Certificado}}</td>
+                <td class="text-right" style="background: #d1fae5; color: #065f46; font-weight: 800;">{{formatoMoneda .TotalesGlobal.SaldoPIM_CE}}</td>
+                <td class="text-right" style="color: #166534;">{{formatoMoneda .TotalesGlobal.CompromisoAnual}}</td>
+                <td class="text-right" style="color: #b45309;">{{formatoMoneda .TotalesGlobal.SaldoCE_CA}}</td>
+                <td class="text-right">{{formatoMoneda .TotalesGlobal.Compromiso}}</td>
+                <td class="text-right" style="color: #b45309;">{{formatoMoneda .TotalesGlobal.SaldoCA_C}}</td>
+                <td class="text-right">{{formatoMoneda .TotalesGlobal.Devengado}}</td>
+                <td class="text-right" style="color: #dc2626;">{{formatoMoneda .TotalesGlobal.SaldoC_D}}</td>
+                <td class="text-right">{{formatoMoneda .TotalesGlobal.Girado}}</td>
+                <td class="text-right" style="color: #ea580c;">{{formatoMoneda .TotalesGlobal.SaldoD_G}}</td>
+                <td class="text-right">{{printf "%.1f" .TotalesGlobal.AvancePIM}}%</td>
+            </tr>
+        </tfoot>
+    </table>
+    {{else}}
+    <div style="padding: 2.5rem; text-align: center; color: #64748b;">
+        <p style="margin: 0; font-size: 0.95rem;">No hay datos presupuestales cargados. Importa el Reporte de Gastos MEF (.xlsx) para analizar la estructura presupuestal.</p>
+    </div>
+    {{end}}
+</div>

@@ -171,6 +171,43 @@
                         </div>
                         <div id="status-formato-b" style="margin-top: 1rem;"></div>
                     </div>
+
+                    <!-- Tarjeta 5: Reporte de Gastos MEF (Presupuesto) -->
+                    <div class="upload-card">
+                        <div>
+                            <div class="upload-card-header">
+                                <div class="upload-card-title">
+                                    <h3>🏛️ Reporte de Gastos MEF</h3>
+                                    <small>Operaciones en Línea MEF - Módulo Presupuesto (.xlsx, .xlsm)</small>
+                                </div>
+                                <span class="badge badge-info">Módulo Presupuesto</span>
+                            </div>
+
+                            <div class="upload-info-line">
+                                <span>🕒 <strong>Última carga:</strong></span>
+                                <span>
+                                    {{if .Cargas.presupuesto_mef}}
+                                        {{.Cargas.presupuesto_mef.FechaCargaStr}} ({{.Cargas.presupuesto_mef.NombreArchivo}})
+                                    {{else}}
+                                        <em>Sin carga registrada</em>
+                                    {{end}}
+                                </span>
+                            </div>
+
+                            <form id="form-upload-presupuesto" hx-post="/presupuesto/upload" hx-target="#status-presupuesto" hx-encoding="multipart/form-data" hx-indicator="#loading-presupuesto">
+                                <div class="drop-zone" onclick="document.getElementById('input-presupuesto').click();">
+                                    <div class="drop-zone-icon">🏛️</div>
+                                    <p style="margin-bottom: 0.25rem; font-weight: 600;">Haz clic o arrastra el Reporte de Gastos MEF</p>
+                                    <small style="color: #64748b;">Formatos aceptados: .xlsx, .xlsm (reemplaza registros del año)</small>
+                                    <input type="file" id="input-presupuesto" name="archivo" accept=".xlsx,.xlsm" style="display:none;" onchange="this.form.requestSubmit();">
+                                </div>
+                            </form>
+                            <div id="loading-presupuesto" class="htmx-indicator" style="text-align: center; margin-top: 0.75rem; color: #0284c7;">
+                                <small>⏳ Procesando Reporte de Gastos MEF... por favor espera.</small>
+                            </div>
+                        </div>
+                        <div id="status-presupuesto" style="margin-top: 1rem;"></div>
+                    </div>
                 </div>
             </main>
         </div>
