@@ -3,6 +3,7 @@ package db
 import (
 	"bytes"
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -331,3 +332,186 @@ func TestLibroAuxiliarConArchivosReales(t *testing.T) {
 		t.Errorf("la primera fila de Febrero no coincide con el Saldo Final de Enero")
 	}
 }
+
+func TestAuditoriaTechosFinancierosCUT(t *testing.T) {
+	tmpDir := t.TempDir()
+	dbPath := filepath.Join(tmpDir, "test_auditoria_cut.db")
+	database, err := Conectar(dbPath)
+	if err != nil {
+		t.Fatalf("Conectar falló: %v", err)
+	}
+	defer database.Close()
+
+	repo := NewRepository(database)
+	ctx := context.Background()
+
+	// 1. Insertar movimientos reales de Formato B para Octubre 2026 (RB 07, TR A, Cuenta 2010-001-045)
+	// más un movimiento adicional en Noviembre para probar desajustes y faltantes
+	_, err = repo.GuardarMovimientosLibroFormatoB(ctx, []*libroauxiliar.MovimientoSIAF{
+		{
+			Fuente:         "formato_b",
+			TipoMovimiento: "I",
+			AnoEje:         "2026",
+			Mes:            10,
+			FechaDocB:      "2026-10-13",
+			Expediente:     "0000004455",
+			Fase:           "R",
+			TipoOperacion:  "Y",
+			TipoGiro:       "Y",
+			Rubro:          "07",
+			TipoRecurso:    "A",
+			Clasificador:   "1.4.1.4.5.1",
+			Generica:       "1.4",
+			AnoCta:         "2010",
+			Bnc:            "001",
+			Cta:            "045",
+			CuentaSIAF:     "2010-001-045",
+			Monto:          2261222.67,
+			EstRegistro:    "A",
+		},
+		{
+			Fuente:         "formato_b",
+			TipoMovimiento: "I",
+			AnoEje:         "2026",
+			Mes:            10,
+			FechaDocB:      "2026-10-13",
+			Expediente:     "0000004457",
+			Fase:           "R",
+			TipoOperacion:  "Y",
+			TipoGiro:       "Y",
+			Rubro:          "07",
+			TipoRecurso:    "A",
+			Clasificador:   "1.5.1.1.1.1",
+			Generica:       "1.5",
+			AnoCta:         "2010",
+			Bnc:            "001",
+			Cta:            "045",
+			CuentaSIAF:     "2010-001-045",
+			Monto:          9543.23,
+			EstRegistro:    "A",
+		},
+	}, "reemplazar")
+	if err != nil {
+		t.Fatalf("GuardarMovimientosLibroFormatoB falló: %v", err)
+	}
+
+	// 2. Procesar y guardar el archivo real apuntes/reporte_techos_financieros_cut.xls
+	fCUT, errFile := os.Open("../../apuntes/reporte_techos_financieros_cut.xls")
+	if errFile != nil {
+		t.Skipf("reporte_techos_financieros_cut.xls no encontrado: %v", errFile)
+	}
+	defer fCUT.Close()
+
+	resParse, err := libroauxiliar.ProcesarArchivoTechosFinancierosCUT(fCUT, "reporte_techos_financieros_cut.xls")
+	if err != nil {
+		t.Fatalf("ProcesarArchivoTechosFinancierosCUT falló: %v", err)
+	}
+
+	n, err := repo.GuardarTechosFinancierosCUT(ctx, resParse, "", "")
+	if err != nil {
+		t.Fatalf("GuardarTechosFinancierosCUT falló: %v", err)
+	}
+	if n != 2 {
+		t.Errorf("GuardarTechosFinancierosCUT guardó %d registros; esperaba 2", n)
+	}
+	if resParse.Rubro != "07" || resParse.TipoRecurso != "A" || resParse.CuentaSIAF != "2010-001-045" {
+		t.Errorf("Identificación automática inesperada: RB=%q, TR=%q, CuentaSIAF=%q",
+			resParse.Rubro, resParse.TipoRecurso, resParse.CuentaSIAF)
+	}
+
+	// 3. Verificar Matriz de Cobertura de los 12 meses
+	matriz, err := repo.ObtenerMatrizCoberturaTechosCUT(ctx, "2026")
+	if err != nil {
+		t.Fatalf("ObtenerMatrizCoberturaTechosCUT falló: %v", err)
+	}
+	if len(matriz) != 1 || matriz[0].MesesCargados != 1 || !matriz[0].Meses[9].Cargado {
+		t.Errorf("Matriz de cobertura inesperada para Octubre (índice 9): %+v", matriz)
+	}
+
+	// 4. Auditar Octubre 2026 -> 2 coincidencias exactas, diferencia 0.00
+	repAud, err := repo.AuditarTechosFinancierosCUT(ctx, libroauxiliar.FiltroAuditoriaLibroAuxiliar{
+		AnoEje: "2026",
+		Mes:    10,
+	})
+	if err != nil {
+		t.Fatalf("AuditarTechosFinancierosCUT falló: %v", err)
+	}
+	if repAud.CountCoincidentes != 2 || repAud.CountDesajustes != 0 || repAud.CountFaltantesSIAF != 0 || repAud.CountFaltantesCUT != 0 || repAud.DiferenciaNeta != 0 {
+		t.Errorf("Resultado auditoría Octubre inesperado: Coinc=%d, Desaj=%d, FaltSIAF=%d, FaltCUT=%d, Dif=%.2f",
+			repAud.CountCoincidentes, repAud.CountDesajustes, repAud.CountFaltantesSIAF, repAud.CountFaltantesCUT, repAud.DiferenciaNeta)
+	}
+
+	// 5. Cargar un segundo mes (Noviembre 2026) con un desajuste de fecha y un faltante en SIAF, verificando que Octubre NO se sobrescriba
+	resNov := &libroauxiliar.ResultadoParseoTechoCUT{
+		NombreArchivo:     "techos_noviembre.xls",
+		Entidad:           "MUNICIPALIDAD DISTRITAL DE PUNCHANA",
+		NombreRubro:       "FONDO DE COMPENSACION MUNICIPAL",
+		NombreTipoRecurso: "SUB CUENTA - FONCOMUN",
+		AnoEje:            "2026",
+		MesesDetectados:   []int{11},
+		Items: []*libroauxiliar.RegistroTechoCUT{
+			{
+				AnoEje:        "2026",
+				Mes:           11,
+				Dia:           15,
+				Fecha:         "2026-11-15",
+				Concepto:      "ASIGNACION",
+				Monto:         1800000.00,
+				NombreArchivo: "techos_noviembre.xls",
+			},
+			{
+				AnoEje:        "2026",
+				Mes:           11,
+				Dia:           15,
+				Fecha:         "2026-11-15",
+				Concepto:      "INTERESES",
+				Monto:         7500.00,
+				NombreArchivo: "techos_noviembre.xls",
+			},
+		},
+	}
+	if _, err := repo.GuardarTechosFinancierosCUT(ctx, resNov, "", ""); err != nil {
+		t.Fatalf("GuardarTechosFinancierosCUT Noviembre falló: %v", err)
+	}
+
+	// En SIAF Formato B, Noviembre solo tiene la asignación pero registrada el día 18 (desajuste de fecha) y no tiene los intereses (faltante en SIAF)
+	_, err = repo.GuardarMovimientosLibroFormatoB(ctx, []*libroauxiliar.MovimientoSIAF{
+		{
+			Fuente:         "formato_b",
+			TipoMovimiento: "I",
+			AnoEje:         "2026",
+			Mes:            11,
+			FechaDocB:      "2026-11-18",
+			Expediente:     "0000005100",
+			Fase:           "R",
+			TipoOperacion:  "Y",
+			TipoGiro:       "Y",
+			Rubro:          "07",
+			TipoRecurso:    "A",
+			Clasificador:   "1.4.1.4.5.1",
+			Generica:       "1.4",
+			CuentaSIAF:     "2010-001-045",
+			Monto:          1800000.00,
+			EstRegistro:    "A",
+		},
+	}, "acumular")
+	if err != nil {
+		t.Fatalf("GuardarMovimientosLibroFormatoB Noviembre falló: %v", err)
+	}
+
+	repNov, err := repo.AuditarTechosFinancierosCUT(ctx, libroauxiliar.FiltroAuditoriaLibroAuxiliar{
+		AnoEje: "2026",
+		Mes:    11,
+	})
+	if err != nil {
+		t.Fatalf("AuditarTechosFinancierosCUT Noviembre falló: %v", err)
+	}
+	if repNov.CountDesajustes != 1 || repNov.CountFaltantesSIAF != 1 {
+		t.Errorf("Auditoría Noviembre debía detectar 1 Desajuste de Fecha y 1 Faltante en SIAF, obtuvo: Desaj=%d, FaltSIAF=%d",
+			repNov.CountDesajustes, repNov.CountFaltantesSIAF)
+	}
+	if len(repNov.MatrizCobertura) != 1 || repNov.MatrizCobertura[0].MesesCargados != 2 {
+		t.Errorf("La matriz de cobertura anual debía reflejar 2 meses cargados (Octubre y Noviembre), obtuvo: %+v", repNov.MatrizCobertura)
+	}
+}
+

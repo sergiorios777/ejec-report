@@ -287,7 +287,7 @@
                         hx-target="#mensaje-upload-ppto" hx-indicator="#indicador-carga-ppto"
                         hx-on::after-request="if(event.detail.successful){ setTimeout(() => window.location.reload(), 1100); }">
 
-                        <input type="file" id="file-input-ppto" name="archivo" accept=".xlsx,.xlsm" style="display:none;"
+                        <input type="file" id="file-input-ppto" name="archivo" accept=".xls,.xlsx,.xlsm" style="display:none;"
                             onchange="this.form.requestSubmit();">
 
                         <div class="drop-zone" id="drop-zone-ppto"
@@ -297,7 +297,7 @@
                                 Haz clic o arrastra aquí el Reporte de Gastos MEF ("Operaciones en Línea")
                             </h4>
                             <p style="color: #64748b; font-size: 0.83rem; margin-bottom: 0;">
-                                Formato aceptado: <code>ReporteGasto_xxxx.xlsx</code> / <code>.xlsm</code> (86 columnas A–CH — reemplaza automáticamente los registros del año)
+                                Formatos aceptados: <code>.xls</code>, <code>.xlsx</code> y <code>.xlsm</code> (86 columnas A–CH — reemplaza automáticamente los registros del año)
                             </p>
                         </div>
                     </form>

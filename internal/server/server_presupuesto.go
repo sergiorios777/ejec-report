@@ -138,7 +138,7 @@ func (s *Server) handlePresupuestoUpload(w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		w.WriteHeader(http.StatusOK)
 		fmt.Fprintf(w, `<div style="background:#fee2e2;border:1px solid #f87171;color:#b91c1c;padding:1rem;border-radius:8px;">
-			Por favor selecciona un archivo Excel (.xlsx o .xlsm) del Reporte de Gastos MEF ("Operaciones en Línea").
+			Por favor selecciona un archivo Excel (.xls, .xlsx o .xlsm) del Reporte de Gastos MEF ("Operaciones en Línea").
 		</div>`)
 		return
 	}

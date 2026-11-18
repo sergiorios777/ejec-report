@@ -349,6 +349,28 @@ func (db *DB) migrar() error {
 	CREATE INDEX IF NOT EXISTS idx_ppto_prog ON presupuesto_gastos(ano_eje, cod_programa, cod_prod_proy, cod_act_obra);
 	CREATE INDEX IF NOT EXISTS idx_ppto_func ON presupuesto_gastos(ano_eje, cod_funcion, cod_division_fn, cod_grupo_fn);
 	CREATE INDEX IF NOT EXISTS idx_ppto_clasif ON presupuesto_gastos(ano_eje, clasificador);
+
+	CREATE TABLE IF NOT EXISTS cut_techos_financieros (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		ano_eje TEXT NOT NULL,
+		mes INTEGER NOT NULL,
+		dia INTEGER NOT NULL,
+		fecha TEXT NOT NULL,
+		rubro TEXT NOT NULL,
+		nombre_rubro TEXT NOT NULL DEFAULT '',
+		tipo_recurso TEXT NOT NULL,
+		nombre_tipo_recurso TEXT NOT NULL DEFAULT '',
+		cuenta_siaf TEXT NOT NULL DEFAULT '',
+		concepto TEXT NOT NULL,
+		monto REAL NOT NULL DEFAULT 0.0,
+		entidad TEXT NOT NULL DEFAULT '',
+		nombre_archivo TEXT NOT NULL DEFAULT '',
+		fecha_carga DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_cut_techos_periodo ON cut_techos_financieros(ano_eje, mes, rubro, tipo_recurso);
+	CREATE INDEX IF NOT EXISTS idx_cut_techos_fecha ON cut_techos_financieros(fecha, rubro, tipo_recurso);
+	CREATE INDEX IF NOT EXISTS idx_cut_techos_cuenta ON cut_techos_financieros(ano_eje, cuenta_siaf);
 	`
 	if _, err := db.Exec(schema); err != nil {
 		return err

@@ -178,7 +178,7 @@
                             <div class="upload-card-header">
                                 <div class="upload-card-title">
                                     <h3>🏛️ Reporte de Gastos MEF</h3>
-                                    <small>Operaciones en Línea MEF - Módulo Presupuesto (.xlsx, .xlsm)</small>
+                                    <small>Operaciones en Línea MEF - Módulo Presupuesto (.xls, .xlsx, .xlsm)</small>
                                 </div>
                                 <span class="badge badge-info">Módulo Presupuesto</span>
                             </div>
@@ -198,8 +198,8 @@
                                 <div class="drop-zone" onclick="document.getElementById('input-presupuesto').click();">
                                     <div class="drop-zone-icon">🏛️</div>
                                     <p style="margin-bottom: 0.25rem; font-weight: 600;">Haz clic o arrastra el Reporte de Gastos MEF</p>
-                                    <small style="color: #64748b;">Formatos aceptados: .xlsx, .xlsm (reemplaza registros del año)</small>
-                                    <input type="file" id="input-presupuesto" name="archivo" accept=".xlsx,.xlsm" style="display:none;" onchange="this.form.requestSubmit();">
+                                    <small style="color: #64748b;">Formatos aceptados: .xls, .xlsx, .xlsm (reemplaza registros del año)</small>
+                                    <input type="file" id="input-presupuesto" name="archivo" accept=".xls,.xlsx,.xlsm" style="display:none;" onchange="this.form.requestSubmit();">
                                 </div>
                             </form>
                             <div id="loading-presupuesto" class="htmx-indicator" style="text-align: center; margin-top: 0.75rem; color: #0284c7;">
@@ -207,6 +207,48 @@
                             </div>
                         </div>
                         <div id="status-presupuesto" style="margin-top: 1rem;"></div>
+                    </div>
+
+                    <!-- Tarjeta 6: Auditoría CUT - Techos Financieros (Libro Auxiliar) -->
+                    <div class="upload-card">
+                        <div>
+                            <div class="upload-card-header">
+                                <div class="upload-card-title">
+                                    <h3>🛡️ Techos Financieros CUT</h3>
+                                    <small>Reporte CUT MEF - Carga Multi-Mes (.xls, .xlsx)</small>
+                                </div>
+                                <span class="badge badge-info">Auditoría Libro Auxiliar</span>
+                            </div>
+
+                            <div class="upload-info-line">
+                                <span>🕒 <strong>Última carga:</strong></span>
+                                <span>
+                                    {{if .Cargas.cut_techos_financieros}}
+                                        {{.Cargas.cut_techos_financieros.FechaCargaStr}} ({{.Cargas.cut_techos_financieros.NombreArchivo}})
+                                    {{else}}
+                                        <em>Sin carga registrada</em>
+                                    {{end}}
+                                </span>
+                            </div>
+
+                            <form id="form-upload-cut-techos-carga" hx-post="/libro-auxiliar/auditoria/techos-cut/upload" hx-target="#status-cut-techos-carga" hx-encoding="multipart/form-data" hx-indicator="#loading-cut-techos-carga">
+                                <div class="drop-zone" onclick="document.getElementById('input-cut-techos-carga').click();">
+                                    <div class="drop-zone-icon">🛡️</div>
+                                    <p style="margin-bottom: 0.25rem; font-weight: 600;">Haz clic o selecciona 1 o varios meses de Techos CUT</p>
+                                    <small style="color: #64748b;">Formatos: .xls, .xlsx (identifica Rubro, TR, Mes y Cuenta SIAF automáticamente)</small>
+                                    <input type="file" id="input-cut-techos-carga" name="archivo" accept=".xls,.xlsx" multiple style="display:none;" onchange="this.form.requestSubmit();">
+                                </div>
+                            </form>
+                            <div id="loading-cut-techos-carga" class="htmx-indicator" style="text-align: center; margin-top: 0.75rem; color: #0284c7;">
+                                <small>⏳ Procesando Techos Financieros CUT... por favor espera.</small>
+                            </div>
+                            <div style="margin-top: 0.65rem; text-align: right;">
+                                <a href="/libro-auxiliar?tab=auditoria" style="font-size: 0.78rem; font-weight: 700; color: #0284c7; text-decoration: none;">
+                                    Ver Matriz de Control de 12 Meses y Auditoría →
+                                </a>
+                            </div>
+                        </div>
+                        <div id="status-cut-techos-carga" style="margin-top: 1rem;"></div>
                     </div>
                 </div>
             </main>

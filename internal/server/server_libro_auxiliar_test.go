@@ -1,9 +1,13 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -216,5 +220,101 @@ func TestEndpointsLibroAuxiliarSIAF(t *testing.T) {
 	}
 	if !strings.Contains(bodyPag2, "cambiarPaginaLibroAuxiliar(1)") {
 		t.Errorf("GET /libro-auxiliar/tabla page=2 no contiene botón para regresar a página 1")
+	}
+
+	// 9. Verificar endpoints de Verificación y Auditoría: Techos Financieros CUT
+	// Insertar los 2 movimientos de Octubre 2026 RB 07 TR A en Formato B
+	_, err = repo.GuardarMovimientosLibroFormatoB(ctx, []*libroauxiliar.MovimientoSIAF{
+		{
+			Fuente:         "formato_b",
+			TipoMovimiento: "I",
+			AnoEje:         "2026",
+			Mes:            10,
+			FechaDocB:      "2026-10-13",
+			Expediente:     "0000004455",
+			Fase:           "R",
+			TipoOperacion:  "Y",
+			TipoGiro:       "Y",
+			Rubro:          "07",
+			TipoRecurso:    "A",
+			Clasificador:   "1.4.1.4.5.1",
+			Generica:       "1.4",
+			CuentaSIAF:     "2010-001-045",
+			Monto:          2261222.67,
+			EstRegistro:    "A",
+		},
+		{
+			Fuente:         "formato_b",
+			TipoMovimiento: "I",
+			AnoEje:         "2026",
+			Mes:            10,
+			FechaDocB:      "2026-10-13",
+			Expediente:     "0000004457",
+			Fase:           "R",
+			TipoOperacion:  "Y",
+			TipoGiro:       "Y",
+			Rubro:          "07",
+			TipoRecurso:    "A",
+			Clasificador:   "1.5.1.1.1.1",
+			Generica:       "1.5",
+			CuentaSIAF:     "2010-001-045",
+			Monto:          9543.23,
+			EstRegistro:    "A",
+		},
+	}, "acumular")
+	if err != nil {
+		t.Fatalf("GuardarMovimientosLibroFormatoB Octubre falló: %v", err)
+	}
+
+	if fCUT, errOpen := os.Open("../../apuntes/reporte_techos_financieros_cut.xls"); errOpen == nil {
+		defer fCUT.Close()
+		var bodyUpload bytes.Buffer
+		mw := multipart.NewWriter(&bodyUpload)
+		part, errPart := mw.CreateFormFile("archivo", "reporte_techos_financieros_cut.xls")
+		if errPart != nil {
+			t.Fatalf("CreateFormFile falló: %v", errPart)
+		}
+		if _, errCopy := io.Copy(part, fCUT); errCopy != nil {
+			t.Fatalf("io.Copy falló: %v", errCopy)
+		}
+		mw.Close()
+
+		reqUp := httptest.NewRequest(http.MethodPost, "/libro-auxiliar/auditoria/techos-cut/upload", &bodyUpload)
+		reqUp.Header.Set("Content-Type", mw.FormDataContentType())
+		recUp := httptest.NewRecorder()
+		mux.ServeHTTP(recUp, reqUp)
+		if recUp.Code != http.StatusOK {
+			t.Fatalf("POST /libro-auxiliar/auditoria/techos-cut/upload código %d: %s", recUp.Code, recUp.Body.String())
+		}
+		if !strings.Contains(recUp.Body.String(), "RB 07") || !strings.Contains(recUp.Body.String(), "TR A") || !strings.Contains(recUp.Body.String(), "2010-001-045") {
+			t.Errorf("Respuesta upload Techos CUT no identificó RB 07 / TR A / 2010-001-045: %s", recUp.Body.String())
+		}
+
+		// Verificar tabla parcial de auditoría
+		reqAudTab := httptest.NewRequest(http.MethodGet, "/libro-auxiliar/auditoria/techos-cut/tabla?anoAuditoria=2026&mesAuditoria=10", nil)
+		recAudTab := httptest.NewRecorder()
+		mux.ServeHTTP(recAudTab, reqAudTab)
+		if recAudTab.Code != http.StatusOK {
+			t.Fatalf("GET /libro-auxiliar/auditoria/techos-cut/tabla código %d", recAudTab.Code)
+		}
+		if !strings.Contains(recAudTab.Body.String(), "2,261,222.67") || !strings.Contains(recAudTab.Body.String(), "COINCIDENTE") {
+			t.Errorf("Tabla de auditoría no muestra coincidencia de S/. 2,261,222.67")
+		}
+
+		// Verificar exportación Excel de auditoría
+		reqAudXls := httptest.NewRequest(http.MethodGet, "/libro-auxiliar/auditoria/techos-cut/exportar/excel?anoAuditoria=2026&mesAuditoria=10", nil)
+		recAudXls := httptest.NewRecorder()
+		mux.ServeHTTP(recAudXls, reqAudXls)
+		if recAudXls.Code != http.StatusOK || !strings.Contains(recAudXls.Header().Get("Content-Type"), "spreadsheetml.sheet") {
+			t.Errorf("Exportación Excel de auditoría falló: code=%d, type=%s", recAudXls.Code, recAudXls.Header().Get("Content-Type"))
+		}
+
+		// Verificar exportación PDF de auditoría
+		reqAudPDF := httptest.NewRequest(http.MethodGet, "/libro-auxiliar/auditoria/techos-cut/exportar/pdf?anoAuditoria=2026&mesAuditoria=10", nil)
+		recAudPDF := httptest.NewRecorder()
+		mux.ServeHTTP(recAudPDF, reqAudPDF)
+		if recAudPDF.Code != http.StatusOK || recAudPDF.Header().Get("Content-Type") != "application/pdf" {
+			t.Errorf("Exportación PDF de auditoría falló: code=%d, type=%s", recAudPDF.Code, recAudPDF.Header().Get("Content-Type"))
+		}
 	}
 }

@@ -2,6 +2,8 @@ package libroauxiliar
 
 import (
 	"bytes"
+	"math"
+	"os"
 	"strings"
 	"testing"
 
@@ -142,3 +144,146 @@ func TestExportarLibroAuxiliarExcelYPDFMonocromatico(t *testing.T) {
 		t.Fatalf("PDF inválido generado")
 	}
 }
+
+func TestProcesarArchivoTechosFinancierosCUTReal(t *testing.T) {
+	f, err := os.Open("../../apuntes/reporte_techos_financieros_cut.xls")
+	if err != nil {
+		t.Skipf("reporte_techos_financieros_cut.xls no encontrado, omitiendo: %v", err)
+	}
+	defer f.Close()
+
+	res, err := ProcesarArchivoTechosFinancierosCUT(f, "reporte_techos_financieros_cut.xls")
+	if err != nil {
+		t.Fatalf("ProcesarArchivoTechosFinancierosCUT falló: %v", err)
+	}
+
+	if res.Entidad != "MUNICIPALIDAD DISTRITAL DE PUNCHANA" {
+		t.Errorf("Entidad (E8) = %q; esperaba 'MUNICIPALIDAD DISTRITAL DE PUNCHANA'", res.Entidad)
+	}
+	if res.NombreRubro != "FONDO DE COMPENSACION MUNICIPAL" {
+		t.Errorf("NombreRubro (E9) = %q; esperaba 'FONDO DE COMPENSACION MUNICIPAL'", res.NombreRubro)
+	}
+	if res.NombreTipoRecurso != "SUB CUENTA - FONCOMUN" {
+		t.Errorf("NombreTipoRecurso (E10) = %q; esperaba 'SUB CUENTA - FONCOMUN'", res.NombreTipoRecurso)
+	}
+	if len(res.Items) != 2 {
+		t.Fatalf("len(res.Items) = %d; esperaba 2", len(res.Items))
+	}
+
+	it1 := res.Items[0]
+	if it1.AnoEje != "2026" || it1.Mes != 10 || it1.Dia != 13 || it1.Fecha != "2026-10-13" || it1.Concepto != "ASIGNACION" || math.Abs(it1.Monto-2261222.67) > 0.001 {
+		t.Errorf("Item 1 inesperado: %+v", it1)
+	}
+
+	it2 := res.Items[1]
+	if it2.AnoEje != "2026" || it2.Mes != 10 || it2.Dia != 13 || it2.Fecha != "2026-10-13" || it2.Concepto != "INTERESES" || math.Abs(it2.Monto-9543.23) > 0.001 {
+		t.Errorf("Item 2 inesperado: %+v", it2)
+	}
+
+	if !res.TieneTotalArchivo || !res.CuadraTotalArchivo || math.Abs(res.TotalControlArchivo-2270765.90) > 0.001 {
+		t.Errorf("Verificación fila TOTAL falló: Tiene=%v, Cuadra=%v, TotalControl=%.2f, TotalCalc=%.2f",
+			res.TieneTotalArchivo, res.CuadraTotalArchivo, res.TotalControlArchivo, res.TotalCalculado)
+	}
+
+	cat := []EntradaCatalogoCUT{
+		{Rubro: "07", NombreRubro: "FONDO DE COMPENSACION MUNICIPAL", RecursoMEF: "011", NombreRecursoMEF: "FONCOMUN RPIF LEY 32387", TipoRecurso: "C"},
+		{Rubro: "07", NombreRubro: "FONDO DE COMPENSACION MUNICIPAL", RecursoMEF: "458", NombreRecursoMEF: "FONCOMUN", TipoRecurso: "A"},
+		{Rubro: "07", NombreRubro: "FONDO DE COMPENSACION MUNICIPAL", RecursoMEF: "547", NombreRecursoMEF: "SUB CUENTA - SALDOS DE TRANSFERENCIAS - FONCOMUN", TipoRecurso: "3"},
+	}
+	rb, tr := ResolverRubroYTipoRecursoCUT(res.NombreRubro, res.NombreTipoRecurso, cat)
+	if rb != "07" || tr != "A" {
+		t.Errorf("ResolverRubroYTipoRecursoCUT = (%q, %q); esperaba ('07', 'A')", rb, tr)
+	}
+}
+
+func TestProcesarArchivoTechosFinancierosCUTXLSX(t *testing.T) {
+	f := excelize.NewFile()
+	sheet := f.GetSheetName(0)
+
+	f.SetCellValue(sheet, "E8", "MUNICIPALIDAD DISTRITAL DE PUNCHANA")
+	f.SetCellValue(sheet, "E9", "CANON Y SOBRECANON, REGALIAS, RENTA DE ADUANAS Y PARTICIPACIONES")
+	f.SetCellValue(sheet, "E10", "SUB CUENTA - CANON Y SOBRECANON PETROLERO")
+
+	f.SetCellValue(sheet, "F11", "AÑO")
+	f.SetCellValue(sheet, "I11", "MES")
+	f.SetCellValue(sheet, "N11", "DIA")
+	f.SetCellValue(sheet, "Q11", "TECHO FINANCIERO")
+	f.SetCellValue(sheet, "V11", "CONCEPTO")
+
+	f.SetCellValue(sheet, "F12", "2026")
+	f.SetCellValue(sheet, "I12", "Enero")
+	f.SetCellValue(sheet, "N12", "15")
+	f.SetCellValue(sheet, "R12", "350,000.50")
+	f.SetCellValue(sheet, "V12", "ASIGNACION")
+
+	f.SetCellValue(sheet, "L13", "TOTAL")
+	f.SetCellValue(sheet, "R13", "350,000.50")
+
+	var buf bytes.Buffer
+	if err := f.Write(&buf); err != nil {
+		t.Fatalf("error escribiendo xlsx en memoria: %v", err)
+	}
+	f.Close()
+
+	res, err := ProcesarArchivoTechosFinancierosCUT(&buf, "techos_canon.xlsx")
+	if err != nil {
+		t.Fatalf("ProcesarArchivoTechosFinancierosCUT (.xlsx) falló: %v", err)
+	}
+	if len(res.Items) != 1 || res.Items[0].Fecha != "2026-01-15" || res.Items[0].Monto != 350000.50 {
+		t.Errorf("Resultado XLSX inesperado: %+v", res.Items)
+	}
+}
+
+func TestExportarAuditoriaTechosExcelYPDF(t *testing.T) {
+	data := &ReporteAuditoriaTechosData{
+		AnoEje:             "2026",
+		Mes:                10,
+		NombreMes:          "Octubre",
+		TotalRegistrosCUT:  2,
+		TotalMontoCUT:      2270765.90,
+		TotalRegistrosSIAF: 2,
+		TotalMontoSIAF:     2270765.90,
+		DiferenciaNeta:     0.00,
+		CountCoincidentes:  2,
+		Items: []*ItemAuditoriaTechoCUT{
+			{
+				NumeroOrden:      1,
+				Estado:           EstadoAuditoriaCoincidente,
+				EtiquetaEstado:   "COINCIDENTE",
+				EsCoincidente:    true,
+				RubroTR:          "07-A",
+				CuentaSIAF:       "2010-001-045",
+				TieneCUT:         true,
+				FechaCUT:         "13/10/2026",
+				ConceptoCUT:      "ASIGNACION",
+				MontoCUT:         2261222.67,
+				TieneSIAF:        true,
+				FechaSIAF:        "13/10/2026",
+				ExpedienteSIAF:   "0000004455",
+				ClasificadorSIAF: "1.4.1.4.5.1",
+				ConceptoSIAF:     "ASIGNACION",
+				EstRegistroSIAF:  "A",
+				MontoSIAF:        2261222.67,
+				Diferencia:       0.00,
+				Observacion:      "Coincidencia exacta",
+			},
+		},
+	}
+
+	var bufExcel bytes.Buffer
+	if err := ExportarAuditoriaTechosExcel(data, &bufExcel); err != nil {
+		t.Fatalf("ExportarAuditoriaTechosExcel falló: %v", err)
+	}
+	if bufExcel.Len() == 0 {
+		t.Fatalf("Excel de auditoría generado vacío")
+	}
+
+	pdfBytes, err := GenerarAuditoriaTechosPDF(data)
+	if err != nil {
+		t.Fatalf("GenerarAuditoriaTechosPDF falló: %v", err)
+	}
+	if len(pdfBytes) < 100 || !strings.HasPrefix(string(pdfBytes[:5]), "%PDF-") {
+		t.Fatalf("PDF de auditoría inválido")
+	}
+}
+

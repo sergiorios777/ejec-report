@@ -1,6 +1,7 @@
 package presupuesto
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"strconv"
@@ -8,6 +9,9 @@ import (
 
 	"github.com/xuri/excelize/v2"
 )
+
+// Firma mágica de contenedores OLE2 / Microsoft Compound File Binary (.xls Excel 97-2003)
+var ole2MagicBytes = []byte{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1}
 
 // SepararCodigoDescripcion divide una cadena con formato "<codigo>.<descripcion>" por el primer punto
 func SepararCodigoDescripcion(raw string) (string, string) {
@@ -65,37 +69,81 @@ func getColVal(row []string, idx int) string {
 	return strings.TrimSpace(row[idx])
 }
 
-// ProcesarReporteGastoExcel lee el archivo Excel (.xlsx / .xlsm) del Reporte de Gastos de "Operaciones en Línea" del MEF
-func ProcesarReporteGastoExcel(r io.Reader, nombreArchivo string) ([]*RegistroPresupuesto, *ResumenImportacionPresupuesto, error) {
-	f, err := excelize.OpenReader(r)
+func leerHojasXLSX(data []byte, nombreArchivo string) ([]hojaExtraida, error) {
+	f, err := excelize.OpenReader(bytes.NewReader(data))
 	if err != nil {
-		return nil, nil, fmt.Errorf("no se pudo abrir el archivo Excel '%s': %w", nombreArchivo, err)
+		return nil, fmt.Errorf("no se pudo abrir el archivo Excel '%s': %w", nombreArchivo, err)
 	}
 	defer f.Close()
 
 	sheets := f.GetSheetList()
 	if len(sheets) == 0 {
-		return nil, nil, fmt.Errorf("el archivo Excel no contiene hojas de cálculo")
+		return nil, fmt.Errorf("el archivo Excel no contiene hojas de cálculo")
 	}
 
-	var targetSheet string
-	var headerRowIdx int
-	var colMap map[string]int
-
+	var hojas []hojaExtraida
 	for _, sh := range sheets {
-		rows, err := f.Rows(sh)
+		filas, err := f.GetRows(sh)
 		if err != nil {
 			continue
 		}
-		rowIdx := 0
-		for rows.Next() && rowIdx < 10 {
-			cols, err := rows.Columns()
-			if err == nil && len(cols) >= 38 {
+		hojas = append(hojas, hojaExtraida{
+			Nombre: sh,
+			Filas:  filas,
+		})
+	}
+	return hojas, nil
+}
+
+// ProcesarReporteGastoExcel lee el archivo Excel (.xls, .xlsx o .xlsm) del Reporte de Gastos de "Operaciones en Línea" del MEF
+func ProcesarReporteGastoExcel(r io.Reader, nombreArchivo string) ([]*RegistroPresupuesto, *ResumenImportacionPresupuesto, error) {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return nil, nil, fmt.Errorf("error leyendo contenido del archivo '%s': %w", nombreArchivo, err)
+	}
+	if len(data) == 0 {
+		return nil, nil, fmt.Errorf("el archivo '%s' está vacío", nombreArchivo)
+	}
+
+	var hojas []hojaExtraida
+	if bytes.HasPrefix(data, ole2MagicBytes) {
+		hojas, err = leerHojasXLS(data)
+		if err != nil {
+			return nil, nil, fmt.Errorf("error procesando archivo Excel .xls '%s': %w", nombreArchivo, err)
+		}
+	} else {
+		hojas, err = leerHojasXLSX(data, nombreArchivo)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+
+	return procesarHojasReporteGasto(hojas, nombreArchivo)
+}
+
+func procesarHojasReporteGasto(hojas []hojaExtraida, nombreArchivo string) ([]*RegistroPresupuesto, *ResumenImportacionPresupuesto, error) {
+	if len(hojas) == 0 {
+		return nil, nil, fmt.Errorf("el archivo Excel '%s' no contiene hojas de cálculo legibles", nombreArchivo)
+	}
+
+	var targetSheet *hojaExtraida
+	var headerRowIdx int
+	var colMap map[string]int
+
+	for i := range hojas {
+		sh := &hojas[i]
+		maxScan := 10
+		if len(sh.Filas) < maxScan {
+			maxScan = len(sh.Filas)
+		}
+		for rowIdx := 0; rowIdx < maxScan; rowIdx++ {
+			cols := sh.Filas[rowIdx]
+			if len(cols) >= 38 {
 				tempMap := make(map[string]int, len(cols))
-				for i, c := range cols {
+				for cIdx, c := range cols {
 					key := strings.ToLower(strings.TrimSpace(c))
 					if key != "" {
-						tempMap[key] = i
+						tempMap[key] = cIdx
 					}
 				}
 				if _, okAno := tempMap["ano_eje"]; okAno {
@@ -107,15 +155,13 @@ func ProcesarReporteGastoExcel(r io.Reader, nombreArchivo string) ([]*RegistroPr
 					}
 				}
 			}
-			rowIdx++
 		}
-		rows.Close()
-		if targetSheet != "" {
+		if targetSheet != nil {
 			break
 		}
 	}
 
-	if targetSheet == "" {
+	if targetSheet == nil {
 		return nil, nil, fmt.Errorf("no se encontró la estructura del Reporte de Gastos MEF (columnas 'ano_eje', 'mto_pim', etc.) en ninguna hoja del archivo")
 	}
 
@@ -175,28 +221,15 @@ func ProcesarReporteGastoExcel(r io.Reader, nombreArchivo string) ([]*RegistroPr
 		idxPagMes[m] = colIdx("mto_pagado_"+mesStr, 74+m)
 	}
 
-	rows, err := f.Rows(targetSheet)
-	if err != nil {
-		return nil, nil, fmt.Errorf("error leyendo filas de la hoja '%s': %w", targetSheet, err)
-	}
-	defer rows.Close()
-
 	var registros []*RegistroPresupuesto
 	resumen := &ResumenImportacionPresupuesto{
 		NombreArchivo: nombreArchivo,
 	}
 	metasSet := make(map[string]bool)
 
-	currentRow := 0
-	for rows.Next() {
-		if currentRow <= headerRowIdx {
-			currentRow++
-			continue
-		}
-		currentRow++
-
-		cols, err := rows.Columns()
-		if err != nil || len(cols) == 0 {
+	for rowIdx := headerRowIdx + 1; rowIdx < len(targetSheet.Filas); rowIdx++ {
+		cols := targetSheet.Filas[rowIdx]
+		if len(cols) == 0 {
 			continue
 		}
 
@@ -365,7 +398,7 @@ func ProcesarReporteGastoExcel(r io.Reader, nombreArchivo string) ([]*RegistroPr
 	}
 
 	if len(registros) == 0 {
-		return nil, nil, fmt.Errorf("el archivo Excel no contiene filas de datos válidas en la hoja '%s'", targetSheet)
+		return nil, nil, fmt.Errorf("el archivo Excel no contiene filas de datos válidas en la hoja '%s'", targetSheet.Nombre)
 	}
 
 	resumen.TotalMetas = len(metasSet)

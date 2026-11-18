@@ -21,145 +21,391 @@
                 <div class="page-header-box" style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
                     <div>
                         <h2>📒 Módulo Libro Auxiliar SIAF</h2>
-                        <p>Consulta interactiva y paginada de los movimientos cronológicos de ingresos (Formato B - Fase R) y gastos (Formato A - Fase G), con saldos acumulados continuos y exportación en vivo.</p>
+                        <p>Consulta interactiva y paginada de los movimientos cronológicos de ingresos (Formato B - Fase R) y gastos (Formato A - Fase G), con verificación y auditoría frente a la CUT MEF y SIAF MIB.</p>
                     </div>
                     <div id="indicador-carga-libro" class="htmx-indicator" style="align-self: center; color: #0284c7; font-weight: 700; font-size: 0.85rem;">
                         ⏳ Actualizando resultados...
                     </div>
                 </div>
 
-                <!-- Formulario de Filtros en Vivo y Exportación -->
-                <form id="form-modulo-libro-auxiliar"
-                      method="GET"
-                      hx-get="/libro-auxiliar/tabla"
-                      hx-target="#contenedor-tabla-libro"
-                      hx-indicator="#indicador-carga-libro"
-                      hx-trigger="change from:select, keyup changed delay:350ms from:input[type='text'], submit">
+                <!-- Barra de Pestañas del Módulo Libro Auxiliar -->
+                <div style="display: flex; gap: 0.6rem; margin-bottom: 1.25rem; border-bottom: 2px solid #cbd5e1; padding-bottom: 0.5rem; flex-wrap: wrap;">
+                    <button type="button"
+                            id="btn-tab-movimientos"
+                            onclick="cambiarTabLibroAuxiliar('movimientos')"
+                            style="padding: 0.55rem 1.15rem; font-size: 0.88rem; font-weight: 700; border-radius: 6px; cursor: pointer; margin: 0; border: 1px solid #0284c7; {{if ne .TabActiva "auditoria"}}background: #0284c7; color: #ffffff;{{else}}background: #ffffff; color: #0284c7;{{end}}">
+                        📒 Movimientos del Libro Auxiliar
+                    </button>
 
-                    <input type="hidden" name="page" id="input-page-libro" value="1">
+                    <button type="button"
+                            id="btn-tab-auditoria"
+                            onclick="cambiarTabLibroAuxiliar('auditoria')"
+                            style="padding: 0.55rem 1.15rem; font-size: 0.88rem; font-weight: 700; border-radius: 6px; cursor: pointer; margin: 0; border: 1px solid #0284c7; {{if eq .TabActiva "auditoria"}}background: #0284c7; color: #ffffff;{{else}}background: #ffffff; color: #0284c7;{{end}}">
+                        🛡️ Verificación y Auditoría (CUT / SIAF MIB)
+                    </button>
+                </div>
 
-                    <!-- Bloque 1: Filtros del Libro Auxiliar -->
-                    <div class="content-card">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.75rem; flex-wrap: wrap; gap: 0.75rem;">
-                            <h3 style="margin: 0; font-size: 1.05rem; font-weight: 700; color: #0f172a;">
-                                🔍 Filtros del Libro Auxiliar SIAF
-                            </h3>
+                <!-- ========================================================= -->
+                <!-- PESTAÑA 1: MOVIMIENTOS CRONOLÓGICOS DEL LIBRO AUXILIAR    -->
+                <!-- ========================================================= -->
+                <div id="seccion-tab-movimientos" style="{{if eq .TabActiva "auditoria"}}display: none;{{end}}">
+                    <!-- Formulario de Filtros en Vivo y Exportación -->
+                    <form id="form-modulo-libro-auxiliar"
+                          method="GET"
+                          hx-get="/libro-auxiliar/tabla"
+                          hx-target="#contenedor-tabla-libro"
+                          hx-indicator="#indicador-carga-libro"
+                          hx-trigger="change from:select, keyup changed delay:350ms from:input[type='text'], submit">
 
-                            <!-- Botones de Exportación en Vivo + Restablecer -->
-                            <div style="display: flex; gap: 0.65rem; align-items: center; flex-wrap: wrap;">
-                                <button type="button" onclick="window.location.href='/libro-auxiliar';" style="background: none; border: none; color: #64748b; font-size: 0.8rem; cursor: pointer; text-decoration: underline; margin-right: 0.5rem;">
-                                    Restablecer filtros (Mes actual)
-                                </button>
+                        <input type="hidden" name="page" id="input-page-libro" value="1">
 
-                                <button type="button" onclick="exportarLibroAuxiliar('/libro-auxiliar/exportar/excel', false)" class="btn-export-excel" style="padding: 0.45rem 0.9rem; font-size: 0.82rem;">
-                                    <span>📗</span>
-                                    <span>Exportar Excel (.xlsx)</span>
-                                </button>
+                        <!-- Bloque 1: Filtros del Libro Auxiliar -->
+                        <div class="content-card">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.75rem; flex-wrap: wrap; gap: 0.75rem;">
+                                <h3 style="margin: 0; font-size: 1.05rem; font-weight: 700; color: #0f172a;">
+                                    🔍 Filtros del Libro Auxiliar SIAF
+                                </h3>
 
-                                <button type="button" onclick="exportarLibroAuxiliar('/libro-auxiliar/exportar/pdf', true)" class="btn-export-pdf" style="padding: 0.45rem 0.9rem; font-size: 0.82rem;">
-                                    <span>📕</span>
-                                    <span>Exportar PDF (.pdf)</span>
-                                </button>
+                                <!-- Botones de Exportación en Vivo + Restablecer -->
+                                <div style="display: flex; gap: 0.65rem; align-items: center; flex-wrap: wrap;">
+                                    <button type="button" onclick="window.location.href='/libro-auxiliar';" style="background: none; border: none; color: #64748b; font-size: 0.8rem; cursor: pointer; text-decoration: underline; margin-right: 0.5rem;">
+                                        Restablecer filtros (Mes actual)
+                                    </button>
+
+                                    <button type="button" onclick="exportarLibroAuxiliar('/libro-auxiliar/exportar/excel', false)" class="btn-export-excel" style="padding: 0.45rem 0.9rem; font-size: 0.82rem;">
+                                        <span>📗</span>
+                                        <span>Exportar Excel (.xlsx)</span>
+                                    </button>
+
+                                    <button type="button" onclick="exportarLibroAuxiliar('/libro-auxiliar/exportar/pdf', true)" class="btn-export-pdf" style="padding: 0.45rem 0.9rem; font-size: 0.82rem;">
+                                        <span>📕</span>
+                                        <span>Exportar PDF (.pdf)</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Fila 1: Año Fiscal, Mes de Ejecución, Rubro, Tipo de Recurso, Cuenta SIAF -->
+                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 1rem;">
+                                <div>
+                                    <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Año Fiscal:</label>
+                                    <select name="ano" id="filtro-ano" onchange="document.getElementById('input-page-libro').value='1';" style="font-size: 0.85rem; margin: 0;">
+                                        <option value="todos" {{if eq $.AnoSeleccionado "todos"}}selected{{end}}>-- Todos los Años --</option>
+                                        {{range .Anos}}
+                                            <option value="{{.}}" {{if eq . $.AnoSeleccionado}}selected{{end}}>Año {{.}}</option>
+                                        {{end}}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Mes de Ejecución:</label>
+                                    <select name="mes" id="filtro-mes" onchange="document.getElementById('input-page-libro').value='1';" style="font-size: 0.85rem; margin: 0;">
+                                        <option value="0" {{if eq $.MesSeleccionado 0}}selected{{end}}>-- Todos los Meses --</option>
+                                        {{range .Meses}}
+                                            <option value="{{.Numero}}" {{if eq .Numero $.MesSeleccionado}}selected{{end}}>{{.Numero}} - {{.Nombre}}</option>
+                                        {{end}}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Rubro (RB):</label>
+                                    <select name="rubro" onchange="document.getElementById('input-page-libro').value='1';" style="font-size: 0.85rem; margin: 0;">
+                                        <option value="">-- Todos los Rubros --</option>
+                                        {{range .Rubros}}
+                                            <option value="{{.}}">Rubro {{.}}</option>
+                                        {{end}}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Tipo de Recurso (TR):</label>
+                                    <select name="tipoRecurso" onchange="document.getElementById('input-page-libro').value='1';" style="font-size: 0.85rem; margin: 0;">
+                                        <option value="">-- Todos los TR --</option>
+                                        {{range .TiposRecurso}}
+                                            <option value="{{.}}">TR {{.}}</option>
+                                        {{end}}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Cuenta SIAF (Año-Bnc-Cta):</label>
+                                    <select name="cuentaSiaf" onchange="document.getElementById('input-page-libro').value='1';" style="font-size: 0.85rem; margin: 0;">
+                                        <option value="">-- Todas las Cuentas SIAF --</option>
+                                        {{range .CuentasSIAF}}
+                                            <option value="{{.}}">{{.}}</option>
+                                        {{end}}
+                                    </select>
+                                </div>
+                            </div>
+
+                            <!-- Fila 2: Clasificador de Ingreso, Clasificador de Gasto, Expediente SIAF, Texto del Detalle, Modo de Visualización -->
+                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem; margin-top: 1rem;">
+                                <div>
+                                    <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Clasificador de Ingreso:</label>
+                                    <input type="text" name="clasifIngreso" oninput="document.getElementById('input-page-libro').value='1';" placeholder="Ej. 1.1.2.1, 1.9 o 0.0.0.0.0.0" style="font-size: 0.85rem; margin: 0;">
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Clasificador de Gasto:</label>
+                                    <input type="text" name="clasifGasto" oninput="document.getElementById('input-page-libro').value='1';" placeholder="Ej. 2.3.2.9.1.1 o 0.0.0.0.0.0" style="font-size: 0.85rem; margin: 0;">
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Expediente SIAF Asociado:</label>
+                                    <input type="text" name="expediente" oninput="document.getElementById('input-page-libro').value='1';" placeholder="Ej. 7 o varios: 7, 8, 1482" style="font-size: 0.85rem; margin: 0;">
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Texto del Detalle:</label>
+                                    <input type="text" name="detalle" oninput="document.getElementById('input-page-libro').value='1';" placeholder="Doc. B, RUC o Beneficiario (ej. MDP)" style="font-size: 0.85rem; margin: 0;">
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Modo de Visualización:</label>
+                                    <select name="modo" id="filtro-modo" onchange="document.getElementById('input-page-libro').value='1';" style="font-size: 0.85rem; margin: 0;">
+                                        <option value="detallado" selected>Detallado por clasificador</option>
+                                        <option value="consolidado">Consolidado por Documento B</option>
+                                    </select>
+                                </div>
                             </div>
                         </div>
+                    </form>
 
-                        <!-- Fila 1: Año Fiscal, Mes de Ejecución, Rubro, Tipo de Recurso, Cuenta SIAF -->
-                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 1rem;">
-                            <div>
-                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Año Fiscal:</label>
-                                <select name="ano" id="filtro-ano" onchange="document.getElementById('input-page-libro').value='1';" style="font-size: 0.85rem; margin: 0;">
-                                    <option value="todos" {{if eq $.AnoSeleccionado "todos"}}selected{{end}}>-- Todos los Años --</option>
-                                    {{range .Anos}}
-                                        <option value="{{.}}" {{if eq . $.AnoSeleccionado}}selected{{end}}>Año {{.}}</option>
-                                    {{end}}
-                                </select>
-                            </div>
-
-                            <div>
-                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Mes de Ejecución:</label>
-                                <select name="mes" id="filtro-mes" onchange="document.getElementById('input-page-libro').value='1';" style="font-size: 0.85rem; margin: 0;">
-                                    <option value="0" {{if eq $.MesSeleccionado 0}}selected{{end}}>-- Todos los Meses --</option>
-                                    {{range .Meses}}
-                                        <option value="{{.Numero}}" {{if eq .Numero $.MesSeleccionado}}selected{{end}}>{{.Numero}} - {{.Nombre}}</option>
-                                    {{end}}
-                                </select>
-                            </div>
-
-                            <div>
-                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Rubro (RB):</label>
-                                <select name="rubro" onchange="document.getElementById('input-page-libro').value='1';" style="font-size: 0.85rem; margin: 0;">
-                                    <option value="">-- Todos los Rubros --</option>
-                                    {{range .Rubros}}
-                                        <option value="{{.}}">Rubro {{.}}</option>
-                                    {{end}}
-                                </select>
-                            </div>
-
-                            <div>
-                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Tipo de Recurso (TR):</label>
-                                <select name="tipoRecurso" onchange="document.getElementById('input-page-libro').value='1';" style="font-size: 0.85rem; margin: 0;">
-                                    <option value="">-- Todos los TR --</option>
-                                    {{range .TiposRecurso}}
-                                        <option value="{{.}}">TR {{.}}</option>
-                                    {{end}}
-                                </select>
-                            </div>
-
-                            <div>
-                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Cuenta SIAF (Año-Bnc-Cta):</label>
-                                <select name="cuentaSiaf" onchange="document.getElementById('input-page-libro').value='1';" style="font-size: 0.85rem; margin: 0;">
-                                    <option value="">-- Todas las Cuentas SIAF --</option>
-                                    {{range .CuentasSIAF}}
-                                        <option value="{{.}}">{{.}}</option>
-                                    {{end}}
-                                </select>
-                            </div>
-                        </div>
-
-                        <!-- Fila 2: Clasificador de Ingreso, Clasificador de Gasto, Expediente SIAF, Texto del Detalle, Modo de Visualización -->
-                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem; margin-top: 1rem;">
-                            <div>
-                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Clasificador de Ingreso:</label>
-                                <input type="text" name="clasifIngreso" oninput="document.getElementById('input-page-libro').value='1';" placeholder="Ej. 1.1.2.1, 1.9 o 0.0.0.0.0.0" style="font-size: 0.85rem; margin: 0;">
-                            </div>
-
-                            <div>
-                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Clasificador de Gasto:</label>
-                                <input type="text" name="clasifGasto" oninput="document.getElementById('input-page-libro').value='1';" placeholder="Ej. 2.3.2.9.1.1 o 0.0.0.0.0.0" style="font-size: 0.85rem; margin: 0;">
-                            </div>
-
-                            <div>
-                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Expediente SIAF Asociado:</label>
-                                <input type="text" name="expediente" oninput="document.getElementById('input-page-libro').value='1';" placeholder="Ej. 7 o varios: 7, 8, 1482" style="font-size: 0.85rem; margin: 0;">
-                            </div>
-
-                            <div>
-                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Texto del Detalle:</label>
-                                <input type="text" name="detalle" oninput="document.getElementById('input-page-libro').value='1';" placeholder="Doc. B, RUC o Beneficiario (ej. MDP)" style="font-size: 0.85rem; margin: 0;">
-                            </div>
-
-                            <div>
-                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Modo de Visualización:</label>
-                                <select name="modo" id="filtro-modo" onchange="document.getElementById('input-page-libro').value='1';" style="font-size: 0.85rem; margin: 0;">
-                                    <option value="detallado" selected>Detallado por clasificador</option>
-                                    <option value="consolidado">Consolidado por Documento B</option>
-                                </select>
-                            </div>
-                        </div>
+                    <!-- Contenedor de Tabla Paginada (100 registros por vez) -->
+                    <div id="contenedor-tabla-libro">
+                        {{if .Resultado}}
+                            {{template "libro_auxiliar_tabla.html" .Resultado}}
+                        {{end}}
                     </div>
-                </form>
+                </div>
 
-                <!-- Contenedor de Tabla Paginada (100 registros por vez) -->
-                <div id="contenedor-tabla-libro">
-                    {{if .Resultado}}
-                        {{template "libro_auxiliar_tabla.html" .Resultado}}
-                    {{end}}
+                <!-- ========================================================= -->
+                <!-- PESTAÑA 2: VERIFICACIÓN Y AUDITORÍA (CUT / SIAF MIB)      -->
+                <!-- ========================================================= -->
+                <div id="seccion-tab-auditoria" style="{{if ne .TabActiva "auditoria"}}display: none;{{end}}">
+                    <!-- Sub-barra de Fuentes de Auditoría -->
+                    <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap; align-items: center;">
+                        <span style="padding: 0.4rem 0.9rem; background: #0f172a; color: #ffffff; border-radius: 999px; font-size: 0.78rem; font-weight: 700;">
+                            1. Techos Financieros CUT (Ingresos - Formato B) — Activo
+                        </span>
+                        <span style="padding: 0.4rem 0.9rem; background: #f1f5f9; color: #64748b; border: 1px dashed #cbd5e1; border-radius: 999px; font-size: 0.78rem; font-weight: 600;">
+                            2. Total Girados CUT (Gastos - Formato A) — Próxima Fase
+                        </span>
+                        <span style="padding: 0.4rem 0.9rem; background: #f1f5f9; color: #64748b; border: 1px dashed #cbd5e1; border-radius: 999px; font-size: 0.78rem; font-weight: 600;">
+                            3. Estados Bancarios Electrónicos (SIAF MIB) — Próxima Fase
+                        </span>
+                    </div>
+
+                    <!-- Bloque A: Carga Multi-Archivo de Techos Financieros CUT (.xls / .xlsx) -->
+                    <div class="content-card" style="margin-bottom: 1.25rem; border-left: 4px solid #0284c7;">
+                        <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
+                            <div style="flex: 1; min-width: 280px;">
+                                <h3 style="margin: 0 0 0.25rem 0; font-size: 1rem; font-weight: 700; color: #0f172a;">
+                                    📥 Carga de Reportes de Techos Financieros CUT (.xls / .xlsx)
+                                </h3>
+                                <p style="margin: 0; font-size: 0.8rem; color: #475569; line-height: 1.4;">
+                                    Puedes seleccionar <strong>uno o múltiples archivos a la vez (hasta los 12 meses)</strong>. El sistema identifica automáticamente el <strong>Rubro (celda E9)</strong>, el <strong>Tipo de Recurso (celda E10)</strong>, el <strong>Mes</strong> y vincula la <strong>Cuenta SIAF asociada</strong> en los Formatos A y B, reemplazando solo los meses incluidos en cada archivo.
+                                </p>
+                            </div>
+
+                            <form id="form-upload-techos-cut"
+                                  hx-post="/libro-auxiliar/auditoria/techos-cut/upload"
+                                  hx-target="#status-upload-techos-cut"
+                                  hx-encoding="multipart/form-data"
+                                  hx-indicator="#loading-upload-techos-cut"
+                                  style="margin: 0; display: flex; gap: 0.75rem; align-items: flex-end; flex-wrap: wrap;">
+
+                                <div>
+                                    <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Rubro (Opcional):</label>
+                                    <select name="rubroManual" style="font-size: 0.8rem; margin: 0; padding: 0.35rem 0.6rem; min-width: 175px;">
+                                        <option value="">Auto-detectar (Celda E9)</option>
+                                        {{range .Rubros}}
+                                            <option value="{{.}}">Forzar Rubro {{.}}</option>
+                                        {{end}}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">TR (Opcional):</label>
+                                    <select name="trManual" style="font-size: 0.8rem; margin: 0; padding: 0.35rem 0.6rem; min-width: 165px;">
+                                        <option value="">Auto-detectar (Celda E10)</option>
+                                        {{range .TiposRecurso}}
+                                            <option value="{{.}}">Forzar TR {{.}}</option>
+                                        {{end}}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <input type="file"
+                                           id="input-files-techos-cut"
+                                           name="archivo"
+                                           accept=".xls,.xlsx"
+                                           multiple
+                                           style="display: none;"
+                                           onchange="this.form.requestSubmit();">
+                                    <button type="button"
+                                            onclick="document.getElementById('input-files-techos-cut').click();"
+                                            class="btn-export-excel"
+                                            style="padding: 0.5rem 1rem; font-size: 0.82rem; background: #0284c7; border-color: #0284c7; color: #ffffff; cursor: pointer; margin: 0;">
+                                        📂 Seleccionar Archivo(s) CUT (.xls / .xlsx)
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+
+                        <div id="loading-upload-techos-cut" class="htmx-indicator" style="margin-top: 0.6rem; color: #0284c7; font-size: 0.82rem; font-weight: 700;">
+                            ⏳ Analizando archivos de Techos Financieros CUT y vinculando Cuenta SIAF...
+                        </div>
+                        <div id="status-upload-techos-cut" style="margin-top: 0.75rem;"></div>
+                    </div>
+
+                    <!-- Bloque B: Filtros de Auditoría en Vivo y Exportación Excel / PDF -->
+                    <form id="form-auditoria-techos-cut"
+                          method="GET"
+                          hx-get="/libro-auxiliar/auditoria/techos-cut/tabla"
+                          hx-target="#contenedor-auditoria-techos"
+                          hx-indicator="#indicador-carga-libro"
+                          hx-trigger="change from:select, submit, recargarAuditoriaTechos from:body">
+
+                        <div class="content-card" style="margin-bottom: 1.25rem;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.75rem; flex-wrap: wrap; gap: 0.75rem;">
+                                <h3 style="margin: 0; font-size: 1.02rem; font-weight: 700; color: #0f172a;">
+                                    🔍 Filtros de Auditoría — Techos Financieros CUT vs. Libro Auxiliar SIAF
+                                </h3>
+
+                                <div style="display: flex; gap: 0.65rem; align-items: center; flex-wrap: wrap;">
+                                    <button type="button"
+                                            onclick="restablecerFiltrosAuditoriaCUT()"
+                                            style="background: none; border: none; color: #64748b; font-size: 0.8rem; cursor: pointer; text-decoration: underline; margin-right: 0.5rem;">
+                                        Ver todos los meses cargados
+                                    </button>
+
+                                    <button type="button"
+                                            onclick="exportarAuditoriaTechosCUT('/libro-auxiliar/auditoria/techos-cut/exportar/excel', false)"
+                                            class="btn-export-excel"
+                                            style="padding: 0.45rem 0.9rem; font-size: 0.82rem;">
+                                        <span>📗</span>
+                                        <span>Exportar Auditoría Excel (.xlsx)</span>
+                                    </button>
+
+                                    <button type="button"
+                                            onclick="exportarAuditoriaTechosCUT('/libro-auxiliar/auditoria/techos-cut/exportar/pdf', true)"
+                                            class="btn-export-pdf"
+                                            style="padding: 0.45rem 0.9rem; font-size: 0.82rem;">
+                                        <span>📕</span>
+                                        <span>Exportar Auditoría PDF (.pdf)</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.9rem;">
+                                <div>
+                                    <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Año Fiscal:</label>
+                                    <select name="anoAuditoria" id="aud-filtro-ano" style="font-size: 0.84rem; margin: 0;">
+                                        {{range .Anos}}
+                                            <option value="{{.}}" {{if eq . $.AnoSeleccionado}}selected{{end}}>Año {{.}}</option>
+                                        {{end}}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Mes Auditado:</label>
+                                    <select name="mesAuditoria" id="aud-filtro-mes" style="font-size: 0.84rem; margin: 0;">
+                                        <option value="0" selected>-- Todos los Meses Cargados --</option>
+                                        {{range .Meses}}
+                                            <option value="{{.Numero}}">{{.Numero}} - {{.Nombre}}</option>
+                                        {{end}}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Rubro (RB):</label>
+                                    <select name="rubroAuditoria" id="aud-filtro-rubro" style="font-size: 0.84rem; margin: 0;">
+                                        <option value="">-- Todos los Rubros --</option>
+                                        {{range .Rubros}}
+                                            <option value="{{.}}">Rubro {{.}}</option>
+                                        {{end}}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Tipo de Recurso (TR):</label>
+                                    <select name="tipoRecursoAuditoria" id="aud-filtro-tr" style="font-size: 0.84rem; margin: 0;">
+                                        <option value="">-- Todos los TR --</option>
+                                        {{range .TiposRecurso}}
+                                            <option value="{{.}}">TR {{.}}</option>
+                                        {{end}}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Cuenta SIAF:</label>
+                                    <select name="cuentaSiafAuditoria" id="aud-filtro-cuenta" style="font-size: 0.84rem; margin: 0;">
+                                        <option value="">-- Todas las Cuentas --</option>
+                                        {{range .CuentasSIAF}}
+                                            <option value="{{.}}">{{.}}</option>
+                                        {{end}}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Concepto CUT:</label>
+                                    <select name="concepto" id="aud-filtro-concepto" style="font-size: 0.84rem; margin: 0;">
+                                        <option value="">-- Todos (Asignación e Intereses) --</option>
+                                        <option value="ASIGNACION">ASIGNACION (1.4.*)</option>
+                                        <option value="INTERESES">INTERESES (1.5.1.*)</option>
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Estado Conciliación:</label>
+                                    <select name="estadoAuditoria" id="aud-filtro-estado" style="font-size: 0.84rem; margin: 0;">
+                                        <option value="">-- Todos los Estados --</option>
+                                        <option value="COINCIDENTE">✔ Solo Coincidentes</option>
+                                        <option value="DISCREPANCIAS">⚠ Todas las Discrepancias</option>
+                                        <option value="DESAJUSTES">⚠ Desajustes (Fecha/Concepto/Monto)</option>
+                                        <option value="FALTANTE_EN_SIAF">❌ Faltantes en Libro Auxiliar SIAF</option>
+                                        <option value="FALTANTE_EN_CUT">❓ Faltantes en Reporte CUT</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </form>
+
+                    <!-- Contenedor Dinámico HTMX de Resultados de Auditoría -->
+                    <div id="contenedor-auditoria-techos">
+                        {{if .AuditoriaTechos}}
+                            {{template "libro_auxiliar_auditoria_contenido.html" .AuditoriaTechos}}
+                        {{end}}
+                    </div>
                 </div>
             </main>
         </div>
     </div>
 
     <script>
+        function cambiarTabLibroAuxiliar(tab) {
+            const secMov = document.getElementById('seccion-tab-movimientos');
+            const secAud = document.getElementById('seccion-tab-auditoria');
+            const btnMov = document.getElementById('btn-tab-movimientos');
+            const btnAud = document.getElementById('btn-tab-auditoria');
+
+            if (tab === 'auditoria') {
+                secMov.style.display = 'none';
+                secAud.style.display = 'block';
+                btnAud.style.background = '#0284c7';
+                btnAud.style.color = '#ffffff';
+                btnMov.style.background = '#ffffff';
+                btnMov.style.color = '#0284c7';
+            } else {
+                secAud.style.display = 'none';
+                secMov.style.display = 'block';
+                btnMov.style.background = '#0284c7';
+                btnMov.style.color = '#ffffff';
+                btnAud.style.background = '#ffffff';
+                btnAud.style.color = '#0284c7';
+            }
+        }
+
         function cambiarPaginaLibroAuxiliar(nuevaPagina) {
             const pageInput = document.getElementById('input-page-libro');
             if (pageInput) {
@@ -183,6 +429,46 @@
             } else {
                 window.location.href = url;
             }
+        }
+
+        function exportarAuditoriaTechosCUT(baseUrl, enNuevaPestana) {
+            const form = document.getElementById('form-auditoria-techos-cut');
+            if (!form) return;
+            const params = new URLSearchParams(new FormData(form));
+            const url = baseUrl + '?' + params.toString();
+            if (enNuevaPestana) {
+                window.open(url, '_blank');
+            } else {
+                window.location.href = url;
+            }
+        }
+
+        function filtrarMesMatrizCUT(ano, mes, rubro, tr) {
+            const selAno = document.getElementById('aud-filtro-ano');
+            const selMes = document.getElementById('aud-filtro-mes');
+            const selRubro = document.getElementById('aud-filtro-rubro');
+            const selTR = document.getElementById('aud-filtro-tr');
+            if (selAno) selAno.value = ano;
+            if (selMes) selMes.value = mes;
+            if (selRubro) selRubro.value = rubro;
+            if (selTR) selTR.value = tr;
+            htmx.trigger('#form-auditoria-techos-cut', 'submit');
+        }
+
+        function restablecerFiltrosAuditoriaCUT() {
+            const selMes = document.getElementById('aud-filtro-mes');
+            const selRubro = document.getElementById('aud-filtro-rubro');
+            const selTR = document.getElementById('aud-filtro-tr');
+            const selCuenta = document.getElementById('aud-filtro-cuenta');
+            const selConcepto = document.getElementById('aud-filtro-concepto');
+            const selEstado = document.getElementById('aud-filtro-estado');
+            if (selMes) selMes.value = '0';
+            if (selRubro) selRubro.value = '';
+            if (selTR) selTR.value = '';
+            if (selCuenta) selCuenta.value = '';
+            if (selConcepto) selConcepto.value = '';
+            if (selEstado) selEstado.value = '';
+            htmx.trigger('#form-auditoria-techos-cut', 'submit');
         }
     </script>
 </body>

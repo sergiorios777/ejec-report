@@ -241,3 +241,145 @@ func NombreMesEspanol(mes int) string {
 	}
 	return "Todos los meses"
 }
+
+// =========================================================================
+// MODELOS DE AUDITORÍA Y VERIFICACIÓN (CUT TECHOS FINANCIEROS)
+// =========================================================================
+
+// Constantes de estados de conciliación en la auditoría de Techos Financieros CUT
+const (
+	EstadoAuditoriaCoincidente       = "COINCIDENTE"
+	EstadoAuditoriaDesajusteFecha    = "DESAJUSTE_FECHA"
+	EstadoAuditoriaDesajusteConcepto = "DESAJUSTE_CONCEPTO"
+	EstadoAuditoriaDesajusteMonto    = "DESAJUSTE_MONTO"
+	EstadoAuditoriaObservadoEstado   = "OBSERVADO_ESTADO"
+	EstadoAuditoriaFaltanteEnSIAF    = "FALTANTE_EN_SIAF"
+	EstadoAuditoriaFaltanteEnCUT     = "FALTANTE_EN_CUT"
+)
+
+// RegistroTechoCUT representa una fila individual del Reporte de Techos Financieros de la CUT MEF
+type RegistroTechoCUT struct {
+	ID                int64   `json:"id"`
+	AnoEje            string  `json:"anoEje"`
+	Mes               int     `json:"mes"`
+	NombreMes         string  `json:"nombreMes"`
+	Dia               int     `json:"dia"`
+	Fecha             string  `json:"fecha"` // Formato ISO YYYY-MM-DD
+	Rubro             string  `json:"rubro"`
+	NombreRubro       string  `json:"nombreRubro"`
+	TipoRecurso       string  `json:"tipoRecurso"`
+	NombreTipoRecurso string  `json:"nombreTipoRecurso"`
+	CuentaSIAF        string  `json:"cuentaSiaf"`
+	Concepto          string  `json:"concepto"` // "ASIGNACION" o "INTERESES"
+	Monto             float64 `json:"monto"`
+	Entidad           string  `json:"entidad"`
+	NombreArchivo     string  `json:"nombreArchivo"`
+	FechaCarga        string  `json:"fechaCarga"`
+}
+
+// ResultadoParseoTechoCUT agrupa la cabecera de identificación y las filas tabuladas de un archivo .xls/.xlsx de Techos Financieros CUT
+type ResultadoParseoTechoCUT struct {
+	NombreArchivo       string              `json:"nombreArchivo"`
+	Entidad             string              `json:"entidad"`             // Celda E8
+	NombreRubro         string              `json:"nombreRubro"`         // Celda E9
+	NombreTipoRecurso   string              `json:"nombreTipoRecurso"`   // Celda E10
+	Rubro               string              `json:"rubro"`               // Código SIAF identificado (ej. "07")
+	TipoRecurso         string              `json:"tipoRecurso"`         // Código TR SIAF identificado (ej. "A")
+	CuentaSIAF          string              `json:"cuentaSiaf"`          // Cuenta SIAF asociada de Formatos A/B (ej. "2010-001-045")
+	AnoEje              string              `json:"anoEje"`              // Año principal detectado
+	MesesDetectados     []int               `json:"mesesDetectados"`     // Lista de meses presentes en el archivo
+	TieneTotalArchivo   bool                `json:"tieneTotalArchivo"`   // true si se encontró la fila "TOTAL" en col L
+	TotalControlArchivo float64             `json:"totalControlArchivo"` // Monto en col R de la fila "TOTAL"
+	TotalCalculado      float64             `json:"totalCalculado"`      // Suma real de las filas leídas
+	CuadraTotalArchivo  bool                `json:"cuadraTotalArchivo"`  // true si TotalControlArchivo == TotalCalculado
+	Items               []*RegistroTechoCUT `json:"items"`
+}
+
+// EstadoMesCUT indica el estado de carga de un mes específico (1..12) para una combinación Rubro + TR + Cuenta SIAF
+type EstadoMesCUT struct {
+	Mes            int     `json:"mes"`
+	AbrevMes       string  `json:"abrevMes"`
+	Cargado        bool    `json:"cargado"`
+	TotalRegistros int     `json:"totalRegistros"`
+	MontoTotal     float64 `json:"montoTotal"`
+	NombreArchivo  string  `json:"nombreArchivo"`
+}
+
+// FilaMatrizCoberturaCUT representa una fila en el tablero de control de los 12 meses por Rubro / TR / Cuenta SIAF
+type FilaMatrizCoberturaCUT struct {
+	AnoEje            string         `json:"anoEje"`
+	Rubro             string         `json:"rubro"`
+	NombreRubro       string         `json:"nombreRubro"`
+	TipoRecurso       string         `json:"tipoRecurso"`
+	NombreTipoRecurso string         `json:"nombreTipoRecurso"`
+	CuentaSIAF        string         `json:"cuentaSiaf"`
+	Meses             []EstadoMesCUT `json:"meses"` // 12 elementos (Enero..Diciembre)
+	MesesCargados     int            `json:"mesesCargados"`
+	TotalRegistros    int            `json:"totalRegistros"`
+	MontoAnual        float64        `json:"montoAnual"`
+}
+
+// FiltroAuditoriaLibroAuxiliar define los filtros para la comparación CUT vs. Libro Auxiliar SIAF
+type FiltroAuditoriaLibroAuxiliar struct {
+	AnoEje          string `json:"anoEje"`
+	Mes             int    `json:"mes"` // 0 = Todos los meses con datos cargados, 1..12 = Mes específico
+	Rubro           string `json:"rubro"`
+	TipoRecurso     string `json:"tipoRecurso"`
+	CuentaSIAF      string `json:"cuentaSiaf"`
+	Concepto        string `json:"concepto"`        // "", "ASIGNACION", "INTERESES"
+	EstadoAuditoria string `json:"estadoAuditoria"` // "", "COINCIDENTE", "DESAJUSTES", "FALTANTE_EN_SIAF", "FALTANTE_EN_CUT"
+}
+
+// ItemAuditoriaTechoCUT representa una línea del resultado de conciliación lado a lado (CUT vs. Libro Auxiliar Formato B)
+type ItemAuditoriaTechoCUT struct {
+	NumeroOrden      int     `json:"numeroOrden"`
+	Estado           string  `json:"estado"`
+	EtiquetaEstado   string  `json:"etiquetaEstado"`
+	EsCoincidente    bool    `json:"esCoincidente"`
+	EsDiscrepancia   bool    `json:"esDiscrepancia"`
+	AnoEje           string  `json:"anoEje"`
+	Mes              int     `json:"mes"`
+	NombreMes        string  `json:"nombreMes"`
+	Rubro            string  `json:"rubro"`
+	TipoRecurso      string  `json:"tipoRecurso"`
+	RubroTR          string  `json:"rubroTR"`
+	CuentaSIAF       string  `json:"cuentaSiaf"`
+	TieneCUT         bool    `json:"tieneCUT"`
+	FechaCUT         string  `json:"fechaCUT"`    // DD/MM/YYYY
+	FechaISOCUT      string  `json:"fechaISOCUT"` // YYYY-MM-DD
+	ConceptoCUT      string  `json:"conceptoCUT"` // ASIGNACION / INTERESES
+	MontoCUT         float64 `json:"montoCUT"`
+	ArchivoCUT       string  `json:"archivoCUT"`
+	TieneSIAF        bool    `json:"tieneSIAF"`
+	FechaSIAF        string  `json:"fechaSIAF"`    // DD/MM/YYYY (Fecha Doc. B)
+	FechaISOSIAF     string  `json:"fechaISOSIAF"` // YYYY-MM-DD
+	ExpedienteSIAF   string  `json:"expedienteSIAF"`
+	ClasificadorSIAF string  `json:"clasificadorSIAF"`
+	ConceptoSIAF     string  `json:"conceptoSIAF"` // Inferido desde clasificador (1.5.1.* -> INTERESES, 1.4.* -> ASIGNACION)
+	EstRegistroSIAF  string  `json:"estRegistroSIAF"`
+	MontoSIAF        float64 `json:"montoSIAF"`
+	Diferencia       float64 `json:"diferencia"` // MontoCUT - MontoSIAF
+	Observacion      string  `json:"observacion"`
+}
+
+// ReporteAuditoriaTechosData contiene todos los resultados, KPIs y matriz de cobertura de los 12 meses
+type ReporteAuditoriaTechosData struct {
+	AnoEje             string                        `json:"anoEje"`
+	Mes                int                           `json:"mes"`
+	NombreMes          string                        `json:"nombreMes"`
+	Filtro             FiltroAuditoriaLibroAuxiliar  `json:"filtro"`
+	FiltroDesc         string                        `json:"filtroDesc"`
+	TieneDatosCUT      bool                          `json:"tieneDatosCUT"`
+	TotalRegistrosCUT  int                           `json:"totalRegistrosCUT"`
+	TotalMontoCUT      float64                       `json:"totalMontoCUT"`
+	TotalRegistrosSIAF int                           `json:"totalRegistrosSIAF"`
+	TotalMontoSIAF     float64                       `json:"totalMontoSIAF"`
+	DiferenciaNeta     float64                       `json:"diferenciaNeta"`
+	CountCoincidentes  int                           `json:"countCoincidentes"`
+	CountDesajustes    int                           `json:"countDesajustes"`
+	CountFaltantesSIAF int                           `json:"countFaltantesSIAF"`
+	CountFaltantesCUT  int                           `json:"countFaltantesCUT"`
+	Items              []*ItemAuditoriaTechoCUT      `json:"items"`
+	MatrizCobertura    []*FilaMatrizCoberturaCUT     `json:"matrizCobertura"`
+}
+
