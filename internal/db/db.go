@@ -371,6 +371,31 @@ func (db *DB) migrar() error {
 	CREATE INDEX IF NOT EXISTS idx_cut_techos_periodo ON cut_techos_financieros(ano_eje, mes, rubro, tipo_recurso);
 	CREATE INDEX IF NOT EXISTS idx_cut_techos_fecha ON cut_techos_financieros(fecha, rubro, tipo_recurso);
 	CREATE INDEX IF NOT EXISTS idx_cut_techos_cuenta ON cut_techos_financieros(ano_eje, cuenta_siaf);
+
+	CREATE TABLE IF NOT EXISTS cut_total_girados (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		ano_eje TEXT NOT NULL,
+		mes INTEGER NOT NULL,
+		dia INTEGER NOT NULL,
+		fecha TEXT NOT NULL,
+		rubro TEXT NOT NULL,
+		nombre_rubro TEXT NOT NULL DEFAULT '',
+		tipo_recurso TEXT NOT NULL,
+		nombre_tipo_recurso TEXT NOT NULL DEFAULT '',
+		cuenta_siaf TEXT NOT NULL DEFAULT '',
+		expediente TEXT NOT NULL,
+		expediente_num INTEGER NOT NULL DEFAULT 0,
+		codigo_girado TEXT NOT NULL DEFAULT '',
+		monto REAL NOT NULL DEFAULT 0.0,
+		estado TEXT NOT NULL DEFAULT '',
+		entidad TEXT NOT NULL DEFAULT '',
+		nombre_archivo TEXT NOT NULL DEFAULT '',
+		fecha_carga DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_cut_girados_periodo ON cut_total_girados(ano_eje, mes, rubro, tipo_recurso);
+	CREATE INDEX IF NOT EXISTS idx_cut_girados_exp ON cut_total_girados(ano_eje, mes, expediente_num);
+	CREATE INDEX IF NOT EXISTS idx_cut_girados_cuenta ON cut_total_girados(ano_eje, cuenta_siaf);
 	`
 	if _, err := db.Exec(schema); err != nil {
 		return err

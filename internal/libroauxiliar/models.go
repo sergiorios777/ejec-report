@@ -383,3 +383,130 @@ type ReporteAuditoriaTechosData struct {
 	MatrizCobertura    []*FilaMatrizCoberturaCUT     `json:"matrizCobertura"`
 }
 
+// =========================================================================
+// MODELOS DE AUDITORÍA Y VERIFICACIÓN FASE 2 (CUT REPORTE TOTAL GIRADOS)
+// =========================================================================
+
+// RegistroGiradoCUT representa una fila individual del Reporte Total Girados de la CUT MEF
+type RegistroGiradoCUT struct {
+	ID                int64   `json:"id"`
+	AnoEje            string  `json:"anoEje"`            // Celda G21..n
+	Mes               int     `json:"mes"`               // Celda K21..n (convertido a 1..12)
+	NombreMes         string  `json:"nombreMes"`         // Ej. "Enero"
+	Dia               int     `json:"dia"`               // Celda R21..n
+	Fecha             string  `json:"fecha"`             // Formato ISO YYYY-MM-DD
+	Rubro             string  `json:"rubro"`             // Celda M16 (ej. "07")
+	NombreRubro       string  `json:"nombreRubro"`       // Celda P16
+	TipoRecurso       string  `json:"tipoRecurso"`       // Celda M17 (ej. "A")
+	NombreTipoRecurso string  `json:"nombreTipoRecurso"` // Celda P17
+	CuentaSIAF        string  `json:"cuentaSiaf"`        // Cuenta SIAF asociada de Formato A/B
+	Expediente        string  `json:"expediente"`        // Normalizado a 10 dígitos SIAF (ej. "0000000375")
+	ExpedienteNum     int     `json:"expedienteNum"`     // Entero en celda V21..n (ej. 375)
+	CodigoGirado      string  `json:"codigoGirado"`      // Celda AA21..n (encabezado "GIRADO" en Z19)
+	Monto             float64 `json:"monto"`             // Celda AE21..n (encabezado "MONTO" en AG19; positivo o negativo)
+	Estado            string  `json:"estado"`            // Celda AL21..n (encabezado "ESTADO" en AL19; usualmente "AUTORIZADO")
+	Entidad           string  `json:"entidad"`           // Celda M15 + P15
+	NombreArchivo     string  `json:"nombreArchivo"`
+	FechaCarga        string  `json:"fechaCarga"`
+}
+
+// ResultadoParseoGiradoCUT agrupa la cabecera y los paquetes tabulados de un archivo .xls/.xlsx del Reporte Total Girados CUT
+type ResultadoParseoGiradoCUT struct {
+	NombreArchivo       string               `json:"nombreArchivo"`
+	CodigoEntidad       string               `json:"codigoEntidad"`       // Celda M15 (ej. "301429")
+	Entidad             string               `json:"entidad"`             // Celda P15
+	Rubro               string               `json:"rubro"`               // Celda M16 (ej. "07")
+	NombreRubro         string               `json:"nombreRubro"`         // Celda P16
+	TipoRecurso         string               `json:"tipoRecurso"`         // Celda M17 (ej. "A")
+	NombreTipoRecurso   string               `json:"nombreTipoRecurso"`   // Celda P17
+	CuentaSIAF          string               `json:"cuentaSiaf"`          // Cuenta SIAF asociada (ej. "2010-001-045")
+	AnoEje              string               `json:"anoEje"`              // Año principal detectado
+	MesesDetectados     []int                `json:"mesesDetectados"`     // Lista de meses presentes en el archivo
+	TotalPaquetes       int                  `json:"totalPaquetes"`       // Número de paquetes/páginas procesados
+	TieneTotalArchivo   bool                 `json:"tieneTotalArchivo"`   // true si se encontró la fila "TOTAL" en col X
+	TotalControlArchivo float64              `json:"totalControlArchivo"` // Monto en col AC de la fila "TOTAL"
+	TotalCalculado      float64              `json:"totalCalculado"`      // Suma algebraica real de las filas leídas
+	CuadraTotalArchivo  bool                 `json:"cuadraTotalArchivo"`  // true si TotalControlArchivo == TotalCalculado
+	CountAnulaciones    int                  `json:"countAnulaciones"`    // Cantidad de filas con monto negativo
+	Items               []*RegistroGiradoCUT `json:"items"`
+}
+
+// FiltroAuditoriaGiradosCUT define los filtros para la comparación de Total Girados CUT vs. Libro Auxiliar SIAF (Formato A)
+type FiltroAuditoriaGiradosCUT struct {
+	AnoEje          string `json:"anoEje"`
+	Mes             int    `json:"mes"` // 0 = Todos los meses con datos cargados, 1..12 = Mes específico
+	Rubro           string `json:"rubro"`
+	TipoRecurso     string `json:"tipoRecurso"`
+	CuentaSIAF      string `json:"cuentaSiaf"`
+	Expediente      string `json:"expediente"`      // Filtro por expediente SIAF (ej. "375" o "234, 375")
+	EstadoCUT       string `json:"estadoCut"`       // "", "AUTORIZADO", "NO_AUTORIZADO", "ANULACION"
+	EstadoAuditoria string `json:"estadoAuditoria"` // "", "COINCIDENTE", "DISCREPANCIAS", "DESAJUSTES", "FALTANTE_EN_SIAF", "FALTANTE_EN_CUT"
+	Pagina          int    `json:"pagina"`          // Página actual (1-indexed, default 1)
+	PorPagina       int    `json:"porPagina"`       // Registros por página (default 100)
+}
+
+// ItemAuditoriaGiradoCUT representa una línea del resultado de conciliación lado a lado (Total Girados CUT vs. Libro Auxiliar Formato A)
+type ItemAuditoriaGiradoCUT struct {
+	NumeroOrden        int     `json:"numeroOrden"`
+	Estado             string  `json:"estado"`
+	EtiquetaEstado     string  `json:"etiquetaEstado"`
+	EsCoincidente      bool    `json:"esCoincidente"`
+	EsDiscrepancia     bool    `json:"esDiscrepancia"`
+	AnoEje             string  `json:"anoEje"`
+	Mes                int     `json:"mes"`
+	NombreMes          string  `json:"nombreMes"`
+	Rubro              string  `json:"rubro"`
+	TipoRecurso        string  `json:"tipoRecurso"`
+	RubroTR            string  `json:"rubroTR"`
+	CuentaSIAF         string  `json:"cuentaSiaf"`
+	TieneCUT           bool    `json:"tieneCUT"`
+	FechaCUT           string  `json:"fechaCUT"`         // DD/MM/YYYY
+	FechaISOCUT        string  `json:"fechaISOCUT"`      // YYYY-MM-DD
+	ExpedienteCUT      string  `json:"expedienteCUT"`    // Ej. "0000000375"
+	ExpedienteNumCUT   int     `json:"expedienteNumCUT"` // Ej. 375
+	CodigoGiradoCUT    string  `json:"codigoGiradoCUT"`  // Celda AA (ej. "5", "20")
+	EstadoCUT          string  `json:"estadoCUT"`        // Celda AL (ej. "AUTORIZADO")
+	MontoCUT           float64 `json:"montoCUT"`
+	ArchivoCUT         string  `json:"archivoCUT"`
+	TieneSIAF          bool    `json:"tieneSIAF"`
+	FechaSIAF          string  `json:"fechaSIAF"`    // DD/MM/YYYY (Fecha Doc. B)
+	FechaISOSIAF       string  `json:"fechaISOSIAF"` // YYYY-MM-DD
+	ExpedienteSIAF     string  `json:"expedienteSIAF"`
+	SecuenciaSIAF      string  `json:"secuenciaSIAF"`      // Sub Reg. de Fase G (ej. "0005", "0020")
+	DocumentoBSIAF     string  `json:"documentoBSIAF"`     // CodDocB-NumDocB
+	BeneficiarioSIAF   string  `json:"beneficiarioSIAF"`   // Nombre Proveedor/Beneficiario
+	ClasificadoresSIAF string  `json:"clasificadoresSIAF"` // Clasificador(es) asociados al giro
+	EstRegistroSIAF    string  `json:"estRegistroSIAF"`
+	MontoSIAF          float64 `json:"montoSIAF"`
+	Diferencia         float64 `json:"diferencia"` // MontoCUT - MontoSIAF
+	Observacion        string  `json:"observacion"`
+}
+
+// ReporteAuditoriaGiradosData contiene todos los resultados, KPIs y matriz de cobertura de los 12 meses para Total Girados CUT
+type ReporteAuditoriaGiradosData struct {
+	AnoEje                  string                    `json:"anoEje"`
+	Mes                     int                       `json:"mes"`
+	NombreMes               string                    `json:"nombreMes"`
+	Filtro                  FiltroAuditoriaGiradosCUT `json:"filtro"`
+	FiltroDesc              string                    `json:"filtroDesc"`
+	TieneDatosCUT           bool                      `json:"tieneDatosCUT"`
+	TotalRegistrosCUTGlobal int                       `json:"totalRegistrosCUTGlobal"`
+	TotalMontoCUTGlobal     float64                   `json:"totalMontoCUTGlobal"`
+	TotalRegistrosSIAFGlobal int                      `json:"totalRegistrosSIAFGlobal"`
+	TotalMontoSIAFGlobal    float64                   `json:"totalMontoSIAFGlobal"`
+	DiferenciaNetaGlobal    float64                   `json:"diferenciaNetaGlobal"`
+	TotalRegistrosCUT       int                       `json:"totalRegistrosCUT"`
+	TotalMontoCUT           float64                   `json:"totalMontoCUT"`
+	TotalRegistrosSIAF      int                       `json:"totalRegistrosSIAF"`
+	TotalMontoSIAF          float64                   `json:"totalMontoSIAF"`
+	DiferenciaNeta          float64                   `json:"diferenciaNeta"`
+	CountCoincidentes       int                       `json:"countCoincidentes"`
+	CountDesajustes         int                       `json:"countDesajustes"`
+	CountFaltantesSIAF      int                       `json:"countFaltantesSIAF"`
+	CountFaltantesCUT       int                       `json:"countFaltantesCUT"`
+	Items                   []*ItemAuditoriaGiradoCUT `json:"items"`
+	Paginacion              PaginacionLibroAuxiliar   `json:"paginacion"`
+	MatrizCobertura         []*FilaMatrizCoberturaCUT `json:"matrizCobertura"`
+}
+
+

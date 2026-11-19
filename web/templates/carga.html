@@ -250,6 +250,48 @@
                         </div>
                         <div id="status-cut-techos-carga" style="margin-top: 1rem;"></div>
                     </div>
+
+                    <!-- Tarjeta 7: Auditoría CUT - Reporte Total Girados (Libro Auxiliar) -->
+                    <div class="upload-card">
+                        <div>
+                            <div class="upload-card-header">
+                                <div class="upload-card-title">
+                                    <h3>🛡️ Reporte Total Girados CUT</h3>
+                                    <small>Reporte CUT MEF - Carga Multi-Mes en Paquetes (.xls, .xlsx)</small>
+                                </div>
+                                <span class="badge badge-info">Auditoría Libro Auxiliar</span>
+                            </div>
+
+                            <div class="upload-info-line">
+                                <span>🕒 <strong>Última carga:</strong></span>
+                                <span>
+                                    {{if .Cargas.cut_total_girados}}
+                                        {{.Cargas.cut_total_girados.FechaCargaStr}} ({{.Cargas.cut_total_girados.NombreArchivo}})
+                                    {{else}}
+                                        <em>Sin carga registrada</em>
+                                    {{end}}
+                                </span>
+                            </div>
+
+                            <form id="form-upload-cut-girados-carga" hx-post="/libro-auxiliar/auditoria/girados-cut/upload" hx-target="#status-cut-girados-carga" hx-encoding="multipart/form-data" hx-indicator="#loading-cut-girados-carga">
+                                <div class="drop-zone" onclick="document.getElementById('input-cut-girados-carga').click();">
+                                    <div class="drop-zone-icon">🛡️</div>
+                                    <p style="margin-bottom: 0.25rem; font-weight: 600;">Haz clic o selecciona 1 o varios meses de Total Girados CUT</p>
+                                    <small style="color: #64748b;">Formatos: .xls, .xlsx (lee paquetes de 41/47 filas e identifica Rubro, TR y Cuenta SIAF)</small>
+                                    <input type="file" id="input-cut-girados-carga" name="archivo" accept=".xls,.xlsx" multiple style="display:none;" onchange="this.form.requestSubmit();">
+                                </div>
+                            </form>
+                            <div id="loading-cut-girados-carga" class="htmx-indicator" style="text-align: center; margin-top: 0.75rem; color: #0284c7;">
+                                <small>⏳ Procesando Reporte Total Girados CUT... por favor espera.</small>
+                            </div>
+                            <div style="margin-top: 0.65rem; text-align: right;">
+                                <a href="/libro-auxiliar?tab=auditoria&subtab=girados" style="font-size: 0.78rem; font-weight: 700; color: #0284c7; text-decoration: none;">
+                                    Ver Matriz de Control de 12 Meses y Auditoría de Girados →
+                                </a>
+                            </div>
+                        </div>
+                        <div id="status-cut-girados-carga" style="margin-top: 1rem;"></div>
+                    </div>
                 </div>
             </main>
         </div>

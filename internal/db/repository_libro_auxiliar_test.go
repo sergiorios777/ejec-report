@@ -3,6 +3,8 @@ package db
 import (
 	"bytes"
 	"context"
+	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -514,4 +516,269 @@ func TestAuditoriaTechosFinancierosCUT(t *testing.T) {
 		t.Errorf("La matriz de cobertura anual debía reflejar 2 meses cargados (Octubre y Noviembre), obtuvo: %+v", repNov.MatrizCobertura)
 	}
 }
+
+func TestAuditoriaTotalGiradosCUT(t *testing.T) {
+	tmpDir := t.TempDir()
+	dbPath := filepath.Join(tmpDir, "test_auditoria_girados.db")
+	database, err := Conectar(dbPath)
+	if err != nil {
+		t.Fatalf("Conectar falló: %v", err)
+	}
+	defer database.Close()
+
+	repo := NewRepository(database)
+	ctx := context.Background()
+
+	// 1. Insertar movimientos simulados de Formato A (Fase G) para Enero 2026 (RB 07, TR A, Cuenta 2010-001-045)
+	_, err = repo.GuardarMovimientosLibroFormatoA(ctx, []*libroauxiliar.MovimientoSIAF{
+		// Exp 375: Coincidente exacto (dos clasificadores que suman 20,000.00 en la misma Secuencia 0005 y DocB 081-26000309)
+		{
+			Fuente:             "formato_a",
+			TipoMovimiento:     "G",
+			AnoEje:             "2026",
+			Mes:                1,
+			FechaDocB:          "2026-01-30",
+			Expediente:         "0000000375",
+			Fase:               "G",
+			Secuencia:          "0005",
+			Correlativo:        "0001",
+			Rubro:              "07",
+			TipoRecurso:        "A",
+			Clasificador:       "2.3.2.7.11.99",
+			CuentaSIAF:         "2010-001-045",
+			Bnc:                "001",
+			CodDocB:            "081",
+			NumDocB:            "26000309",
+			NombreBeneficiario: "PROVEEDOR UNO",
+			Monto:              12000.00,
+			EstRegistro:        "A",
+		},
+		{
+			Fuente:             "formato_a",
+			TipoMovimiento:     "G",
+			AnoEje:             "2026",
+			Mes:                1,
+			FechaDocB:          "2026-01-30",
+			Expediente:         "0000000375",
+			Fase:               "G",
+			Secuencia:          "0005",
+			Correlativo:        "0001",
+			Rubro:              "07",
+			TipoRecurso:        "A",
+			Clasificador:       "2.3.1.5.1.2",
+			CuentaSIAF:         "2010-001-045",
+			Bnc:                "001",
+			CodDocB:            "081",
+			NumDocB:            "26000309",
+			NombreBeneficiario: "PROVEEDOR UNO",
+			Monto:              8000.00,
+			EstRegistro:        "A",
+		},
+		// Exp 234: Coincidente en monto y secuencia (0009), pero Fecha Doc.B 16/01/2026 vs Fecha CUT 30/01/2026 (Desajuste de Fecha)
+		{
+			Fuente:             "formato_a",
+			TipoMovimiento:     "G",
+			AnoEje:             "2026",
+			Mes:                1,
+			FechaDocB:          "2026-01-16",
+			Expediente:         "0000000234",
+			Fase:               "G",
+			Secuencia:          "0009",
+			Correlativo:        "0001",
+			Rubro:              "07",
+			TipoRecurso:        "A",
+			Clasificador:       "2.1.3.1.1.3",
+			CuentaSIAF:         "2010-000-007",
+			Bnc:                "000",
+			CodDocB:            "138",
+			NumDocB:            "26000302",
+			NombreBeneficiario: "ESSALUD",
+			Monto:              15191.75,
+			EstRegistro:        "A",
+		},
+	})
+	if err != nil {
+		t.Fatalf("GuardarMovimientosLibroFormatoA falló: %v", err)
+	}
+
+	// 2. Guardar registros de Reporte Total Girados CUT para Enero 2026
+	resGir := &libroauxiliar.ResultadoParseoGiradoCUT{
+		NombreArchivo:     "reporte_total_girados_cut.xls",
+		CodigoEntidad:     "301429",
+		Entidad:           "MUNICIPALIDAD DISTRITAL DE PUNCHANA",
+		Rubro:             "07",
+		NombreRubro:       "FONDO DE COMPENSACION MUNICIPAL",
+		TipoRecurso:       "A",
+		NombreTipoRecurso: "SUB CUENTA - FONCOMUN",
+		AnoEje:            "2026",
+		MesesDetectados:   []int{1},
+		TotalPaquetes:     1,
+		Items: []*libroauxiliar.RegistroGiradoCUT{
+			{
+				AnoEje:        "2026",
+				Mes:           1,
+				Dia:           30,
+				Fecha:         "2026-01-30",
+				Expediente:    "0000000375",
+				ExpedienteNum: 375,
+				CodigoGirado:  "5",
+				Monto:         20000.00,
+				Estado:        "AUTORIZADO",
+				NombreArchivo: "reporte_total_girados_cut.xls",
+			},
+			{
+				AnoEje:        "2026",
+				Mes:           1,
+				Dia:           30,
+				Fecha:         "2026-01-30",
+				Expediente:    "0000000234",
+				ExpedienteNum: 234,
+				CodigoGirado:  "9",
+				Monto:         15191.75,
+				Estado:        "AUTORIZADO",
+				NombreArchivo: "reporte_total_girados_cut.xls",
+			},
+			{
+				AnoEje:        "2026",
+				Mes:           1,
+				Dia:           31,
+				Fecha:         "2026-01-31",
+				Expediente:    "0000005691",
+				ExpedienteNum: 5691,
+				CodigoGirado:  "3",
+				Monto:         -146.70,
+				Estado:        "AUTORIZADO",
+				NombreArchivo: "reporte_total_girados_cut.xls",
+			},
+		},
+	}
+
+	n, err := repo.GuardarTotalGiradosCUT(ctx, resGir, "", "")
+	if err != nil {
+		t.Fatalf("GuardarTotalGiradosCUT falló: %v", err)
+	}
+	if n != 3 || resGir.CuentaSIAF != "2010-001-045" {
+		t.Errorf("GuardarTotalGiradosCUT n=%d, CuentaSIAF=%q; esperaba 3 y '2010-001-045'", n, resGir.CuentaSIAF)
+	}
+
+	// 3. Ejecutar auditoría de Enero 2026 (todos los estados)
+	repAud, err := repo.AuditarTotalGiradosCUT(ctx, libroauxiliar.FiltroAuditoriaGiradosCUT{
+		AnoEje: "2026",
+		Mes:    1,
+	})
+	if err != nil {
+		t.Fatalf("AuditarTotalGiradosCUT falló: %v", err)
+	}
+	if repAud.CountCoincidentes != 1 || repAud.CountDesajustes != 1 || repAud.CountFaltantesSIAF != 1 {
+		t.Errorf("Resultados auditoría Girados inesperados: Coinc=%d, Desaj=%d, FaltSIAF=%d",
+			repAud.CountCoincidentes, repAud.CountDesajustes, repAud.CountFaltantesSIAF)
+	}
+
+	// 4. Filtrar solo DISCREPANCIAS: los KPIs globales deben conservar todos los registros del periodo
+	// mientras que Items y totales filtrados reflejan solo las 2 discrepancias.
+	repDisc, err := repo.AuditarTotalGiradosCUT(ctx, libroauxiliar.FiltroAuditoriaGiradosCUT{
+		AnoEje:          "2026",
+		Mes:             1,
+		EstadoAuditoria: "DISCREPANCIAS",
+	})
+	if err != nil {
+		t.Fatalf("AuditarTotalGiradosCUT DISCREPANCIAS falló: %v", err)
+	}
+	if len(repDisc.Items) != 2 {
+		t.Fatalf("Esperaba 2 discrepancias en Items, obtuvo %d", len(repDisc.Items))
+	}
+	if repDisc.TotalRegistrosCUTGlobal != 3 || repDisc.TotalRegistrosSIAFGlobal != 2 || repDisc.CountCoincidentes != 1 {
+		t.Errorf("KPIs globales alterados por filtro DISCREPANCIAS: RegCUTGlobal=%d, RegSIAFGlobal=%d, Coinc=%d",
+			repDisc.TotalRegistrosCUTGlobal, repDisc.TotalRegistrosSIAFGlobal, repDisc.CountCoincidentes)
+	}
+	esperadoCUTGlobal := 20000.00 + 15191.75 - 146.70
+	esperadoSIAFGlobal := 20000.00 + 15191.75
+	if math.Abs(repDisc.TotalMontoCUTGlobal-esperadoCUTGlobal) > 0.01 || math.Abs(repDisc.TotalMontoSIAFGlobal-esperadoSIAFGlobal) > 0.01 {
+		t.Errorf("Montos globales incorrectos: CUTGlobal=%.2f (esp %.2f), SIAFGlobal=%.2f (esp %.2f)",
+			repDisc.TotalMontoCUTGlobal, esperadoCUTGlobal, repDisc.TotalMontoSIAFGlobal, esperadoSIAFGlobal)
+	}
+	esperadoCUTDisc := 15191.75 - 146.70
+	esperadoSIAFDisc := 15191.75
+	if math.Abs(repDisc.TotalMontoCUT-esperadoCUTDisc) > 0.01 || math.Abs(repDisc.TotalMontoSIAF-esperadoSIAFDisc) > 0.01 {
+		t.Errorf("Montos filtrados incorrectos: CUT=%.2f (esp %.2f), SIAF=%.2f (esp %.2f)",
+			repDisc.TotalMontoCUT, esperadoCUTDisc, repDisc.TotalMontoSIAF, esperadoSIAFDisc)
+	}
+
+	// 5. Verificar paginación de 100 registros con 105 filas en Febrero 2026
+	itemsFeb := make([]*libroauxiliar.RegistroGiradoCUT, 0, 105)
+	for i := 1; i <= 105; i++ {
+		itemsFeb = append(itemsFeb, &libroauxiliar.RegistroGiradoCUT{
+			AnoEje:        "2026",
+			Mes:           2,
+			Dia:           (i % 28) + 1,
+			Fecha:         fmt.Sprintf("2026-02-%02d", (i%28)+1),
+			Expediente:    fmt.Sprintf("%010d", 1000+i),
+			ExpedienteNum: 1000 + i,
+			CodigoGirado:  "1",
+			Monto:         100.00,
+			Estado:        "AUTORIZADO",
+			NombreArchivo: "girados_feb_105.xls",
+		})
+	}
+	resFeb := &libroauxiliar.ResultadoParseoGiradoCUT{
+		NombreArchivo:     "girados_feb_105.xls",
+		Rubro:             "07",
+		NombreRubro:       "FONDO DE COMPENSACION MUNICIPAL",
+		TipoRecurso:       "A",
+		NombreTipoRecurso: "SUB CUENTA - FONCOMUN",
+		AnoEje:            "2026",
+		MesesDetectados:   []int{2},
+		TotalPaquetes:     3,
+		Items:             itemsFeb,
+	}
+	if _, err := repo.GuardarTotalGiradosCUT(ctx, resFeb, "", ""); err != nil {
+		t.Fatalf("GuardarTotalGiradosCUT Feb falló: %v", err)
+	}
+
+	repPag1, err := repo.AuditarTotalGiradosCUTPaginado(ctx, libroauxiliar.FiltroAuditoriaGiradosCUT{
+		AnoEje:          "2026",
+		Mes:             2,
+		EstadoAuditoria: "DISCREPANCIAS",
+		Pagina:          1,
+		PorPagina:       100,
+	})
+	if err != nil {
+		t.Fatalf("AuditarTotalGiradosCUTPaginado pag 1 falló: %v", err)
+	}
+	if len(repPag1.Items) != 100 {
+		t.Fatalf("Página 1 esperaba 100 items, obtuvo %d", len(repPag1.Items))
+	}
+	if repPag1.Paginacion.TotalRegistros != 105 || repPag1.Paginacion.TotalPaginas != 2 ||
+		repPag1.Paginacion.Desde != 1 || repPag1.Paginacion.Hasta != 100 ||
+		repPag1.Paginacion.TienePrev || !repPag1.Paginacion.TieneNext || repPag1.Paginacion.NextPagina != 2 {
+		t.Errorf("Metadatos paginación página 1 inesperados: %+v", repPag1.Paginacion)
+	}
+	if math.Abs(repPag1.TotalMontoCUTGlobal-10500.00) > 0.01 || math.Abs(repPag1.TotalMontoCUT-10500.00) > 0.01 {
+		t.Errorf("Totales deben mantenerse completos al paginar: Global=%.2f, Filtro=%.2f",
+			repPag1.TotalMontoCUTGlobal, repPag1.TotalMontoCUT)
+	}
+
+	repPag2, err := repo.AuditarTotalGiradosCUTPaginado(ctx, libroauxiliar.FiltroAuditoriaGiradosCUT{
+		AnoEje:          "2026",
+		Mes:             2,
+		EstadoAuditoria: "DISCREPANCIAS",
+		Pagina:          2,
+		PorPagina:       100,
+	})
+	if err != nil {
+		t.Fatalf("AuditarTotalGiradosCUTPaginado pag 2 falló: %v", err)
+	}
+	if len(repPag2.Items) != 5 {
+		t.Fatalf("Página 2 esperaba 5 items, obtuvo %d", len(repPag2.Items))
+	}
+	if repPag2.Paginacion.Desde != 101 || repPag2.Paginacion.Hasta != 105 ||
+		!repPag2.Paginacion.TienePrev || repPag2.Paginacion.TieneNext || repPag2.Paginacion.PrevPagina != 1 {
+		t.Errorf("Metadatos paginación página 2 inesperados: %+v", repPag2.Paginacion)
+	}
+	if repPag2.Items[0].NumeroOrden != 101 || repPag2.Items[4].NumeroOrden != 105 {
+		t.Errorf("Numeración en página 2 esperaba 101..105, obtuvo %d..%d",
+			repPag2.Items[0].NumeroOrden, repPag2.Items[4].NumeroOrden)
+	}
+}
+
 

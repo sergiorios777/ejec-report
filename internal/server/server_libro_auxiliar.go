@@ -136,6 +136,28 @@ func (s *Server) sincronizarMovimientosExistentes(ctx context.Context) {
 			}
 		}
 	}
+
+	if tieneGir, err := s.repo.TieneTotalGiradosCUT(ctx); err == nil && !tieneGir {
+		if tieneFA, errFA := s.repo.TieneMovimientosLibroAuxiliar(ctx, "formato_a"); errFA == nil && tieneFA {
+			archivosGirados := []string{
+				"apuntes/reporte_total_girados_cut.xls",
+				"apuntes/cur_girados_07A_02_2026.xls",
+			}
+			for _, rutaGir := range archivosGirados {
+				if f, errFile := os.Open(rutaGir); errFile == nil {
+					nomArch := filepath.Base(rutaGir)
+					resGir, errParse := libroauxiliar.ProcesarArchivoTotalGiradosCUT(f, nomArch)
+					f.Close()
+					if errParse == nil && len(resGir.Items) > 0 {
+						if n, errSave := s.repo.GuardarTotalGiradosCUT(ctx, resGir, "", ""); errSave == nil {
+							_ = s.repo.RegistrarCarga(ctx, "cut_total_girados", nomArch, n, "OK", "")
+							log.Printf("[LIBRO AUXILIAR] Sincronizados %d registros de Total Girados CUT (%s: RB %s - TR %s - Cta %s)", n, nomArch, resGir.Rubro, resGir.TipoRecurso, resGir.CuentaSIAF)
+						}
+					}
+				}
+			}
+		}
+	}
 }
 
 func (s *Server) handleReportesLibroAuxiliarIndex(w http.ResponseWriter, r *http.Request) {
@@ -222,14 +244,25 @@ func (s *Server) handleLibroAuxiliarIndex(w http.ResponseWriter, r *http.Request
 		tabActiva = "movimientos"
 	}
 
+	subTabAuditoria := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("subtab")))
+	if subTabAuditoria != "girados" {
+		subTabAuditoria = "techos"
+	}
+
 	filtroAuditoria := parseFiltroAuditoriaLibroAuxiliar(r.URL.Query())
 	if filtroAuditoria.AnoEje == "" {
 		filtroAuditoria.AnoEje = anoSeleccionado
 	}
 
+	filtroAuditoriaGirados := parseFiltroAuditoriaGiradosCUT(r.URL.Query())
+	if filtroAuditoriaGirados.AnoEje == "" {
+		filtroAuditoriaGirados.AnoEje = anoSeleccionado
+	}
+
 	var anos, rubros, tiposRecurso, cuentas []string
 	var resultado *libroauxiliar.ResultadoPaginadoLibroAuxiliar
 	var auditoriaTechos *libroauxiliar.ReporteAuditoriaTechosData
+	var auditoriaGirados *libroauxiliar.ReporteAuditoriaGiradosData
 
 	if s.repo != nil {
 		var err error
@@ -245,6 +278,10 @@ func (s *Server) handleLibroAuxiliarIndex(w http.ResponseWriter, r *http.Request
 		if err != nil {
 			log.Printf("[DB ERROR] Error ejecutando auditoría inicial de Techos Financieros CUT: %v", err)
 		}
+		auditoriaGirados, err = s.repo.AuditarTotalGiradosCUTPaginado(ctx, filtroAuditoriaGirados)
+		if err != nil {
+			log.Printf("[DB ERROR] Error ejecutando auditoría inicial de Total Girados CUT: %v", err)
+		}
 	}
 
 	tieneAnoActual := false
@@ -259,21 +296,24 @@ func (s *Server) handleLibroAuxiliarIndex(w http.ResponseWriter, r *http.Request
 	}
 
 	data := map[string]interface{}{
-		"ModuloActivo":    "libro_auxiliar",
-		"TabActiva":       tabActiva,
-		"Anos":            anos,
-		"AnoActual":       anoActual,
-		"AnoSeleccionado": anoSeleccionado,
-		"MesActual":       mesActual,
-		"MesSeleccionado": mesSeleccionado,
-		"Meses":           obtenerOpcionesMeses(),
-		"Rubros":          rubros,
-		"TiposRecurso":    tiposRecurso,
-		"CuentasSIAF":     cuentas,
-		"Filtro":          filtro,
-		"Resultado":       resultado,
-		"FiltroAuditoria": filtroAuditoria,
-		"AuditoriaTechos": auditoriaTechos,
+		"ModuloActivo":           "libro_auxiliar",
+		"TabActiva":              tabActiva,
+		"SubTabAuditoria":        subTabAuditoria,
+		"Anos":                   anos,
+		"AnoActual":              anoActual,
+		"AnoSeleccionado":        anoSeleccionado,
+		"MesActual":              mesActual,
+		"MesSeleccionado":        mesSeleccionado,
+		"Meses":                  obtenerOpcionesMeses(),
+		"Rubros":                 rubros,
+		"TiposRecurso":           tiposRecurso,
+		"CuentasSIAF":            cuentas,
+		"Filtro":                 filtro,
+		"Resultado":              resultado,
+		"FiltroAuditoria":        filtroAuditoria,
+		"AuditoriaTechos":        auditoriaTechos,
+		"FiltroAuditoriaGirados": filtroAuditoriaGirados,
+		"AuditoriaGirados":       auditoriaGirados,
 	}
 
 	if err := s.tmpl.ExecuteTemplate(w, "libro_auxiliar.html", data); err != nil {
@@ -656,4 +696,325 @@ func (s *Server) handleLibroAuxiliarAuditoriaTechosPDF(w http.ResponseWriter, r 
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, filename))
 	w.Write(pdfBytes)
 }
+
+func parseFiltroAuditoriaGiradosCUT(q url.Values) libroauxiliar.FiltroAuditoriaGiradosCUT {
+	ano := strings.TrimSpace(q.Get("anoGirados"))
+	if ano == "" {
+		ano = strings.TrimSpace(q.Get("ano"))
+	}
+	if ano == "" {
+		ano = strings.TrimSpace(q.Get("anoEje"))
+	}
+	if ano == "" {
+		ano = time.Now().Format("2006")
+	}
+
+	var mes int
+	mesKey := "mesGirados"
+	if !q.Has(mesKey) {
+		mesKey = "mes"
+	}
+	if q.Has(mesKey) {
+		mesStr := strings.TrimSpace(q.Get(mesKey))
+		if mesStr == "" || mesStr == "0" || strings.EqualFold(mesStr, "todos") {
+			mes = 0
+		} else {
+			mes, _ = strconv.Atoi(mesStr)
+		}
+	} else {
+		mes = 0
+	}
+
+	rubro := strings.TrimSpace(q.Get("rubroGirados"))
+	if rubro == "" {
+		rubro = strings.TrimSpace(q.Get("rubro"))
+	}
+
+	tr := strings.TrimSpace(q.Get("tipoRecursoGirados"))
+	if tr == "" {
+		tr = strings.TrimSpace(q.Get("tipoRecurso"))
+	}
+
+	cuenta := strings.TrimSpace(q.Get("cuentaSiafGirados"))
+	if cuenta == "" {
+		cuenta = strings.TrimSpace(q.Get("cuentaSiaf"))
+	}
+
+	expediente := strings.TrimSpace(q.Get("expedienteGirados"))
+	if expediente == "" {
+		expediente = strings.TrimSpace(q.Get("expediente"))
+	}
+
+	var estadoAuditoria string
+	if q.Has("estadoAuditoriaGirados") {
+		estadoAuditoria = strings.TrimSpace(q.Get("estadoAuditoriaGirados"))
+	} else if q.Has("estadoAuditoria") {
+		estadoAuditoria = strings.TrimSpace(q.Get("estadoAuditoria"))
+	} else {
+		// Por defecto iniciar filtrado en Todas las discrepancias para agilizar el análisis
+		estadoAuditoria = "DISCREPANCIAS"
+	}
+
+	pagina, _ := strconv.Atoi(strings.TrimSpace(q.Get("pageGirados")))
+	if pagina < 1 {
+		pagina, _ = strconv.Atoi(strings.TrimSpace(q.Get("page")))
+	}
+	if pagina < 1 {
+		pagina, _ = strconv.Atoi(strings.TrimSpace(q.Get("pagina")))
+	}
+	if pagina < 1 {
+		pagina = 1
+	}
+
+	return libroauxiliar.FiltroAuditoriaGiradosCUT{
+		AnoEje:          ano,
+		Mes:             mes,
+		Rubro:           rubro,
+		TipoRecurso:     tr,
+		CuentaSIAF:      cuenta,
+		Expediente:      expediente,
+		EstadoCUT:       strings.TrimSpace(q.Get("estadoCut")),
+		EstadoAuditoria: estadoAuditoria,
+		Pagina:          pagina,
+		PorPagina:       100,
+	}
+}
+
+// handleLibroAuxiliarGiradosCUTUpload procesa la subida de uno o múltiples archivos .xls / .xlsx del Reporte Total Girados CUT
+func (s *Server) handleLibroAuxiliarGiradosCUTUpload(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Método no permitido", http.StatusMethodNotAllowed)
+		return
+	}
+	if s.repo == nil {
+		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
+		return
+	}
+
+	if err := r.ParseMultipartForm(64 << 20); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		fmt.Fprintf(w, `<div class="alert-error" style="padding: 0.75rem 1rem; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 6px; font-size: 0.85rem;">Error al leer formulario multipart: %s</div>`, html.EscapeString(err.Error()))
+		return
+	}
+
+	var headers []*multipart.FileHeader
+	if r.MultipartForm != nil && r.MultipartForm.File != nil {
+		headers = append(headers, r.MultipartForm.File["archivo"]...)
+		headers = append(headers, r.MultipartForm.File["archivos"]...)
+	}
+
+	if len(headers) == 0 {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`<div class="alert-error" style="padding: 0.75rem 1rem; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 6px; font-size: 0.85rem;">Por favor selecciona al menos un archivo .xls o .xlsx del Reporte Total Girados de la CUT.</div>`))
+		return
+	}
+
+	ctx := r.Context()
+	s.sincronizarMovimientosExistentes(ctx)
+
+	rubroManual := strings.TrimSpace(r.FormValue("rubroManual"))
+	trManual := strings.TrimSpace(r.FormValue("trManual"))
+
+	var procesados int
+	var totalFilas int
+	var detallesHTML []string
+	var erroresHTML []string
+
+	for _, fh := range headers {
+		ext := strings.ToLower(filepath.Ext(fh.Filename))
+		if ext != ".xls" && ext != ".xlsx" {
+			erroresHTML = append(erroresHTML, fmt.Sprintf("<li><strong>%s:</strong> Extensión no soportada (%s). Solo se admiten .xls y .xlsx.</li>", html.EscapeString(fh.Filename), html.EscapeString(ext)))
+			continue
+		}
+
+		f, err := fh.Open()
+		if err != nil {
+			erroresHTML = append(erroresHTML, fmt.Sprintf("<li><strong>%s:</strong> Error abriendo archivo: %s</li>", html.EscapeString(fh.Filename), html.EscapeString(err.Error())))
+			continue
+		}
+
+		resParse, errParse := libroauxiliar.ProcesarArchivoTotalGiradosCUT(f, fh.Filename)
+		f.Close()
+		if errParse != nil {
+			_ = s.repo.RegistrarCarga(ctx, "cut_total_girados", fh.Filename, 0, "ERROR", errParse.Error())
+			erroresHTML = append(erroresHTML, fmt.Sprintf("<li><strong>%s:</strong> %s</li>", html.EscapeString(fh.Filename), html.EscapeString(errParse.Error())))
+			continue
+		}
+
+		n, errSave := s.repo.GuardarTotalGiradosCUT(ctx, resParse, rubroManual, trManual)
+		if errSave != nil {
+			_ = s.repo.RegistrarCarga(ctx, "cut_total_girados", fh.Filename, 0, "ERROR", errSave.Error())
+			erroresHTML = append(erroresHTML, fmt.Sprintf("<li><strong>%s:</strong> %s</li>", html.EscapeString(fh.Filename), html.EscapeString(errSave.Error())))
+			continue
+		}
+
+		_ = s.repo.RegistrarCarga(ctx, "cut_total_girados", fh.Filename, n, "OK", "")
+		procesados++
+		totalFilas += n
+
+		var mesesStr []string
+		for _, m := range resParse.MesesDetectados {
+			mesesStr = append(mesesStr, libroauxiliar.NombreMesEspanol(m))
+		}
+		ctaDesc := resParse.CuentaSIAF
+		if ctaDesc == "" {
+			ctaDesc = "Sin cuenta asociada en Formato A/B"
+		}
+
+		detallesHTML = append(detallesHTML, fmt.Sprintf(
+			`<li><strong>%s</strong> — Año: <strong>%s</strong> | Mes(es): <strong>%s</strong> | Identificado: <strong>RB %s (%s) / TR %s (%s)</strong> | Cuenta SIAF Asociada: <strong>%s</strong> | Paquetes leídos: <strong>%d</strong> | Registros: <strong>%d</strong> (%d anulaciones negativas) | Total Girado: <strong>S/. %s</strong></li>`,
+			html.EscapeString(fh.Filename),
+			html.EscapeString(resParse.AnoEje),
+			html.EscapeString(strings.Join(mesesStr, ", ")),
+			html.EscapeString(resParse.Rubro),
+			html.EscapeString(resParse.NombreRubro),
+			html.EscapeString(resParse.TipoRecurso),
+			html.EscapeString(resParse.NombreTipoRecurso),
+			html.EscapeString(ctaDesc),
+			resParse.TotalPaquetes,
+			n,
+			resParse.CountAnulaciones,
+			FormatoMoneda(resParse.TotalCalculado),
+		))
+	}
+
+	if procesados > 0 {
+		w.Header().Set("HX-Trigger", "recargarAuditoriaGirados")
+	}
+
+	var out strings.Builder
+	if procesados > 0 {
+		out.WriteString(`<div style="padding: 0.85rem 1.1rem; background: #f0fdf4; border: 1px solid #86efac; color: #14532d; border-radius: 6px; font-size: 0.83rem; margin-bottom: 0.5rem;">`)
+		fmt.Fprintf(&out, `<div style="font-weight: 700; margin-bottom: 0.35rem;">✅ Se procesaron %d archivo(s) del Reporte Total Girados CUT (%d registros guardados):</div>`, procesados, totalFilas)
+		out.WriteString(`<ul style="margin: 0; padding-left: 1.25rem; line-height: 1.45;">`)
+		for _, li := range detallesHTML {
+			out.WriteString(li)
+		}
+		out.WriteString(`</ul></div>`)
+	}
+	if len(erroresHTML) > 0 {
+		if procesados == 0 {
+			w.WriteHeader(http.StatusBadRequest)
+		}
+		out.WriteString(`<div style="padding: 0.85rem 1.1rem; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 6px; font-size: 0.83rem;">`)
+		out.WriteString(`<div style="font-weight: 700; margin-bottom: 0.35rem;">⚠️ Observaciones durante la carga:</div>`)
+		out.WriteString(`<ul style="margin: 0; padding-left: 1.25rem; line-height: 1.45;">`)
+		for _, li := range erroresHTML {
+			out.WriteString(li)
+		}
+		out.WriteString(`</ul></div>`)
+	}
+
+	w.Write([]byte(out.String()))
+}
+
+func (s *Server) handleLibroAuxiliarGiradosCUTEliminar(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Método no permitido", http.StatusMethodNotAllowed)
+		return
+	}
+	if s.repo == nil {
+		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
+		return
+	}
+
+	ano := strings.TrimSpace(r.FormValue("ano"))
+	rubro := strings.TrimSpace(r.FormValue("rubro"))
+	tr := strings.TrimSpace(r.FormValue("tipoRecurso"))
+	mes, _ := strconv.Atoi(strings.TrimSpace(r.FormValue("mes")))
+
+	if ano == "" || rubro == "" || tr == "" {
+		http.Error(w, "Parámetros incompletos para eliminar carga de Total Girados CUT", http.StatusBadRequest)
+		return
+	}
+
+	if err := s.repo.EliminarTotalGiradosCUT(r.Context(), ano, rubro, tr, mes); err != nil {
+		http.Error(w, "Error eliminando registros Total Girados CUT: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("HX-Trigger", "recargarAuditoriaGirados")
+	w.WriteHeader(http.StatusOK)
+}
+
+func (s *Server) handleLibroAuxiliarAuditoriaGiradosTabla(w http.ResponseWriter, r *http.Request) {
+	if s.repo == nil {
+		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
+		return
+	}
+
+	ctx := r.Context()
+	s.sincronizarMovimientosExistentes(ctx)
+
+	filtro := parseFiltroAuditoriaGiradosCUT(r.URL.Query())
+	data, err := s.repo.AuditarTotalGiradosCUTPaginado(ctx, filtro)
+	if err != nil {
+		log.Printf("[SERVER ERROR] Error ejecutando auditoría Total Girados CUT: %v", err)
+		http.Error(w, "Error ejecutando auditoría Total Girados CUT: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if err := s.tmpl.ExecuteTemplate(w, "libro_auxiliar_auditoria_girados_contenido.html", data); err != nil {
+		log.Printf("[RENDER ERROR] Error renderizando libro_auxiliar_auditoria_girados_contenido.html: %v", err)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) handleLibroAuxiliarAuditoriaGiradosExcel(w http.ResponseWriter, r *http.Request) {
+	if s.repo == nil {
+		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
+		return
+	}
+
+	ctx := r.Context()
+	s.sincronizarMovimientosExistentes(ctx)
+
+	filtro := parseFiltroAuditoriaGiradosCUT(r.URL.Query())
+	data, err := s.repo.AuditarTotalGiradosCUT(ctx, filtro)
+	if err != nil {
+		log.Printf("[REPORTE ERROR] Error obteniendo datos para Auditoría Total Girados CUT Excel: %v", err)
+		http.Error(w, "Error al generar reporte de auditoría: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+	filename := fmt.Sprintf("auditoria_girados_cut_siaf_%s.xlsx", time.Now().Format("20060102_150405"))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+
+	if err := libroauxiliar.ExportarAuditoriaGiradosExcel(data, w); err != nil {
+		log.Printf("[REPORTE ERROR] Error escribiendo Excel de Auditoría Total Girados CUT: %v", err)
+		http.Error(w, "Error al escribir archivo Excel: "+err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) handleLibroAuxiliarAuditoriaGiradosPDF(w http.ResponseWriter, r *http.Request) {
+	if s.repo == nil {
+		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
+		return
+	}
+
+	ctx := r.Context()
+	s.sincronizarMovimientosExistentes(ctx)
+
+	filtro := parseFiltroAuditoriaGiradosCUT(r.URL.Query())
+	data, err := s.repo.AuditarTotalGiradosCUT(ctx, filtro)
+	if err != nil {
+		log.Printf("[REPORTE ERROR] Error obteniendo datos para Auditoría Total Girados CUT PDF: %v", err)
+		http.Error(w, "Error al generar reporte de auditoría: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	pdfBytes, err := libroauxiliar.GenerarAuditoriaGiradosPDF(data)
+	if err != nil {
+		log.Printf("[REPORTE ERROR] Error generando PDF de Auditoría Total Girados CUT: %v", err)
+		http.Error(w, "Error al generar PDF: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/pdf")
+	filename := fmt.Sprintf("auditoria_girados_cut_siaf_%s.pdf", time.Now().Format("20060102_150405"))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, filename))
+	w.Write(pdfBytes)
+}
+
 

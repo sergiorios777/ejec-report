@@ -182,200 +182,409 @@
                 <!-- PESTAÑA 2: VERIFICACIÓN Y AUDITORÍA (CUT / SIAF MIB)      -->
                 <!-- ========================================================= -->
                 <div id="seccion-tab-auditoria" style="{{if ne .TabActiva "auditoria"}}display: none;{{end}}">
-                    <!-- Sub-barra de Fuentes de Auditoría -->
+                    <!-- Sub-barra Interactiva de Fuentes de Auditoría -->
                     <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap; align-items: center;">
-                        <span style="padding: 0.4rem 0.9rem; background: #0f172a; color: #ffffff; border-radius: 999px; font-size: 0.78rem; font-weight: 700;">
-                            1. Techos Financieros CUT (Ingresos - Formato B) — Activo
-                        </span>
-                        <span style="padding: 0.4rem 0.9rem; background: #f1f5f9; color: #64748b; border: 1px dashed #cbd5e1; border-radius: 999px; font-size: 0.78rem; font-weight: 600;">
-                            2. Total Girados CUT (Gastos - Formato A) — Próxima Fase
-                        </span>
-                        <span style="padding: 0.4rem 0.9rem; background: #f1f5f9; color: #64748b; border: 1px dashed #cbd5e1; border-radius: 999px; font-size: 0.78rem; font-weight: 600;">
+                        <button type="button"
+                                id="btn-subtab-techos"
+                                onclick="cambiarSubTabAuditoria('techos')"
+                                style="padding: 0.45rem 1rem; border-radius: 999px; font-size: 0.8rem; font-weight: 700; cursor: pointer; margin: 0; border: 1px solid #0f172a; {{if ne .SubTabAuditoria "girados"}}background: #0f172a; color: #ffffff;{{else}}background: #ffffff; color: #0f172a;{{end}}">
+                            1. Techos Financieros CUT (Ingresos - Formato B)
+                        </button>
+
+                        <button type="button"
+                                id="btn-subtab-girados"
+                                onclick="cambiarSubTabAuditoria('girados')"
+                                style="padding: 0.45rem 1rem; border-radius: 999px; font-size: 0.8rem; font-weight: 700; cursor: pointer; margin: 0; border: 1px solid #0f172a; {{if eq .SubTabAuditoria "girados"}}background: #0f172a; color: #ffffff;{{else}}background: #ffffff; color: #0f172a;{{end}}">
+                            2. Reporte Total Girados CUT (Gastos - Formato A)
+                        </button>
+
+                        <span style="padding: 0.45rem 0.95rem; background: #f1f5f9; color: #64748b; border: 1px dashed #cbd5e1; border-radius: 999px; font-size: 0.78rem; font-weight: 600;">
                             3. Estados Bancarios Electrónicos (SIAF MIB) — Próxima Fase
                         </span>
                     </div>
 
-                    <!-- Bloque A: Carga Multi-Archivo de Techos Financieros CUT (.xls / .xlsx) -->
-                    <div class="content-card" style="margin-bottom: 1.25rem; border-left: 4px solid #0284c7;">
-                        <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
-                            <div style="flex: 1; min-width: 280px;">
-                                <h3 style="margin: 0 0 0.25rem 0; font-size: 1rem; font-weight: 700; color: #0f172a;">
-                                    📥 Carga de Reportes de Techos Financieros CUT (.xls / .xlsx)
-                                </h3>
-                                <p style="margin: 0; font-size: 0.8rem; color: #475569; line-height: 1.4;">
-                                    Puedes seleccionar <strong>uno o múltiples archivos a la vez (hasta los 12 meses)</strong>. El sistema identifica automáticamente el <strong>Rubro (celda E9)</strong>, el <strong>Tipo de Recurso (celda E10)</strong>, el <strong>Mes</strong> y vincula la <strong>Cuenta SIAF asociada</strong> en los Formatos A y B, reemplazando solo los meses incluidos en cada archivo.
-                                </p>
+                    <!-- ===================================================== -->
+                    <!-- SUB-PESTAÑA 2.1: TECHOS FINANCIEROS CUT (FORMATO B)   -->
+                    <!-- ===================================================== -->
+                    <div id="subseccion-auditoria-techos" style="{{if eq .SubTabAuditoria "girados"}}display: none;{{end}}">
+                        <!-- Bloque A: Carga Multi-Archivo de Techos Financieros CUT (.xls / .xlsx) -->
+                        <div class="content-card" style="margin-bottom: 1.25rem; border-left: 4px solid #0284c7;">
+                            <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
+                                <div style="flex: 1; min-width: 280px;">
+                                    <h3 style="margin: 0 0 0.25rem 0; font-size: 1rem; font-weight: 700; color: #0f172a;">
+                                        📥 Carga de Reportes de Techos Financieros CUT (.xls / .xlsx)
+                                    </h3>
+                                    <p style="margin: 0; font-size: 0.8rem; color: #475569; line-height: 1.4;">
+                                        Puedes seleccionar <strong>uno o múltiples archivos a la vez (hasta los 12 meses)</strong>. El sistema identifica automáticamente el <strong>Rubro (celda E9)</strong>, el <strong>Tipo de Recurso (celda E10)</strong>, el <strong>Mes</strong> y vincula la <strong>Cuenta SIAF asociada</strong> en los Formatos A y B, reemplazando solo los meses incluidos en cada archivo.
+                                    </p>
+                                </div>
+
+                                <form id="form-upload-techos-cut"
+                                      hx-post="/libro-auxiliar/auditoria/techos-cut/upload"
+                                      hx-target="#status-upload-techos-cut"
+                                      hx-encoding="multipart/form-data"
+                                      hx-indicator="#loading-upload-techos-cut"
+                                      style="margin: 0; display: flex; gap: 0.75rem; align-items: flex-end; flex-wrap: wrap;">
+
+                                    <div>
+                                        <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Rubro (Opcional):</label>
+                                        <select name="rubroManual" style="font-size: 0.8rem; margin: 0; padding: 0.35rem 0.6rem; min-width: 175px;">
+                                            <option value="">Auto-detectar (Celda E9)</option>
+                                            {{range .Rubros}}
+                                                <option value="{{.}}">Forzar Rubro {{.}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">TR (Opcional):</label>
+                                        <select name="trManual" style="font-size: 0.8rem; margin: 0; padding: 0.35rem 0.6rem; min-width: 165px;">
+                                            <option value="">Auto-detectar (Celda E10)</option>
+                                            {{range .TiposRecurso}}
+                                                <option value="{{.}}">Forzar TR {{.}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <input type="file"
+                                               id="input-files-techos-cut"
+                                               name="archivo"
+                                               accept=".xls,.xlsx"
+                                               multiple
+                                               style="display: none;"
+                                               onchange="this.form.requestSubmit();">
+                                        <button type="button"
+                                                onclick="document.getElementById('input-files-techos-cut').click();"
+                                                class="btn-export-excel"
+                                                style="padding: 0.5rem 1rem; font-size: 0.82rem; background: #0284c7; border-color: #0284c7; color: #ffffff; cursor: pointer; margin: 0;">
+                                            📂 Seleccionar Archivo(s) Techos CUT (.xls / .xlsx)
+                                        </button>
+                                    </div>
+                                </form>
                             </div>
 
-                            <form id="form-upload-techos-cut"
-                                  hx-post="/libro-auxiliar/auditoria/techos-cut/upload"
-                                  hx-target="#status-upload-techos-cut"
-                                  hx-encoding="multipart/form-data"
-                                  hx-indicator="#loading-upload-techos-cut"
-                                  style="margin: 0; display: flex; gap: 0.75rem; align-items: flex-end; flex-wrap: wrap;">
-
-                                <div>
-                                    <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Rubro (Opcional):</label>
-                                    <select name="rubroManual" style="font-size: 0.8rem; margin: 0; padding: 0.35rem 0.6rem; min-width: 175px;">
-                                        <option value="">Auto-detectar (Celda E9)</option>
-                                        {{range .Rubros}}
-                                            <option value="{{.}}">Forzar Rubro {{.}}</option>
-                                        {{end}}
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">TR (Opcional):</label>
-                                    <select name="trManual" style="font-size: 0.8rem; margin: 0; padding: 0.35rem 0.6rem; min-width: 165px;">
-                                        <option value="">Auto-detectar (Celda E10)</option>
-                                        {{range .TiposRecurso}}
-                                            <option value="{{.}}">Forzar TR {{.}}</option>
-                                        {{end}}
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <input type="file"
-                                           id="input-files-techos-cut"
-                                           name="archivo"
-                                           accept=".xls,.xlsx"
-                                           multiple
-                                           style="display: none;"
-                                           onchange="this.form.requestSubmit();">
-                                    <button type="button"
-                                            onclick="document.getElementById('input-files-techos-cut').click();"
-                                            class="btn-export-excel"
-                                            style="padding: 0.5rem 1rem; font-size: 0.82rem; background: #0284c7; border-color: #0284c7; color: #ffffff; cursor: pointer; margin: 0;">
-                                        📂 Seleccionar Archivo(s) CUT (.xls / .xlsx)
-                                    </button>
-                                </div>
-                            </form>
+                            <div id="loading-upload-techos-cut" class="htmx-indicator" style="margin-top: 0.6rem; color: #0284c7; font-size: 0.82rem; font-weight: 700;">
+                                ⏳ Analizando archivos de Techos Financieros CUT y vinculando Cuenta SIAF...
+                            </div>
+                            <div id="status-upload-techos-cut" style="margin-top: 0.75rem;"></div>
                         </div>
 
-                        <div id="loading-upload-techos-cut" class="htmx-indicator" style="margin-top: 0.6rem; color: #0284c7; font-size: 0.82rem; font-weight: 700;">
-                            ⏳ Analizando archivos de Techos Financieros CUT y vinculando Cuenta SIAF...
+                        <!-- Bloque B: Filtros de Auditoría en Vivo y Exportación Excel / PDF -->
+                        <form id="form-auditoria-techos-cut"
+                              method="GET"
+                              hx-get="/libro-auxiliar/auditoria/techos-cut/tabla"
+                              hx-target="#contenedor-auditoria-techos"
+                              hx-indicator="#indicador-carga-libro"
+                              hx-trigger="change from:select, submit, recargarAuditoriaTechos from:body">
+
+                            <div class="content-card" style="margin-bottom: 1.25rem;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.75rem; flex-wrap: wrap; gap: 0.75rem;">
+                                    <h3 style="margin: 0; font-size: 1.02rem; font-weight: 700; color: #0f172a;">
+                                        🔍 Filtros de Auditoría — Techos Financieros CUT vs. Libro Auxiliar SIAF (Formato B)
+                                    </h3>
+
+                                    <div style="display: flex; gap: 0.65rem; align-items: center; flex-wrap: wrap;">
+                                        <button type="button"
+                                                onclick="restablecerFiltrosAuditoriaCUT()"
+                                                style="background: none; border: none; color: #64748b; font-size: 0.8rem; cursor: pointer; text-decoration: underline; margin-right: 0.5rem;">
+                                            Ver todos los meses cargados
+                                        </button>
+
+                                        <button type="button"
+                                                onclick="exportarAuditoriaTechosCUT('/libro-auxiliar/auditoria/techos-cut/exportar/excel', false)"
+                                                class="btn-export-excel"
+                                                style="padding: 0.45rem 0.9rem; font-size: 0.82rem;">
+                                            <span>📗</span>
+                                            <span>Exportar Auditoría Excel (.xlsx)</span>
+                                        </button>
+
+                                        <button type="button"
+                                                onclick="exportarAuditoriaTechosCUT('/libro-auxiliar/auditoria/techos-cut/exportar/pdf', true)"
+                                                class="btn-export-pdf"
+                                                style="padding: 0.45rem 0.9rem; font-size: 0.82rem;">
+                                            <span>📕</span>
+                                            <span>Exportar Auditoría PDF (.pdf)</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.9rem;">
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Año Fiscal:</label>
+                                        <select name="anoAuditoria" id="aud-filtro-ano" style="font-size: 0.84rem; margin: 0;">
+                                            {{range .Anos}}
+                                                <option value="{{.}}" {{if eq . $.AnoSeleccionado}}selected{{end}}>Año {{.}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Mes Auditado:</label>
+                                        <select name="mesAuditoria" id="aud-filtro-mes" style="font-size: 0.84rem; margin: 0;">
+                                            <option value="0" selected>-- Todos los Meses Cargados --</option>
+                                            {{range .Meses}}
+                                                <option value="{{.Numero}}">{{.Numero}} - {{.Nombre}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Rubro (RB):</label>
+                                        <select name="rubroAuditoria" id="aud-filtro-rubro" style="font-size: 0.84rem; margin: 0;">
+                                            <option value="">-- Todos los Rubros --</option>
+                                            {{range .Rubros}}
+                                                <option value="{{.}}">Rubro {{.}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Tipo de Recurso (TR):</label>
+                                        <select name="tipoRecursoAuditoria" id="aud-filtro-tr" style="font-size: 0.84rem; margin: 0;">
+                                            <option value="">-- Todos los TR --</option>
+                                            {{range .TiposRecurso}}
+                                                <option value="{{.}}">TR {{.}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Cuenta SIAF:</label>
+                                        <select name="cuentaSiafAuditoria" id="aud-filtro-cuenta" style="font-size: 0.84rem; margin: 0;">
+                                            <option value="">-- Todas las Cuentas --</option>
+                                            {{range .CuentasSIAF}}
+                                                <option value="{{.}}">{{.}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Concepto CUT:</label>
+                                        <select name="concepto" id="aud-filtro-concepto" style="font-size: 0.84rem; margin: 0;">
+                                            <option value="">-- Todos (Asignación e Intereses) --</option>
+                                            <option value="ASIGNACION">ASIGNACION (1.4.*)</option>
+                                            <option value="INTERESES">INTERESES (1.5.1.*)</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Estado Conciliación:</label>
+                                        <select name="estadoAuditoria" id="aud-filtro-estado" style="font-size: 0.84rem; margin: 0;">
+                                            <option value="">-- Todos los Estados --</option>
+                                            <option value="COINCIDENTE">✔ Solo Coincidentes</option>
+                                            <option value="DISCREPANCIAS">⚠ Todas las Discrepancias</option>
+                                            <option value="DESAJUSTES">⚠ Desajustes (Fecha/Concepto/Monto)</option>
+                                            <option value="FALTANTE_EN_SIAF">❌ Faltantes en Libro Auxiliar SIAF</option>
+                                            <option value="FALTANTE_EN_CUT">❓ Faltantes en Reporte CUT</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </form>
+
+                        <!-- Contenedor Dinámico HTMX de Resultados de Auditoría Techos CUT -->
+                        <div id="contenedor-auditoria-techos">
+                            {{if .AuditoriaTechos}}
+                                {{template "libro_auxiliar_auditoria_contenido.html" .AuditoriaTechos}}
+                            {{end}}
                         </div>
-                        <div id="status-upload-techos-cut" style="margin-top: 0.75rem;"></div>
                     </div>
 
-                    <!-- Bloque B: Filtros de Auditoría en Vivo y Exportación Excel / PDF -->
-                    <form id="form-auditoria-techos-cut"
-                          method="GET"
-                          hx-get="/libro-auxiliar/auditoria/techos-cut/tabla"
-                          hx-target="#contenedor-auditoria-techos"
-                          hx-indicator="#indicador-carga-libro"
-                          hx-trigger="change from:select, submit, recargarAuditoriaTechos from:body">
-
-                        <div class="content-card" style="margin-bottom: 1.25rem;">
-                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.75rem; flex-wrap: wrap; gap: 0.75rem;">
-                                <h3 style="margin: 0; font-size: 1.02rem; font-weight: 700; color: #0f172a;">
-                                    🔍 Filtros de Auditoría — Techos Financieros CUT vs. Libro Auxiliar SIAF
-                                </h3>
-
-                                <div style="display: flex; gap: 0.65rem; align-items: center; flex-wrap: wrap;">
-                                    <button type="button"
-                                            onclick="restablecerFiltrosAuditoriaCUT()"
-                                            style="background: none; border: none; color: #64748b; font-size: 0.8rem; cursor: pointer; text-decoration: underline; margin-right: 0.5rem;">
-                                        Ver todos los meses cargados
-                                    </button>
-
-                                    <button type="button"
-                                            onclick="exportarAuditoriaTechosCUT('/libro-auxiliar/auditoria/techos-cut/exportar/excel', false)"
-                                            class="btn-export-excel"
-                                            style="padding: 0.45rem 0.9rem; font-size: 0.82rem;">
-                                        <span>📗</span>
-                                        <span>Exportar Auditoría Excel (.xlsx)</span>
-                                    </button>
-
-                                    <button type="button"
-                                            onclick="exportarAuditoriaTechosCUT('/libro-auxiliar/auditoria/techos-cut/exportar/pdf', true)"
-                                            class="btn-export-pdf"
-                                            style="padding: 0.45rem 0.9rem; font-size: 0.82rem;">
-                                        <span>📕</span>
-                                        <span>Exportar Auditoría PDF (.pdf)</span>
-                                    </button>
+                    <!-- ===================================================== -->
+                    <!-- SUB-PESTAÑA 2.2: REPORTE TOTAL GIRADOS CUT (FORMATO A)-->
+                    <!-- ===================================================== -->
+                    <div id="subseccion-auditoria-girados" style="{{if ne .SubTabAuditoria "girados"}}display: none;{{end}}">
+                        <!-- Bloque A: Carga Multi-Archivo de Reporte Total Girados CUT (.xls / .xlsx) -->
+                        <div class="content-card" style="margin-bottom: 1.25rem; border-left: 4px solid #0f172a;">
+                            <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
+                                <div style="flex: 1; min-width: 280px;">
+                                    <h3 style="margin: 0 0 0.25rem 0; font-size: 1rem; font-weight: 700; color: #0f172a;">
+                                        📥 Carga de Reportes Total Girados CUT (.xls / .xlsx)
+                                    </h3>
+                                    <p style="margin: 0; font-size: 0.8rem; color: #475569; line-height: 1.4;">
+                                        Soporta la estructura paginada en <strong>paquetes de filas (21..61, 66..112, 117..163, etc.)</strong>. Identifica automáticamente el <strong>Rubro (celda M16/P16)</strong>, el <strong>Tipo de Recurso (celda M17/P17)</strong>, conserva el <strong>código GIRADO (celda AA)</strong> y vincula la <strong>Cuenta SIAF asociada</strong> en Formato A.
+                                    </p>
                                 </div>
+
+                                <form id="form-upload-girados-cut"
+                                      hx-post="/libro-auxiliar/auditoria/girados-cut/upload"
+                                      hx-target="#status-upload-girados-cut"
+                                      hx-encoding="multipart/form-data"
+                                      hx-indicator="#loading-upload-girados-cut"
+                                      style="margin: 0; display: flex; gap: 0.75rem; align-items: flex-end; flex-wrap: wrap;">
+
+                                    <div>
+                                        <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Rubro (Opcional):</label>
+                                        <select name="rubroManual" style="font-size: 0.8rem; margin: 0; padding: 0.35rem 0.6rem; min-width: 175px;">
+                                            <option value="">Auto-detectar (Celda M16)</option>
+                                            {{range .Rubros}}
+                                                <option value="{{.}}">Forzar Rubro {{.}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">TR (Opcional):</label>
+                                        <select name="trManual" style="font-size: 0.8rem; margin: 0; padding: 0.35rem 0.6rem; min-width: 165px;">
+                                            <option value="">Auto-detectar (Celda M17)</option>
+                                            {{range .TiposRecurso}}
+                                                <option value="{{.}}">Forzar TR {{.}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <input type="file"
+                                               id="input-files-girados-cut"
+                                               name="archivo"
+                                               accept=".xls,.xlsx"
+                                               multiple
+                                               style="display: none;"
+                                               onchange="this.form.requestSubmit();">
+                                        <button type="button"
+                                                onclick="document.getElementById('input-files-girados-cut').click();"
+                                                class="btn-export-excel"
+                                                style="padding: 0.5rem 1rem; font-size: 0.82rem; background: #0f172a; border-color: #0f172a; color: #ffffff; cursor: pointer; margin: 0;">
+                                            📂 Seleccionar Archivo(s) Total Girados CUT (.xls / .xlsx)
+                                        </button>
+                                    </div>
+                                </form>
                             </div>
 
-                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.9rem;">
-                                <div>
-                                    <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Año Fiscal:</label>
-                                    <select name="anoAuditoria" id="aud-filtro-ano" style="font-size: 0.84rem; margin: 0;">
-                                        {{range .Anos}}
-                                            <option value="{{.}}" {{if eq . $.AnoSeleccionado}}selected{{end}}>Año {{.}}</option>
-                                        {{end}}
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Mes Auditado:</label>
-                                    <select name="mesAuditoria" id="aud-filtro-mes" style="font-size: 0.84rem; margin: 0;">
-                                        <option value="0" selected>-- Todos los Meses Cargados --</option>
-                                        {{range .Meses}}
-                                            <option value="{{.Numero}}">{{.Numero}} - {{.Nombre}}</option>
-                                        {{end}}
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Rubro (RB):</label>
-                                    <select name="rubroAuditoria" id="aud-filtro-rubro" style="font-size: 0.84rem; margin: 0;">
-                                        <option value="">-- Todos los Rubros --</option>
-                                        {{range .Rubros}}
-                                            <option value="{{.}}">Rubro {{.}}</option>
-                                        {{end}}
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Tipo de Recurso (TR):</label>
-                                    <select name="tipoRecursoAuditoria" id="aud-filtro-tr" style="font-size: 0.84rem; margin: 0;">
-                                        <option value="">-- Todos los TR --</option>
-                                        {{range .TiposRecurso}}
-                                            <option value="{{.}}">TR {{.}}</option>
-                                        {{end}}
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Cuenta SIAF:</label>
-                                    <select name="cuentaSiafAuditoria" id="aud-filtro-cuenta" style="font-size: 0.84rem; margin: 0;">
-                                        <option value="">-- Todas las Cuentas --</option>
-                                        {{range .CuentasSIAF}}
-                                            <option value="{{.}}">{{.}}</option>
-                                        {{end}}
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Concepto CUT:</label>
-                                    <select name="concepto" id="aud-filtro-concepto" style="font-size: 0.84rem; margin: 0;">
-                                        <option value="">-- Todos (Asignación e Intereses) --</option>
-                                        <option value="ASIGNACION">ASIGNACION (1.4.*)</option>
-                                        <option value="INTERESES">INTERESES (1.5.1.*)</option>
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Estado Conciliación:</label>
-                                    <select name="estadoAuditoria" id="aud-filtro-estado" style="font-size: 0.84rem; margin: 0;">
-                                        <option value="">-- Todos los Estados --</option>
-                                        <option value="COINCIDENTE">✔ Solo Coincidentes</option>
-                                        <option value="DISCREPANCIAS">⚠ Todas las Discrepancias</option>
-                                        <option value="DESAJUSTES">⚠ Desajustes (Fecha/Concepto/Monto)</option>
-                                        <option value="FALTANTE_EN_SIAF">❌ Faltantes en Libro Auxiliar SIAF</option>
-                                        <option value="FALTANTE_EN_CUT">❓ Faltantes en Reporte CUT</option>
-                                    </select>
-                                </div>
+                            <div id="loading-upload-girados-cut" class="htmx-indicator" style="margin-top: 0.6rem; color: #0284c7; font-size: 0.82rem; font-weight: 700;">
+                                ⏳ Procesando paquetes del Reporte Total Girados CUT y vinculando Cuenta SIAF...
                             </div>
+                            <div id="status-upload-girados-cut" style="margin-top: 0.75rem;"></div>
                         </div>
-                    </form>
 
-                    <!-- Contenedor Dinámico HTMX de Resultados de Auditoría -->
-                    <div id="contenedor-auditoria-techos">
-                        {{if .AuditoriaTechos}}
-                            {{template "libro_auxiliar_auditoria_contenido.html" .AuditoriaTechos}}
-                        {{end}}
+                        <!-- Bloque B: Filtros de Auditoría en Vivo y Exportación Excel / PDF (Total Girados CUT) -->
+                        <form id="form-auditoria-girados-cut"
+                              method="GET"
+                              hx-get="/libro-auxiliar/auditoria/girados-cut/tabla"
+                              hx-target="#contenedor-auditoria-girados"
+                              hx-indicator="#indicador-carga-libro"
+                              hx-trigger="change from:select, keyup changed delay:350ms from:input[type='text'], submit, recargarAuditoriaGirados from:body">
+
+                            <input type="hidden" name="pageGirados" id="input-page-girados-cut" value="1">
+
+                            <div class="content-card" style="margin-bottom: 1.25rem;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.75rem; flex-wrap: wrap; gap: 0.75rem;">
+                                    <h3 style="margin: 0; font-size: 1.02rem; font-weight: 700; color: #0f172a;">
+                                        🔍 Filtros de Auditoría — Reporte Total Girados CUT vs. Libro Auxiliar SIAF (Formato A)
+                                    </h3>
+
+                                    <div style="display: flex; gap: 0.65rem; align-items: center; flex-wrap: wrap;">
+                                        <button type="button"
+                                                onclick="restablecerFiltrosAuditoriaGiradosCUT()"
+                                                style="background: none; border: none; color: #64748b; font-size: 0.8rem; cursor: pointer; text-decoration: underline; margin-right: 0.5rem;">
+                                            Restablecer filtros (Discrepancias)
+                                        </button>
+
+                                        <button type="button"
+                                                onclick="exportarAuditoriaGiradosCUT('/libro-auxiliar/auditoria/girados-cut/exportar/excel', false)"
+                                                class="btn-export-excel"
+                                                style="padding: 0.45rem 0.9rem; font-size: 0.82rem;">
+                                            <span>📗</span>
+                                            <span>Exportar Auditoría Excel (.xlsx)</span>
+                                        </button>
+
+                                        <button type="button"
+                                                onclick="exportarAuditoriaGiradosCUT('/libro-auxiliar/auditoria/girados-cut/exportar/pdf', true)"
+                                                class="btn-export-pdf"
+                                                style="padding: 0.45rem 0.9rem; font-size: 0.82rem;">
+                                            <span>📕</span>
+                                            <span>Exportar Auditoría PDF (.pdf)</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 0.9rem;">
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Año Fiscal:</label>
+                                        <select name="anoGirados" id="gir-filtro-ano" onchange="document.getElementById('input-page-girados-cut').value='1';" style="font-size: 0.84rem; margin: 0;">
+                                            {{range .Anos}}
+                                                <option value="{{.}}" {{if eq . $.AnoSeleccionado}}selected{{end}}>Año {{.}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Mes Auditado:</label>
+                                        <select name="mesGirados" id="gir-filtro-mes" onchange="document.getElementById('input-page-girados-cut').value='1';" style="font-size: 0.84rem; margin: 0;">
+                                            <option value="0" selected>-- Todos los Meses Cargados --</option>
+                                            {{range .Meses}}
+                                                <option value="{{.Numero}}">{{.Numero}} - {{.Nombre}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Rubro (RB):</label>
+                                        <select name="rubroGirados" id="gir-filtro-rubro" onchange="document.getElementById('input-page-girados-cut').value='1';" style="font-size: 0.84rem; margin: 0;">
+                                            <option value="">-- Todos los Rubros --</option>
+                                            {{range .Rubros}}
+                                                <option value="{{.}}">Rubro {{.}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Tipo de Recurso (TR):</label>
+                                        <select name="tipoRecursoGirados" id="gir-filtro-tr" onchange="document.getElementById('input-page-girados-cut').value='1';" style="font-size: 0.84rem; margin: 0;">
+                                            <option value="">-- Todos los TR --</option>
+                                            {{range .TiposRecurso}}
+                                                <option value="{{.}}">TR {{.}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Cuenta SIAF:</label>
+                                        <select name="cuentaSiafGirados" id="gir-filtro-cuenta" onchange="document.getElementById('input-page-girados-cut').value='1';" style="font-size: 0.84rem; margin: 0;">
+                                            <option value="">-- Todas las Cuentas --</option>
+                                            {{range .CuentasSIAF}}
+                                                <option value="{{.}}">{{.}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Expediente SIAF:</label>
+                                        <input type="text" name="expedienteGirados" id="gir-filtro-expediente" oninput="document.getElementById('input-page-girados-cut').value='1';" placeholder="Ej. 375 o 234, 375" style="font-size: 0.84rem; margin: 0;">
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Estado / Tipo Giro:</label>
+                                        <select name="estadoCut" id="gir-filtro-estadocut" onchange="document.getElementById('input-page-girados-cut').value='1';" style="font-size: 0.84rem; margin: 0;">
+                                            <option value="">-- Todos (Autorizados / Anulaciones) --</option>
+                                            <option value="AUTORIZADO">Solo Estado AUTORIZADO</option>
+                                            <option value="ANULACION">Solo Anulaciones (Monto Negativo)</option>
+                                            <option value="NO_AUTORIZADO">Estado distinto de AUTORIZADO</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Estado Conciliación:</label>
+                                        <select name="estadoAuditoriaGirados" id="gir-filtro-estado" onchange="document.getElementById('input-page-girados-cut').value='1';" style="font-size: 0.84rem; margin: 0;">
+                                            <option value="" {{if eq $.FiltroAuditoriaGirados.EstadoAuditoria ""}}selected{{end}}>-- Todos los Estados --</option>
+                                            <option value="COINCIDENTE" {{if eq $.FiltroAuditoriaGirados.EstadoAuditoria "COINCIDENTE"}}selected{{end}}>✔ Solo Coincidentes</option>
+                                            <option value="DISCREPANCIAS" {{if eq $.FiltroAuditoriaGirados.EstadoAuditoria "DISCREPANCIAS"}}selected{{end}}>⚠ Todas las Discrepancias</option>
+                                            <option value="DESAJUSTES" {{if eq $.FiltroAuditoriaGirados.EstadoAuditoria "DESAJUSTES"}}selected{{end}}>⚠ Desajustes (Fecha/Monto/Estado)</option>
+                                            <option value="FALTANTE_EN_SIAF" {{if eq $.FiltroAuditoriaGirados.EstadoAuditoria "FALTANTE_EN_SIAF"}}selected{{end}}>❌ Faltantes en Libro Auxiliar SIAF</option>
+                                            <option value="FALTANTE_EN_CUT" {{if eq $.FiltroAuditoriaGirados.EstadoAuditoria "FALTANTE_EN_CUT"}}selected{{end}}>❓ Faltantes en Reporte CUT</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </form>
+
+                        <!-- Contenedor Dinámico HTMX de Resultados de Auditoría Total Girados CUT -->
+                        <div id="contenedor-auditoria-girados">
+                            {{if .AuditoriaGirados}}
+                                {{template "libro_auxiliar_auditoria_girados_contenido.html" .AuditoriaGirados}}
+                            {{end}}
+                        </div>
                     </div>
                 </div>
             </main>
@@ -469,6 +678,88 @@
             if (selConcepto) selConcepto.value = '';
             if (selEstado) selEstado.value = '';
             htmx.trigger('#form-auditoria-techos-cut', 'submit');
+        }
+
+        function cambiarSubTabAuditoria(subtab) {
+            const secTechos = document.getElementById('subseccion-auditoria-techos');
+            const secGirados = document.getElementById('subseccion-auditoria-girados');
+            const btnTechos = document.getElementById('btn-subtab-techos');
+            const btnGirados = document.getElementById('btn-subtab-girados');
+
+            if (subtab === 'girados') {
+                secTechos.style.display = 'none';
+                secGirados.style.display = 'block';
+                btnGirados.style.background = '#0f172a';
+                btnGirados.style.color = '#ffffff';
+                btnTechos.style.background = '#ffffff';
+                btnTechos.style.color = '#0f172a';
+            } else {
+                secGirados.style.display = 'none';
+                secTechos.style.display = 'block';
+                btnTechos.style.background = '#0f172a';
+                btnTechos.style.color = '#ffffff';
+                btnGirados.style.background = '#ffffff';
+                btnGirados.style.color = '#0f172a';
+            }
+        }
+
+        function cambiarPaginaAuditoriaGiradosCUT(nuevaPagina) {
+            const pageInput = document.getElementById('input-page-girados-cut');
+            if (pageInput) {
+                pageInput.value = nuevaPagina;
+                htmx.trigger('#form-auditoria-girados-cut', 'submit');
+                const tabla = document.getElementById('tabla-auditoria-girados-cut') || document.getElementById('contenedor-auditoria-girados');
+                if (tabla) {
+                    tabla.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+            }
+        }
+
+        function exportarAuditoriaGiradosCUT(baseUrl, enNuevaPestana) {
+            const form = document.getElementById('form-auditoria-girados-cut');
+            if (!form) return;
+            const params = new URLSearchParams(new FormData(form));
+            params.delete('pageGirados');
+            const url = baseUrl + '?' + params.toString();
+            if (enNuevaPestana) {
+                window.open(url, '_blank');
+            } else {
+                window.location.href = url;
+            }
+        }
+
+        function filtrarMesMatrizGiradosCUT(ano, mes, rubro, tr) {
+            const pageInput = document.getElementById('input-page-girados-cut');
+            const selAno = document.getElementById('gir-filtro-ano');
+            const selMes = document.getElementById('gir-filtro-mes');
+            const selRubro = document.getElementById('gir-filtro-rubro');
+            const selTR = document.getElementById('gir-filtro-tr');
+            if (pageInput) pageInput.value = '1';
+            if (selAno) selAno.value = ano;
+            if (selMes) selMes.value = mes;
+            if (selRubro) selRubro.value = rubro;
+            if (selTR) selTR.value = tr;
+            htmx.trigger('#form-auditoria-girados-cut', 'submit');
+        }
+
+        function restablecerFiltrosAuditoriaGiradosCUT() {
+            const pageInput = document.getElementById('input-page-girados-cut');
+            const selMes = document.getElementById('gir-filtro-mes');
+            const selRubro = document.getElementById('gir-filtro-rubro');
+            const selTR = document.getElementById('gir-filtro-tr');
+            const selCuenta = document.getElementById('gir-filtro-cuenta');
+            const inpExp = document.getElementById('gir-filtro-expediente');
+            const selEstCUT = document.getElementById('gir-filtro-estadocut');
+            const selEstado = document.getElementById('gir-filtro-estado');
+            if (pageInput) pageInput.value = '1';
+            if (selMes) selMes.value = '0';
+            if (selRubro) selRubro.value = '';
+            if (selTR) selTR.value = '';
+            if (selCuenta) selCuenta.value = '';
+            if (inpExp) inpExp.value = '';
+            if (selEstCUT) selEstCUT.value = '';
+            if (selEstado) selEstado.value = 'DISCREPANCIAS';
+            htmx.trigger('#form-auditoria-girados-cut', 'submit');
         }
     </script>
 </body>

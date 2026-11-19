@@ -159,6 +159,11 @@ func (s *Server) RegistrarRutas(mux *http.ServeMux) error {
 	mux.HandleFunc("/libro-auxiliar/auditoria/techos-cut/tabla", s.handleLibroAuxiliarAuditoriaTechosTabla)
 	mux.HandleFunc("/libro-auxiliar/auditoria/techos-cut/exportar/excel", s.handleLibroAuxiliarAuditoriaTechosExcel)
 	mux.HandleFunc("/libro-auxiliar/auditoria/techos-cut/exportar/pdf", s.handleLibroAuxiliarAuditoriaTechosPDF)
+	mux.HandleFunc("/libro-auxiliar/auditoria/girados-cut/upload", s.handleLibroAuxiliarGiradosCUTUpload)
+	mux.HandleFunc("/libro-auxiliar/auditoria/girados-cut/eliminar", s.handleLibroAuxiliarGiradosCUTEliminar)
+	mux.HandleFunc("/libro-auxiliar/auditoria/girados-cut/tabla", s.handleLibroAuxiliarAuditoriaGiradosTabla)
+	mux.HandleFunc("/libro-auxiliar/auditoria/girados-cut/exportar/excel", s.handleLibroAuxiliarAuditoriaGiradosExcel)
+	mux.HandleFunc("/libro-auxiliar/auditoria/girados-cut/exportar/pdf", s.handleLibroAuxiliarAuditoriaGiradosPDF)
 
 	// Endpoints del Módulo de Presupuesto MEF
 	mux.HandleFunc("/presupuesto", s.handlePresupuestoIndex)

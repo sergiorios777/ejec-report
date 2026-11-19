@@ -317,4 +317,141 @@ func TestEndpointsLibroAuxiliarSIAF(t *testing.T) {
 			t.Errorf("Exportación PDF de auditoría falló: code=%d, type=%s", recAudPDF.Code, recAudPDF.Header().Get("Content-Type"))
 		}
 	}
+
+	// 10. Verificar Fase 2: Reporte Total Girados CUT (upload, tabla, Excel y PDF)
+	_, err = repo.GuardarMovimientosLibroFormatoA(ctx, []*libroauxiliar.MovimientoSIAF{
+		{
+			Fuente:         "formato_a",
+			TipoMovimiento: "G",
+			AnoEje:         "2026",
+			Mes:            1,
+			FechaDocB:      "2026-01-30",
+			Expediente:     "0000000375",
+			Fase:           "G",
+			Secuencia:      "0005",
+			Correlativo:    "0001",
+			Rubro:          "07",
+			TipoRecurso:    "A",
+			Clasificador:   "2.3.2.7.11.99",
+			CuentaSIAF:     "2010-001-045",
+			Bnc:            "001",
+			CodDocB:        "081",
+			NumDocB:        "26000309",
+			Monto:          20000.00,
+			EstRegistro:    "A",
+		},
+	})
+	if err != nil {
+		t.Fatalf("GuardarMovimientosLibroFormatoA falló: %v", err)
+	}
+
+	if fGir, errOpen := os.Open("../../apuntes/reporte_total_girados_cut.xls"); errOpen == nil {
+		defer fGir.Close()
+		var bodyGir bytes.Buffer
+		mwGir := multipart.NewWriter(&bodyGir)
+		partGir, errPart := mwGir.CreateFormFile("archivo", "reporte_total_girados_cut.xls")
+		if errPart != nil {
+			t.Fatalf("CreateFormFile Girados falló: %v", errPart)
+		}
+		if _, errCopy := io.Copy(partGir, fGir); errCopy != nil {
+			t.Fatalf("io.Copy Girados falló: %v", errCopy)
+		}
+		mwGir.Close()
+
+		reqUpGir := httptest.NewRequest(http.MethodPost, "/libro-auxiliar/auditoria/girados-cut/upload", &bodyGir)
+		reqUpGir.Header.Set("Content-Type", mwGir.FormDataContentType())
+		recUpGir := httptest.NewRecorder()
+		mux.ServeHTTP(recUpGir, reqUpGir)
+		if recUpGir.Code != http.StatusOK {
+			t.Fatalf("POST /libro-auxiliar/auditoria/girados-cut/upload código %d: %s", recUpGir.Code, recUpGir.Body.String())
+		}
+		if !strings.Contains(recUpGir.Body.String(), "RB 07") || !strings.Contains(recUpGir.Body.String(), "TR A") || !strings.Contains(recUpGir.Body.String(), "411") {
+			t.Errorf("Respuesta upload Total Girados CUT no identificó RB 07 / TR A / 411 registros: %s", recUpGir.Body.String())
+		}
+
+		// 10.1 Verificar que la vista inicial selecciona DISCREPANCIAS por defecto en Total Girados CUT
+		reqIdxGir := httptest.NewRequest(http.MethodGet, "/libro-auxiliar?tab=auditoria&subtab=girados", nil)
+		recIdxGir := httptest.NewRecorder()
+		mux.ServeHTTP(recIdxGir, reqIdxGir)
+		if recIdxGir.Code != http.StatusOK {
+			t.Fatalf("GET /libro-auxiliar?tab=auditoria&subtab=girados código %d", recIdxGir.Code)
+		}
+		if !strings.Contains(recIdxGir.Body.String(), `value="DISCREPANCIAS" selected`) {
+			t.Errorf("El selector de Estado Conciliación en Total Girados CUT debía iniciar seleccionado en DISCREPANCIAS")
+		}
+
+		// 10.2 Búsqueda de Exp. 375 (COINCIDENTE) sin parámetro estadoAuditoriaGirados: debe respetar default DISCREPANCIAS y no listarlo
+		reqGirExpDef := httptest.NewRequest(http.MethodGet, "/libro-auxiliar/auditoria/girados-cut/tabla?anoGirados=2026&mesGirados=1&expedienteGirados=375", nil)
+		recGirExpDef := httptest.NewRecorder()
+		mux.ServeHTTP(recGirExpDef, reqGirExpDef)
+		if recGirExpDef.Code != http.StatusOK {
+			t.Fatalf("GET /libro-auxiliar/auditoria/girados-cut/tabla (default) código %d", recGirExpDef.Code)
+		}
+		if strings.Contains(recGirExpDef.Body.String(), "✔ COINCIDENTE") {
+			t.Errorf("Con filtro por defecto DISCREPANCIAS no debía mostrar Exp. 375 COINCIDENTE en la tabla")
+		}
+
+		// 10.3 Búsqueda de Exp. 375 seleccionando explícitamente Todos los estados (estadoAuditoriaGirados="")
+		reqGirTab := httptest.NewRequest(http.MethodGet, "/libro-auxiliar/auditoria/girados-cut/tabla?anoGirados=2026&mesGirados=1&expedienteGirados=375&estadoAuditoriaGirados=", nil)
+		recGirTab := httptest.NewRecorder()
+		mux.ServeHTTP(recGirTab, reqGirTab)
+		if recGirTab.Code != http.StatusOK {
+			t.Fatalf("GET /libro-auxiliar/auditoria/girados-cut/tabla código %d", recGirTab.Code)
+		}
+		if !strings.Contains(recGirTab.Body.String(), "0000000375") || !strings.Contains(recGirTab.Body.String(), "20,000.00") || !strings.Contains(recGirTab.Body.String(), "COINCIDENTE") {
+			t.Errorf("Tabla auditoría girados no muestra coincidencia para Exp. 375 con Todos los estados: %s", recGirTab.Body.String())
+		}
+
+		// 10.4 Verificar paginación por defecto (DISCREPANCIAS: 410 registros -> 5 páginas, 100 en página 1)
+		reqGirPag1 := httptest.NewRequest(http.MethodGet, "/libro-auxiliar/auditoria/girados-cut/tabla?anoGirados=2026&mesGirados=1", nil)
+		recGirPag1 := httptest.NewRecorder()
+		mux.ServeHTTP(recGirPag1, reqGirPag1)
+		if recGirPag1.Code != http.StatusOK {
+			t.Fatalf("GET tabla girados página 1 código %d", recGirPag1.Code)
+		}
+		bodyPag1 := recGirPag1.Body.String()
+		if !strings.Contains(bodyPag1, "Mostrando 1 al 100 de 410 registros del filtro") || !strings.Contains(bodyPag1, "Página 1 de 5") || !strings.Contains(bodyPag1, "cambiarPaginaAuditoriaGiradosCUT") || strings.Contains(bodyPag1, "ZgotmplZ") {
+			t.Errorf("Paginación página 1 (DISCREPANCIAS) inesperada: hasMostrando=%v hasPag=%v hasBtn=%v hasZgotmplZ=%v",
+				strings.Contains(bodyPag1, "Mostrando 1 al 100 de 410 registros del filtro"),
+				strings.Contains(bodyPag1, "Página 1 de 5"),
+				strings.Contains(bodyPag1, "cambiarPaginaAuditoriaGiradosCUT"),
+				strings.Contains(bodyPag1, "ZgotmplZ"))
+		}
+		if idxPag := strings.Index(bodyPag1, "pagination-bar"); idxPag >= 0 {
+			if !strings.Contains(bodyPag1[idxPag:], "Siguiente ▶") {
+				t.Errorf("Barra de paginación página 1 no contiene botón Siguiente: %s", bodyPag1[idxPag:])
+			}
+		} else {
+			t.Errorf("Falta div pagination-bar en página 1")
+		}
+		if !strings.Contains(bodyPag1, "411 giro(s) en CUT") {
+			t.Errorf("KPI global debía mostrar 411 giro(s) en CUT incluso filtrando por DISCREPANCIAS")
+		}
+
+		// 10.5 Verificar página 2 con Todos los estados (411 registros -> 5 páginas, 101..200)
+		reqGirPag2 := httptest.NewRequest(http.MethodGet, "/libro-auxiliar/auditoria/girados-cut/tabla?anoGirados=2026&mesGirados=1&estadoAuditoriaGirados=&pageGirados=2", nil)
+		recGirPag2 := httptest.NewRecorder()
+		mux.ServeHTTP(recGirPag2, reqGirPag2)
+		if recGirPag2.Code != http.StatusOK {
+			t.Fatalf("GET tabla girados página 2 código %d", recGirPag2.Code)
+		}
+		bodyPag2 := recGirPag2.Body.String()
+		if !strings.Contains(bodyPag2, "Mostrando 101 al 200 de 411 registros del filtro") || !strings.Contains(bodyPag2, "Página 2 de 5") || !strings.Contains(bodyPag2, "cambiarPaginaAuditoriaGiradosCUT(1)") {
+			t.Errorf("Paginación página 2 (Todos) inesperada")
+		}
+
+		reqGirXls := httptest.NewRequest(http.MethodGet, "/libro-auxiliar/auditoria/girados-cut/exportar/excel?anoGirados=2026&mesGirados=1&estadoAuditoriaGirados=DISCREPANCIAS", nil)
+		recGirXls := httptest.NewRecorder()
+		mux.ServeHTTP(recGirXls, reqGirXls)
+		if recGirXls.Code != http.StatusOK || !strings.Contains(recGirXls.Header().Get("Content-Type"), "spreadsheetml.sheet") {
+			t.Errorf("Exportación Excel auditoría girados falló: code=%d", recGirXls.Code)
+		}
+
+		reqGirPDF := httptest.NewRequest(http.MethodGet, "/libro-auxiliar/auditoria/girados-cut/exportar/pdf?anoGirados=2026&mesGirados=1&estadoAuditoriaGirados=DISCREPANCIAS", nil)
+		recGirPDF := httptest.NewRecorder()
+		mux.ServeHTTP(recGirPDF, reqGirPDF)
+		if recGirPDF.Code != http.StatusOK || recGirPDF.Header().Get("Content-Type") != "application/pdf" {
+			t.Errorf("Exportación PDF auditoría girados falló: code=%d", recGirPDF.Code)
+		}
+	}
 }
