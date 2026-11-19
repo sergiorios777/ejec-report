@@ -51,19 +51,19 @@ func GenerarAuditoriaTechosPDF(data *ReporteAuditoriaTechosData) ([]byte, error)
 
 	// Anchos de columnas (Total = 277 mm útiles)
 	colWidths := []float64{
-		9,  // 0: N°
-		27, // 1: Estado Auditoría
-		12, // 2: RB/TR
-		21, // 3: Cuenta SIAF
-		17, // 4: Fecha CUT
-		20, // 5: Concepto CUT
-		23, // 6: Monto CUT
-		17, // 7: Fecha SIAF
-		17, // 8: Exp. SIAF
-		21, // 9: Clasificador SIAF
-		23, // 10: Monto SIAF
-		21, // 11: Diferencia
-		49, // 12: Observación
+		8,  // 0: N°
+		26, // 1: Estado Auditoría (multilínea)
+		11, // 2: RB/TR
+		20, // 3: Cuenta SIAF
+		16, // 4: Fecha CUT
+		19, // 5: Concepto CUT
+		22, // 6: Monto CUT
+		16, // 7: Fecha SIAF
+		16, // 8: Exp. SIAF
+		20, // 9: Clasificador SIAF
+		22, // 10: Monto SIAF
+		20, // 11: Diferencia
+		61, // 12: Observación / Diagnóstico (multilínea)
 	}
 
 	headers := []string{
@@ -148,23 +148,70 @@ func GenerarAuditoriaTechosPDF(data *ReporteAuditoriaTechosData) ([]byte, error)
 		return s
 	}
 
-	lineHeight := 5.0
-	pageLimitY := 185.0
+	// partirMultilinea divide el texto por saltos de línea '\n' y ajusta cada párrafo al ancho disponible
+	partirMultilinea := func(texto string, anchoMax float64) []string {
+		texto = strings.ReplaceAll(texto, "\r\n", "\n")
+		texto = strings.ReplaceAll(texto, "\r", "\n")
+		parrafos := strings.Split(texto, "\n")
+		var resultado []string
+		for _, p := range parrafos {
+			p = strings.TrimSpace(p)
+			if p == "" {
+				continue
+			}
+			trozos := pdf.SplitLines([]byte(tr(p)), anchoMax)
+			if len(trozos) == 0 {
+				resultado = append(resultado, tr(p))
+			} else {
+				for _, t := range trozos {
+					resultado = append(resultado, string(t))
+				}
+			}
+		}
+		if len(resultado) == 0 {
+			return []string{""}
+		}
+		return resultado
+	}
 
-	for _, it := range data.Items {
-		if pdf.GetY()+lineHeight > pageLimitY {
+	pageLimitY := 194.0
+	asegurarEspacio := func(alturaNecesaria float64) {
+		if pdf.GetY()+alturaNecesaria > pageLimitY {
 			pdf.AddPage()
-			pdf.SetY(15)
+			pdf.SetY(14)
 			dibujarCabecera()
 		}
+	}
 
+	lineH := 3.4
+
+	for _, it := range data.Items {
 		fontStyle := ""
 		if it.EsDiscrepancia {
 			fontStyle = "B"
 		}
+		// Configurar fuente antes de SplitLines para medir el ajuste exacto con negrita/regular
+		pdf.SetFont("Arial", fontStyle, 6.5)
+
+		lineasEstado := partirMultilinea(it.EtiquetaEstado, colWidths[1]-2.4)
+		lineasObs := partirMultilinea(strings.TrimSpace(it.Observacion), colWidths[12]-2.4)
+
+		maxLineas := len(lineasEstado)
+		if len(lineasObs) > maxLineas {
+			maxLineas = len(lineasObs)
+		}
+		rowH := float64(maxLineas)*lineH + 1.4
+		if rowH < 5.0 {
+			rowH = 5.0
+		}
+
+		asegurarEspacio(rowH)
+
+		// Reaplicar fuente y colores tras un posible salto de página en asegurarEspacio
 		pdf.SetFont("Arial", fontStyle, 6.5)
 		pdf.SetTextColor(0, 0, 0)
 		pdf.SetDrawColor(0, 0, 0)
+		pdf.SetLineWidth(0.2)
 
 		fechaCUT := it.FechaCUT
 		if !it.TieneCUT {
@@ -194,40 +241,57 @@ func GenerarAuditoriaTechosPDF(data *ReporteAuditoriaTechosData) ([]byte, error)
 			ctaSIAF = "-"
 		}
 
-		vals := []string{
-			fmt.Sprintf("%d", it.NumeroOrden),
-			trunc(it.EtiquetaEstado, 18),
-			trunc(it.RubroTR, 8),
-			trunc(ctaSIAF, 14),
-			trunc(fechaCUT, 10),
-			trunc(conceptoCUT, 13),
-			formatoMonedaPDF(it.MontoCUT),
-			trunc(fechaSIAF, 10),
-			trunc(expSIAF, 11),
-			trunc(clasifSIAF, 15),
-			formatoMonedaPDF(it.MontoSIAF),
-			formatoMonedaPDF(it.Diferencia),
-			trunc(it.Observacion, 36),
+		startX := pdf.GetX()
+		startY := pdf.GetY()
+
+		// Columna 0: N°
+		pdf.CellFormat(colWidths[0], rowH, tr(fmt.Sprintf("%d", it.NumeroOrden)), "1", 0, "C", false, 0, "")
+
+		// Columna 1: Estado Auditoría (Multilínea centrada vertical y horizontalmente)
+		estX := pdf.GetX()
+		pdf.Rect(estX, startY, colWidths[1], rowH, "D")
+		offsetYEst := startY + (rowH-float64(len(lineasEstado))*lineH)/2.0
+		for lIdx, lineaTR := range lineasEstado {
+			pdf.SetXY(estX, offsetYEst+float64(lIdx)*lineH)
+			pdf.CellFormat(colWidths[1], lineH, lineaTR, "", 0, "C", false, 0, "")
 		}
 
-		for i, v := range vals {
-			align := "C"
-			if i == 12 {
-				align = "L"
-			} else if i == 6 || i == 10 || i == 11 {
-				align = "R"
-			}
-			pdf.CellFormat(colWidths[i], lineHeight, tr(v), "1", 0, align, false, 0, "")
+		// Columnas 2..11 (una sola línea centradas verticalmente dentro de rowH)
+		pdf.SetXY(estX+colWidths[1], startY)
+		valsMedias := []struct {
+			colIdx int
+			val    string
+			align  string
+		}{
+			{2, trunc(it.RubroTR, 8), "C"},
+			{3, trunc(ctaSIAF, 14), "C"},
+			{4, trunc(fechaCUT, 10), "C"},
+			{5, trunc(conceptoCUT, 13), "C"},
+			{6, formatoMonedaPDF(it.MontoCUT), "R"},
+			{7, trunc(fechaSIAF, 10), "C"},
+			{8, trunc(expSIAF, 11), "C"},
+			{9, trunc(clasifSIAF, 15), "C"},
+			{10, formatoMonedaPDF(it.MontoSIAF), "R"},
+			{11, formatoMonedaPDF(it.Diferencia), "R"},
 		}
-		pdf.Ln(-1)
+		for _, vm := range valsMedias {
+			pdf.CellFormat(colWidths[vm.colIdx], rowH, tr(vm.val), "1", 0, vm.align, false, 0, "")
+		}
+
+		// Columna 12: Observación / Diagnóstico (Multilínea alineada a la izquierda y centrada verticalmente)
+		obsX := pdf.GetX()
+		pdf.Rect(obsX, startY, colWidths[12], rowH, "D")
+		offsetYObs := startY + (rowH-float64(len(lineasObs))*lineH)/2.0
+		for lIdx, lineaTR := range lineasObs {
+			pdf.SetXY(obsX, offsetYObs+float64(lIdx)*lineH)
+			pdf.CellFormat(colWidths[12], lineH, lineaTR, "", 0, "L", false, 0, "")
+		}
+
+		pdf.SetXY(startX, startY+rowH)
 	}
 
 	// Fila de Totales
-	if pdf.GetY()+7 > pageLimitY+6 {
-		pdf.AddPage()
-		pdf.SetY(15)
-		dibujarCabecera()
-	}
+	asegurarEspacio(6.5)
 
 	pdf.SetFont("Arial", "B", 7)
 	pdf.SetLineWidth(0.35)

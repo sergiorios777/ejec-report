@@ -235,39 +235,80 @@ func TestProcesarArchivoTechosFinancierosCUTXLSX(t *testing.T) {
 }
 
 func TestExportarAuditoriaTechosExcelYPDF(t *testing.T) {
+	items := []*ItemAuditoriaTechoCUT{
+		{
+			NumeroOrden:      1,
+			Estado:           EstadoAuditoriaCoincidente,
+			EtiquetaEstado:   "COINCIDENTE",
+			EsCoincidente:    true,
+			RubroTR:          "07-A",
+			CuentaSIAF:       "2010-001-045",
+			TieneCUT:         true,
+			FechaCUT:         "13/10/2026",
+			ConceptoCUT:      "ASIGNACION",
+			MontoCUT:         2261222.67,
+			TieneSIAF:        true,
+			FechaSIAF:        "13/10/2026",
+			ExpedienteSIAF:   "0000004455",
+			ClasificadorSIAF: "1.4.1.4.5.1",
+			ConceptoSIAF:     "ASIGNACION",
+			EstRegistroSIAF:  "A",
+			MontoSIAF:        2261222.67,
+			Diferencia:       0.00,
+			Observacion:      "Coincidencia exacta en fecha, concepto (ASIGNACION), monto, cuenta SIAF, rubro y tipo de recurso",
+		},
+		{
+			NumeroOrden:      2,
+			Estado:           EstadoAuditoriaDesajusteFecha,
+			EtiquetaEstado:   "DESAJUSTE DE FECHA / CONCEPTO",
+			EsDiscrepancia:   true,
+			RubroTR:          "07-A",
+			CuentaSIAF:       "2010-001-045",
+			TieneCUT:         true,
+			FechaCUT:         "15/10/2026",
+			ConceptoCUT:      "INTERESES",
+			MontoCUT:         9543.23,
+			TieneSIAF:        true,
+			FechaSIAF:        "18/10/2026",
+			ExpedienteSIAF:   "0000004510",
+			ClasificadorSIAF: "1.5.1.1.1.1",
+			ConceptoSIAF:     "INTERESES",
+			EstRegistroSIAF:  "A",
+			MontoSIAF:        9543.23,
+			Diferencia:       0.00,
+			Observacion:      "Coincide en monto y concepto (INTERESES), pero la fecha en Techos CUT (15/10/2026) difiere de la Fecha Doc. B registrada en SIAF (18/10/2026)",
+		},
+	}
+	for i := 3; i <= 26; i++ {
+		items = append(items, &ItemAuditoriaTechoCUT{
+			NumeroOrden:    i,
+			Estado:         EstadoAuditoriaFaltanteEnSIAF,
+			EtiquetaEstado: "FALTANTE EN SIAF (FORMATO B)",
+			EsDiscrepancia: true,
+			RubroTR:        "07-A",
+			CuentaSIAF:     "2010-001-045",
+			TieneCUT:       true,
+			FechaCUT:       "20/10/2026",
+			ConceptoCUT:    "INTERESES",
+			MontoCUT:       125.50,
+			Diferencia:     125.50,
+			Observacion:    "Registro presente en Reporte de Techos Financieros CUT que aún no figura recaudado en el Libro Auxiliar SIAF (Formato B) del periodo evaluado",
+		})
+	}
+
 	data := &ReporteAuditoriaTechosData{
 		AnoEje:             "2026",
 		Mes:                10,
 		NombreMes:          "Octubre",
-		TotalRegistrosCUT:  2,
+		TotalRegistrosCUT:  len(items),
 		TotalMontoCUT:      2270765.90,
 		TotalRegistrosSIAF: 2,
 		TotalMontoSIAF:     2270765.90,
 		DiferenciaNeta:     0.00,
-		CountCoincidentes:  2,
-		Items: []*ItemAuditoriaTechoCUT{
-			{
-				NumeroOrden:      1,
-				Estado:           EstadoAuditoriaCoincidente,
-				EtiquetaEstado:   "COINCIDENTE",
-				EsCoincidente:    true,
-				RubroTR:          "07-A",
-				CuentaSIAF:       "2010-001-045",
-				TieneCUT:         true,
-				FechaCUT:         "13/10/2026",
-				ConceptoCUT:      "ASIGNACION",
-				MontoCUT:         2261222.67,
-				TieneSIAF:        true,
-				FechaSIAF:        "13/10/2026",
-				ExpedienteSIAF:   "0000004455",
-				ClasificadorSIAF: "1.4.1.4.5.1",
-				ConceptoSIAF:     "ASIGNACION",
-				EstRegistroSIAF:  "A",
-				MontoSIAF:        2261222.67,
-				Diferencia:       0.00,
-				Observacion:      "Coincidencia exacta",
-			},
-		},
+		CountCoincidentes:  1,
+		CountDesajustes:    1,
+		CountFaltantesSIAF: 24,
+		Items:              items,
 	}
 
 	var bufExcel bytes.Buffer
@@ -284,6 +325,9 @@ func TestExportarAuditoriaTechosExcelYPDF(t *testing.T) {
 	}
 	if len(pdfBytes) < 100 || !strings.HasPrefix(string(pdfBytes[:5]), "%PDF-") {
 		t.Fatalf("PDF de auditoría inválido")
+	}
+	if !strings.Contains(string(pdfBytes), "/Type /Pages") {
+		t.Errorf("PDF de auditoría Techos CUT no contiene estructura /Type /Pages esperada")
 	}
 }
 
