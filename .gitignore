@@ -1,5 +1,7 @@
 # Binarios y compilaciones
-/dist/
+/dist/*
+!/dist/.gitkeep
+/ejec-report
 *.exe
 *.exe~
 *.dll
@@ -13,19 +15,33 @@ siaf_analizador.exe
 *.db-journal
 *.db-wal
 *.db-shm
+*.sqlite
+*.sqlite3
 siaf_datos.db
 
-# Archivos de datos pesados / muestras locales
+# Archivos de datos pesados / muestras y reportes locales
 *.xlsx
+*.xlsm
+*.xls
 *.csv
+*.pdf
 
 # Artefactos de pruebas y profiling de Go
 *.test
 *.out
+*.prof
+coverage.*
+
+# Logs, temporales y variables de entorno
+*.log
+*.tmp
+.env
+.env.*
 
 # Editores y SO
 .DS_Store
 Thumbs.db
+Desktop.ini
 .vscode/
 .idea/
 *.swp

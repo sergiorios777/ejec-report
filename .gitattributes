@@ -1,0 +1,44 @@
+# Normalizar saltos de línea a LF en todos los archivos de texto (incluyendo Windows)
+* text=auto eol=lf
+
+# Scripts de shell: siempre LF
+*.sh text eol=lf
+
+# Scripts nativos de Windows: CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Código fuente y archivos de configuración/texto: siempre LF
+*.go text eol=lf
+*.mod text eol=lf
+*.sum text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
+
+# Archivos binarios (no alterar nunca los bytes)
+*.exe binary
+*.dll binary
+*.so binary
+*.dylib binary
+*.db binary
+*.sqlite binary
+*.sqlite3 binary
+*.xls binary
+*.xlsx binary
+*.xlsm binary
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
