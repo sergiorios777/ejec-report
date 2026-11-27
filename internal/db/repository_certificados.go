@@ -84,17 +84,32 @@ func (r *Repository) TieneDatosCertificados(ctx context.Context) (bool, string, 
 	return false, "", nil
 }
 
+// colsOperacionesDetalleCert retorna las columnas C, D, G y condición extra para operaciones_detalle según alcance ("solo_ax" vs prospectivo).
+func colsOperacionesDetalleCert(alcance string) (colC, colD, colG, extraWhere string) {
+	if strings.EqualFold(strings.TrimSpace(alcance), "solo_ax") {
+		return "compromiso_ax", "devengado_ax", "girado_ax",
+			" AND NOT (tiene_estado_vf = 1 AND ABS(compromiso_ax) < 0.0001 AND ABS(devengado_ax) < 0.0001 AND ABS(girado_ax) < 0.0001)"
+	}
+	return "compromiso", "devengado", "girado", ""
+}
+
 // ObtenerResumenAnualRubroGenerica calcula la matriz Rubro x Genérica con las 10 columnas de fases y saldos
-func (r *Repository) ObtenerResumenAnualRubroGenerica(ctx context.Context, anoEje string) ([]*certificados.FilaMatrizRubroGenerica, error) {
-	query := `
+func (r *Repository) ObtenerResumenAnualRubroGenerica(ctx context.Context, anoEje string, alcanceOpt ...string) ([]*certificados.FilaMatrizRubroGenerica, error) {
+	alcance := ""
+	if len(alcanceOpt) > 0 {
+		alcance = alcanceOpt[0]
+	}
+	colC, colD, colG, extraWhere := colsOperacionesDetalleCert(alcance)
+
+	query := fmt.Sprintf(`
 	WITH certs AS (
 		SELECT 
 			ano_eje,
 			rubro,
 			MAX(nombre_rubro) AS nombre_rubro,
 			generica,
-			SUM(CASE WHEN LOWER(tipo_certificado) LIKE 'certifica%' THEN monto ELSE 0 END) AS ce,
-			SUM(CASE WHEN LOWER(tipo_certificado) LIKE 'compromiso anual%' THEN monto ELSE 0 END) AS ca
+			SUM(CASE WHEN LOWER(tipo_certificado) LIKE 'certifica%%%%' THEN monto ELSE 0 END) AS ce,
+			SUM(CASE WHEN LOWER(tipo_certificado) LIKE 'compromiso anual%%%%' THEN monto ELSE 0 END) AS ca
 		FROM certificados_mef
 		WHERE (? = '' OR ano_eje = ?)
 		GROUP BY ano_eje, rubro, generica
@@ -104,11 +119,11 @@ func (r *Repository) ObtenerResumenAnualRubroGenerica(ctx context.Context, anoEj
 			ano_eje,
 			rubro,
 			generica,
-			SUM(compromiso) AS c,
-			SUM(devengado) AS d,
-			SUM(girado) AS g
+			SUM(%s) AS c,
+			SUM(%s) AS d,
+			SUM(%s) AS g
 		FROM operaciones_detalle
-		WHERE (? = '' OR ano_eje = ?)
+		WHERE (? = '' OR ano_eje = ?)%s
 		GROUP BY ano_eje, rubro, generica
 	),
 	keys AS (
@@ -131,7 +146,7 @@ func (r *Repository) ObtenerResumenAnualRubroGenerica(ctx context.Context, anoEj
 	LEFT JOIN ops ON keys.rubro = ops.rubro AND keys.generica = ops.generica
 	WHERE keys.rubro != '' AND keys.generica != ''
 	ORDER BY keys.rubro ASC, keys.generica ASC
-	`
+	`, colC, colD, colG, extraWhere)
 
 	rows, err := r.db.QueryContext(ctx, query, anoEje, anoEje, anoEje, anoEje, anoEje)
 	if err != nil {
@@ -175,6 +190,85 @@ func (r *Repository) ObtenerResumenAnualRubroGenerica(ctx context.Context, anoEj
 	return resultado, nil
 }
 
+func construirCondicionSecFunc(secFunc string) (string, []interface{}) {
+	sf := strings.TrimSpace(secFunc)
+	if sf == "" {
+		return "", nil
+	}
+	sfNorm := strings.TrimLeft(sf, "0")
+	sfPad := ""
+	if sfNorm != "" {
+		if num, err := strconv.Atoi(sfNorm); err == nil {
+			sfPad = fmt.Sprintf("%04d", num)
+		}
+	}
+	return " AND (sec_func = ? OR sec_func = ? OR sec_func = ?)", []interface{}{sf, sfNorm, sfPad}
+}
+
+// construirCondicionCadenaProgramatica genera las cláusulas SQL y argumentos para filtrar
+// por Programa Presupuestal, Producto/Proyecto y/o Actividad/Obra/Acción de Inversión
+// cruzando vía sec_func contra presupuesto_gastos (con respaldo en operaciones_detalle.prod_pry
+// cuando solo se filtra por ProdPry y no existen datos presupuestales).
+func construirCondicionCadenaProgramatica(filtro certificados.FiltroCertificados) (string, []interface{}, string, []interface{}) {
+	prog := strings.TrimSpace(filtro.Programa)
+	prod := strings.TrimSpace(filtro.ProdPry)
+	act := strings.TrimSpace(filtro.ActObra)
+	if prog == "" && prod == "" && act == "" {
+		return "", nil, "", nil
+	}
+
+	ano := strings.TrimSpace(filtro.AnoEje)
+	var pgConds []string
+	var pgArgs []interface{}
+	if ano != "" {
+		pgConds = append(pgConds, "ano_eje = ?")
+		pgArgs = append(pgArgs, ano)
+	}
+	if prog != "" {
+		pgConds = append(pgConds, "cod_programa = ?")
+		pgArgs = append(pgArgs, prog)
+	}
+	if prod != "" {
+		pgConds = append(pgConds, "cod_prod_proy LIKE ?")
+		pgArgs = append(pgArgs, "%"+prod+"%")
+	}
+	if act != "" {
+		pgConds = append(pgConds, "cod_act_obra = ?")
+		pgArgs = append(pgArgs, act)
+	}
+	pgWhere := strings.Join(pgConds, " AND ")
+
+	subqPG := fmt.Sprintf(`sec_func IN (
+		SELECT DISTINCT sec_func FROM presupuesto_gastos WHERE %s
+		UNION
+		SELECT DISTINCT CAST(CAST(sec_func AS INTEGER) AS TEXT) FROM presupuesto_gastos WHERE %s AND CAST(sec_func AS INTEGER) > 0
+	)`, pgWhere, pgWhere)
+
+	var argsPGDoble []interface{}
+	argsPGDoble = append(argsPGDoble, pgArgs...)
+	argsPGDoble = append(argsPGDoble, pgArgs...)
+
+	// Si incluye Programa o Actividad/Obra, el cruce obligatorio es contra presupuesto_gastos
+	if prog != "" || act != "" {
+		clause := " AND (" + subqPG + ")"
+		argsCerts := append([]interface{}{}, argsPGDoble...)
+		argsOps := append([]interface{}{}, argsPGDoble...)
+		return clause, argsCerts, clause, argsOps
+	}
+
+	// Solo ProdPry: cruzar vía presupuesto_gastos con respaldo en operaciones_detalle.prod_pry
+	prodLike := "%" + prod + "%"
+	sqlCerts := " AND (" + subqPG + " OR sec_func IN (SELECT DISTINCT sec_func FROM operaciones_detalle WHERE (? = '' OR ano_eje = ?) AND prod_pry LIKE ?))"
+	argsCerts := append([]interface{}{}, argsPGDoble...)
+	argsCerts = append(argsCerts, ano, ano, prodLike)
+
+	sqlOps := " AND (" + subqPG + " OR prod_pry LIKE ?)"
+	argsOps := append([]interface{}{}, argsPGDoble...)
+	argsOps = append(argsOps, prodLike)
+
+	return sqlCerts, argsCerts, sqlOps, argsOps
+}
+
 func construirCertsQueryBase(filtro certificados.FiltroCertificados) (string, []interface{}) {
 	secFuncNorm := strings.TrimLeft(strings.TrimSpace(filtro.SecFunc), "0")
 	secFuncPad := ""
@@ -204,11 +298,6 @@ func construirCertsQueryBase(filtro certificados.FiltroCertificados) (string, []
 		topExact = ""
 	}
 
-	prodPryLike := ""
-	if strings.TrimSpace(filtro.ProdPry) != "" {
-		prodPryLike = "%" + strings.TrimSpace(filtro.ProdPry) + "%"
-	}
-
 	fDesde := strings.TrimSpace(filtro.FechaDesde)
 	fHasta := strings.TrimSpace(filtro.FechaHasta)
 
@@ -216,6 +305,8 @@ func construirCertsQueryBase(filtro certificados.FiltroCertificados) (string, []
 	if strings.TrimSpace(filtro.Glosa) != "" {
 		glosaLike = "%" + strings.TrimSpace(filtro.Glosa) + "%"
 	}
+
+	sqlCadenaCerts, argsCadenaCerts, sqlCadenaOps, argsCadenaOps := construirCondicionCadenaProgramatica(filtro)
 
 	// Parsing de lista de expedientes (hasta 10)
 	var expSQLCerts string
@@ -240,6 +331,8 @@ func construirCertsQueryBase(filtro certificados.FiltroCertificados) (string, []
 		}
 	}
 
+	colC, colD, colG, extraWhere := colsOperacionesDetalleCert(filtro.AlcanceEstado)
+
 	queryBase := fmt.Sprintf(`
 	WITH certs AS (
 		SELECT 
@@ -247,6 +340,8 @@ func construirCertsQueryBase(filtro certificados.FiltroCertificados) (string, []
 			certificado,
 			rubro,
 			MAX(nombre_rubro) AS nombre_rubro,
+			COALESCE(MAX(CASE WHEN LOWER(tipo_certificado) LIKE 'certifica%%%%' AND TRIM(COALESCE(glosa, '')) <> '' THEN glosa END), '') AS glosa_cert,
+			COALESCE(MAX(glosa), '') AS glosa_any,
 			generica,
 			SUM(CASE WHEN LOWER(tipo_certificado) LIKE 'certifica%%%%' THEN monto ELSE 0 END) AS ce,
 			SUM(CASE WHEN LOWER(tipo_certificado) LIKE 'compromiso anual%%%%' THEN monto ELSE 0 END) AS ca
@@ -259,10 +354,10 @@ func construirCertsQueryBase(filtro certificados.FiltroCertificados) (string, []
 		  AND (? = '' OR clasificador LIKE ?)
 		  AND (? = '' OR proveedor LIKE ? OR certificado IN (SELECT DISTINCT certificado FROM operaciones_detalle WHERE ruc_proveedor LIKE ? OR nombre_proveedor LIKE ?))
 		  AND (? = '' OR certificado IN (SELECT DISTINCT certificado FROM operaciones_detalle WHERE tipo_operacion = ?))
-		  AND (? = '' OR sec_func IN (SELECT DISTINCT sec_func FROM operaciones_detalle WHERE prod_pry LIKE ?))
 		  AND (? = '' OR fecha_proceso >= ?)
 		  AND (? = '' OR fecha_proceso <= ?)
 		  AND (? = '' OR LOWER(glosa) LIKE LOWER(?))
+		  %s
 		  %s
 		GROUP BY ano_eje, certificado, rubro, generica
 	),
@@ -272,9 +367,9 @@ func construirCertsQueryBase(filtro certificados.FiltroCertificados) (string, []
 			certificado,
 			rubro,
 			generica,
-			SUM(compromiso) AS c,
-			SUM(devengado) AS d,
-			SUM(girado) AS g
+			SUM(%s) AS c,
+			SUM(%s) AS d,
+			SUM(%s) AS g
 		FROM operaciones_detalle
 		WHERE (? = '' OR ano_eje = ?)
 		  AND (? = '' OR rubro = ?)
@@ -284,11 +379,12 @@ func construirCertsQueryBase(filtro certificados.FiltroCertificados) (string, []
 		  AND (? = '' OR clasificador LIKE ?)
 		  AND (? = '' OR ruc_proveedor LIKE ? OR nombre_proveedor LIKE ?)
 		  AND (? = '' OR tipo_operacion = ?)
-		  AND (? = '' OR prod_pry LIKE ?)
 		  AND (? = '' OR fecha_aprobacion >= ?)
 		  AND (? = '' OR fecha_aprobacion <= ?)
 		  AND (? = '' OR certificado IN (SELECT DISTINCT certificado FROM certificados_mef WHERE LOWER(glosa) LIKE LOWER(?)))
 		  AND certificado > 0
+		  %s
+		  %s
 		  %s
 		GROUP BY ano_eje, certificado, rubro, generica
 	),
@@ -303,6 +399,19 @@ func construirCertsQueryBase(filtro certificados.FiltroCertificados) (string, []
 			keys.certificado,
 			keys.rubro,
 			COALESCE(certs.nombre_rubro, '') AS nombre_rubro,
+			COALESCE(
+				NULLIF(certs.glosa_cert, ''),
+				(
+					SELECT MAX(cm.glosa)
+					FROM certificados_mef cm
+					WHERE (COALESCE(certs.ano_eje, ops.ano_eje, ?) = '' OR cm.ano_eje = COALESCE(certs.ano_eje, ops.ano_eje, ?))
+					  AND cm.certificado = keys.certificado
+					  AND LOWER(cm.tipo_certificado) LIKE 'certifica%%%%'
+					  AND TRIM(COALESCE(cm.glosa, '')) <> ''
+				),
+				NULLIF(certs.glosa_any, ''),
+				''
+			) AS glosa,
 			keys.generica,
 			COALESCE(certs.ce, 0) AS ce,
 			COALESCE(certs.ca, 0) AS ca,
@@ -313,7 +422,7 @@ func construirCertsQueryBase(filtro certificados.FiltroCertificados) (string, []
 		LEFT JOIN certs ON keys.certificado = certs.certificado AND keys.rubro = certs.rubro AND keys.generica = certs.generica
 		LEFT JOIN ops ON keys.certificado = ops.certificado AND keys.rubro = ops.rubro AND keys.generica = ops.generica
 	)
-	`, expSQLCerts, expSQLOps)
+	`, expSQLCerts, sqlCadenaCerts, colC, colD, colG, extraWhere, expSQLOps, sqlCadenaOps)
 
 	var argsFiltros []interface{}
 	// certs args:
@@ -326,12 +435,12 @@ func construirCertsQueryBase(filtro certificados.FiltroCertificados) (string, []
 		clasifLike, clasifLike,
 		provLike, provLike, provLike, provLike,
 		topExact, topExact,
-		prodPryLike, prodPryLike,
 		fDesde, fDesde,
 		fHasta, fHasta,
 		glosaLike, glosaLike,
 	)
 	argsFiltros = append(argsFiltros, expArgs...)
+	argsFiltros = append(argsFiltros, argsCadenaCerts...)
 
 	// ops args:
 	argsFiltros = append(argsFiltros,
@@ -343,15 +452,15 @@ func construirCertsQueryBase(filtro certificados.FiltroCertificados) (string, []
 		clasifLike, clasifLike,
 		provLike, provLike, provLike,
 		topExact, topExact,
-		prodPryLike, prodPryLike,
 		fDesde, fDesde,
 		fHasta, fHasta,
 		glosaLike, glosaLike,
 	)
 	argsFiltros = append(argsFiltros, expArgs...)
+	argsFiltros = append(argsFiltros, argsCadenaOps...)
 
-	// consolidado COALESCE ano_eje arg:
-	argsFiltros = append(argsFiltros, filtro.AnoEje)
+	// consolidado COALESCE ano_eje args (ano_eje + fallback de glosa de certificación):
+	argsFiltros = append(argsFiltros, filtro.AnoEje, filtro.AnoEje, filtro.AnoEje)
 
 	return queryBase, argsFiltros
 }
@@ -422,6 +531,7 @@ func (r *Repository) ObtenerCertificadosPaginados(ctx context.Context, filtro ce
 		certificado,
 		rubro,
 		nombre_rubro,
+		glosa,
 		generica,
 		ce,
 		ca,
@@ -450,6 +560,7 @@ func (r *Repository) ObtenerCertificadosPaginados(ctx context.Context, filtro ce
 			&item.Certificado,
 			&item.Rubro,
 			&item.NombreRubro,
+			&item.Glosa,
 			&item.Generica,
 			&item.MontoCertificado,
 			&item.CompromisoAnual,
@@ -540,6 +651,7 @@ func (r *Repository) ObtenerTodosCertificados(ctx context.Context, filtro certif
 		certificado,
 		rubro,
 		nombre_rubro,
+		glosa,
 		generica,
 		ce,
 		ca,
@@ -568,6 +680,7 @@ func (r *Repository) ObtenerTodosCertificados(ctx context.Context, filtro certif
 			&item.Certificado,
 			&item.Rubro,
 			&item.NombreRubro,
+			&item.Glosa,
 			&item.Generica,
 			&item.MontoCertificado,
 			&item.CompromisoAnual,
@@ -617,7 +730,13 @@ func (r *Repository) ObtenerTodosCertificados(ctx context.Context, filtro certif
 }
 
 // ObtenerDetalleCertificado retorna el desglose por Rubro, SecFunc y Clasificador para el modal
-func (r *Repository) ObtenerDetalleCertificado(ctx context.Context, anoEje string, certificado int) (*certificados.CertificadoDetalleModalResponse, error) {
+func (r *Repository) ObtenerDetalleCertificado(ctx context.Context, anoEje string, certificado int, alcanceOpt ...string) (*certificados.CertificadoDetalleModalResponse, error) {
+	alcance := ""
+	if len(alcanceOpt) > 0 {
+		alcance = alcanceOpt[0]
+	}
+	colC, colD, colG, extraWhere := colsOperacionesDetalleCert(alcance)
+
 	// Consultar cabecera del certificado (Documento, Glosa, Rubro) desde certificados_mef
 	var docCert, glosaCert, anoEjeCert, rubroCert, nombreRubroCert string
 	_ = r.db.QueryRowContext(ctx, `
@@ -632,37 +751,37 @@ func (r *Repository) ObtenerDetalleCertificado(ctx context.Context, anoEje strin
 		  AND (? = '' OR ano_eje = ?)
 	`, certificado, anoEje, anoEje).Scan(&anoEjeCert, &rubroCert, &nombreRubroCert, &docCert, &glosaCert)
 
-	query := `
+	query := fmt.Sprintf(`
 	WITH certs AS (
 		SELECT 
 			ano_eje,
 			rubro,
 			MAX(nombre_rubro) AS nombre_rubro,
 			generica,
-			PRINTF('%04d', CAST(sec_func AS INTEGER)) AS sec_func,
+			PRINTF('%%04d', CAST(sec_func AS INTEGER)) AS sec_func,
 			clasificador,
 			MAX(nombre_clasificador) AS nombre_clasificador,
-			SUM(CASE WHEN LOWER(tipo_certificado) LIKE 'certifica%' THEN monto ELSE 0 END) AS ce,
-			SUM(CASE WHEN LOWER(tipo_certificado) LIKE 'compromiso anual%' THEN monto ELSE 0 END) AS ca
+			SUM(CASE WHEN LOWER(tipo_certificado) LIKE 'certifica%%%%' THEN monto ELSE 0 END) AS ce,
+			SUM(CASE WHEN LOWER(tipo_certificado) LIKE 'compromiso anual%%%%' THEN monto ELSE 0 END) AS ca
 		FROM certificados_mef
 		WHERE certificado = ?
 		  AND (? = '' OR ano_eje = ?)
-		GROUP BY ano_eje, rubro, PRINTF('%04d', CAST(sec_func AS INTEGER)), clasificador
+		GROUP BY ano_eje, rubro, PRINTF('%%04d', CAST(sec_func AS INTEGER)), clasificador
 	),
 	ops AS (
 		SELECT 
 			ano_eje,
 			rubro,
 			generica,
-			PRINTF('%04d', CAST(sec_func AS INTEGER)) AS sec_func,
+			PRINTF('%%04d', CAST(sec_func AS INTEGER)) AS sec_func,
 			clasificador,
-			SUM(compromiso) AS c,
-			SUM(devengado) AS d,
-			SUM(girado) AS g
+			SUM(%s) AS c,
+			SUM(%s) AS d,
+			SUM(%s) AS g
 		FROM operaciones_detalle
 		WHERE certificado = ?
-		  AND (? = '' OR ano_eje = ?)
-		GROUP BY ano_eje, rubro, PRINTF('%04d', CAST(sec_func AS INTEGER)), clasificador
+		  AND (? = '' OR ano_eje = ?)%s
+		GROUP BY ano_eje, rubro, PRINTF('%%04d', CAST(sec_func AS INTEGER)), clasificador
 	),
 	keys AS (
 		SELECT rubro, sec_func, clasificador FROM certs
@@ -683,7 +802,7 @@ func (r *Repository) ObtenerDetalleCertificado(ctx context.Context, anoEje strin
 	LEFT JOIN certs ON keys.rubro = certs.rubro AND keys.sec_func = certs.sec_func AND keys.clasificador = certs.clasificador
 	LEFT JOIN ops ON keys.rubro = ops.rubro AND keys.sec_func = ops.sec_func AND keys.clasificador = ops.clasificador
 	ORDER BY keys.rubro ASC, keys.sec_func ASC, keys.clasificador ASC
-	`
+	`, colC, colD, colG, extraWhere)
 
 	rows, err := r.db.QueryContext(ctx, query, certificado, anoEje, anoEje, certificado, anoEje, anoEje)
 	if err != nil {
@@ -768,16 +887,22 @@ func (r *Repository) ObtenerDetalleCertificado(ctx context.Context, anoEje strin
 }
 
 // ObtenerCompromisosAnualesPorCertificado consulta los Compromisos Anuales (CA) y sus acumulados para la Pestaña 2
-func (r *Repository) ObtenerCompromisosAnualesPorCertificado(ctx context.Context, anoEje string, certificado int) (*certificados.CompromisosAnualesResponse, error) {
+func (r *Repository) ObtenerCompromisosAnualesPorCertificado(ctx context.Context, anoEje string, certificado int, alcanceOpt ...string) (*certificados.CompromisosAnualesResponse, error) {
+	alcance := ""
+	if len(alcanceOpt) > 0 {
+		alcance = alcanceOpt[0]
+	}
+	colC, colD, colG, extraWhere := colsOperacionesDetalleCert(alcance)
+
 	// 1. Obtener metadatos y sumatorias globales del certificado
-	queryCab := `
+	queryCab := fmt.Sprintf(`
 	WITH cert_sum AS (
 		SELECT 
 			MAX(ano_eje) AS ano_eje,
 			MAX(rubro) AS rubro,
 			MAX(nombre_rubro) AS nombre_rubro,
-			SUM(CASE WHEN LOWER(tipo_certificado) LIKE 'certifica%' THEN monto ELSE 0 END) AS ce,
-			SUM(CASE WHEN LOWER(tipo_certificado) LIKE 'compromiso anual%' THEN monto ELSE 0 END) AS ca,
+			SUM(CASE WHEN LOWER(tipo_certificado) LIKE 'certifica%%%%' THEN monto ELSE 0 END) AS ce,
+			SUM(CASE WHEN LOWER(tipo_certificado) LIKE 'compromiso anual%%%%' THEN monto ELSE 0 END) AS ca,
 			MAX(glosa) AS glosa,
 			MAX(cod_doc || ' ' || num_doc) AS documento
 		FROM certificados_mef
@@ -785,11 +910,11 @@ func (r *Repository) ObtenerCompromisosAnualesPorCertificado(ctx context.Context
 	),
 	ops_sum AS (
 		SELECT 
-			SUM(compromiso) AS c,
-			SUM(devengado) AS d,
-			SUM(girado) AS g
+			SUM(%s) AS c,
+			SUM(%s) AS d,
+			SUM(%s) AS g
 		FROM operaciones_detalle
-		WHERE certificado = ? AND (? = '' OR ano_eje = ?)
+		WHERE certificado = ? AND (? = '' OR ano_eje = ?)%s
 	)
 	SELECT 
 		COALESCE(c.ano_eje, ?),
@@ -804,7 +929,7 @@ func (r *Repository) ObtenerCompromisosAnualesPorCertificado(ctx context.Context
 		COALESCE(c.documento, '')
 	FROM cert_sum c
 	LEFT JOIN ops_sum o ON 1=1
-	`
+	`, colC, colD, colG, extraWhere)
 
 	res := &certificados.CompromisosAnualesResponse{
 		Certificado: certificado,
@@ -841,7 +966,7 @@ func (r *Repository) ObtenerCompromisosAnualesPorCertificado(ctx context.Context
 	res.TotalSaldo = redondear2(res.SaldoCE_CA + res.SaldoCA_C + res.SaldoC_D + res.SaldoD_G)
 
 	// 2. Consulta de lista de CAs agrupados por secuencia
-	queryCAs := `
+	queryCAs := fmt.Sprintf(`
 	WITH ca_mef AS (
 		SELECT 
 			secuencia,
@@ -855,7 +980,7 @@ func (r *Repository) ObtenerCompromisosAnualesPorCertificado(ctx context.Context
 		FROM certificados_mef
 		WHERE certificado = ?
 		  AND (? = '' OR ano_eje = ?)
-		  AND LOWER(tipo_certificado) LIKE 'compromiso anual%'
+		  AND LOWER(tipo_certificado) LIKE 'compromiso anual%%%%'
 		GROUP BY secuencia
 	),
 	ca_ops AS (
@@ -865,14 +990,14 @@ func (r *Repository) ObtenerCompromisosAnualesPorCertificado(ctx context.Context
 			MAX(tipo_operacion) AS tipo_operacion,
 			MAX(ruc_proveedor) AS ruc_proveedor,
 			MAX(nombre_proveedor) AS nombre_proveedor,
-			SUM(compromiso) AS c,
-			SUM(devengado) AS d,
-			SUM(girado) AS g,
+			SUM(%s) AS c,
+			SUM(%s) AS d,
+			SUM(%s) AS g,
 			COUNT(DISTINCT expediente) AS total_expedientes
 		FROM operaciones_detalle
 		WHERE certificado = ?
 		  AND (? = '' OR ano_eje = ?)
-		  AND secuencia_cert > 0
+		  AND secuencia_cert > 0%s
 		GROUP BY secuencia_cert
 	),
 	ca_keys AS (
@@ -899,7 +1024,7 @@ func (r *Repository) ObtenerCompromisosAnualesPorCertificado(ctx context.Context
 	LEFT JOIN ca_mef m ON k.secuencia = m.secuencia
 	LEFT JOIN ca_ops o ON k.secuencia = o.secuencia
 	ORDER BY k.secuencia ASC
-	`
+	`, colC, colD, colG, extraWhere)
 
 	rows, err := r.db.QueryContext(ctx, queryCAs, certificado, anoEje, anoEje, certificado, anoEje, anoEje)
 	if err != nil {
@@ -972,7 +1097,12 @@ func (r *Repository) ObtenerCompromisosAnualesPorCertificado(ctx context.Context
 
 // ObtenerExpedientesPorCertificado consulta la información del certificado y sus expedientes SIAF vinculados (Pestaña 3)
 // Si secuenciaCA > 0, filtra únicamente los expedientes asociados a ese Compromiso Anual específico.
-func (r *Repository) ObtenerExpedientesPorCertificado(ctx context.Context, anoEje string, certificado int, secuenciaCA int) (*certificados.CertificadoExpedientesResponse, error) {
+func (r *Repository) ObtenerExpedientesPorCertificado(ctx context.Context, anoEje string, certificado int, secuenciaCA int, alcanceOpt ...string) (*certificados.CertificadoExpedientesResponse, error) {
+	alcance := ""
+	if len(alcanceOpt) > 0 {
+		alcance = alcanceOpt[0]
+	}
+	colC, colD, colG, extraWhere := colsOperacionesDetalleCert(alcance)
 	// 1. Obtener metadatos y sumatorias del certificado desde certificados_mef
 	queryCert := `
 	SELECT 
@@ -1012,7 +1142,7 @@ func (r *Repository) ObtenerExpedientesPorCertificado(ctx context.Context, anoEj
 	}
 
 	// 2. Obtener expedientes SIAF vinculados desde operaciones_detalle
-	queryExp := `
+	queryExp := fmt.Sprintf(`
 	SELECT 
 		expediente,
 		secuencia_cert,
@@ -1023,16 +1153,16 @@ func (r *Repository) ObtenerExpedientesPorCertificado(ctx context.Context, anoEj
 		MAX(tipo_operacion) AS tipo_operacion,
 		MAX(ruc_proveedor) AS ruc_proveedor,
 		MAX(nombre_proveedor) AS nombre_proveedor,
-		SUM(compromiso) AS compromiso,
-		SUM(devengado) AS devengado,
-		SUM(girado) AS girado
+		SUM(%s) AS compromiso,
+		SUM(%s) AS devengado,
+		SUM(%s) AS girado
 	FROM operaciones_detalle
 	WHERE certificado = ?
 	  AND (? = '' OR ano_eje = ?)
-	  AND (? = 0 OR secuencia_cert = ?)
+	  AND (? = 0 OR secuencia_cert = ?)%s
 	GROUP BY expediente, secuencia_cert, rubro, tipo_recurso, clasificador, sec_func
 	ORDER BY expediente ASC, secuencia_cert ASC, tipo_recurso ASC
-	`
+	`, colC, colD, colG, extraWhere)
 
 	rows, err := r.db.QueryContext(ctx, queryExp, certificado, anoEje, anoEje, secuenciaCA, secuenciaCA)
 	if err != nil {
@@ -1228,7 +1358,13 @@ func (r *Repository) ObtenerNombresRubros(ctx context.Context) map[string]string
 }
 
 // ObtenerDatosGraficoCertificados retorna los montos de CE, CA, C, D, G para el Rubro y Genérica seleccionados
-func (r *Repository) ObtenerDatosGraficoCertificados(ctx context.Context, anoEje, rubro, generica string) (ce, ca, c, d, g float64, err error) {
+func (r *Repository) ObtenerDatosGraficoCertificados(ctx context.Context, anoEje, rubro, generica string, alcanceOpt ...string) (ce, ca, c, d, g float64, err error) {
+	alcance := ""
+	if len(alcanceOpt) > 0 {
+		alcance = alcanceOpt[0]
+	}
+	colC, colD, colG, extraWhere := colsOperacionesDetalleCert(alcance)
+
 	queryCert := `
 	SELECT 
 		COALESCE(SUM(CASE WHEN LOWER(tipo_certificado) LIKE 'certifica%' THEN monto ELSE 0 END), 0),
@@ -1243,16 +1379,16 @@ func (r *Repository) ObtenerDatosGraficoCertificados(ctx context.Context, anoEje
 		return 0, 0, 0, 0, 0, fmt.Errorf("error al consultar CE/CA para gráfico: %w", err)
 	}
 
-	queryOps := `
+	queryOps := fmt.Sprintf(`
 	SELECT 
-		COALESCE(SUM(compromiso), 0),
-		COALESCE(SUM(devengado), 0),
-		COALESCE(SUM(girado), 0)
+		COALESCE(SUM(%s), 0),
+		COALESCE(SUM(%s), 0),
+		COALESCE(SUM(%s), 0)
 	FROM operaciones_detalle
 	WHERE (? = '' OR ano_eje = ?)
 	  AND rubro = ?
-	  AND generica = ?
-	`
+	  AND generica = ?%s
+	`, colC, colD, colG, extraWhere)
 	err = r.db.QueryRowContext(ctx, queryOps, anoEje, anoEje, rubro, generica).Scan(&c, &d, &g)
 	if err != nil {
 		return 0, 0, 0, 0, 0, fmt.Errorf("error al consultar C/D/G para gráfico: %w", err)
@@ -1336,23 +1472,31 @@ func (r *Repository) ObtenerReporteCascada(ctx context.Context, filtro certifica
 		}, nil
 	}
 
+	// Condiciones estrictas de Secuencia Funcional y Cadena Programática (Opción B)
+	// aplicadas de forma consistente a los 3 niveles: CE, CA y Expedientes SIAF.
+	sqlSecFuncCasc, argsSecFuncCasc := construirCondicionSecFunc(filtro.SecFunc)
+	sqlCadenaCertsCasc, argsCadenaCertsCasc, sqlCadenaOpsCasc, argsCadenaOpsCasc := construirCondicionCadenaProgramatica(filtro)
+
 	// 1. Bulk query CEs (Glosa, Documento, Fechas, Monto CE)
-	queryCEs := `
+	queryCEs := fmt.Sprintf(`
 	SELECT 
 		ano_eje,
 		certificado,
 		rubro,
-		COALESCE(MAX(CASE WHEN LOWER(tipo_certificado) LIKE 'certifica%' THEN glosa END), '') AS glosa,
-		COALESCE(MAX(CASE WHEN LOWER(tipo_certificado) LIKE 'certifica%' THEN cod_doc || ' ' || num_doc END), '') AS doc_ce,
-		COALESCE(MAX(CASE WHEN LOWER(tipo_certificado) LIKE 'certifica%' THEN fecha_proceso END), '') AS fecha_aprob_ce,
-		COALESCE(SUM(CASE WHEN LOWER(tipo_certificado) LIKE 'certifica%' THEN monto ELSE 0 END), 0) AS monto_ce,
-		COALESCE(MAX(CASE WHEN LOWER(tipo_certificado) LIKE 'compromiso anual%' THEN fecha_proceso END), '') AS ult_fecha_ca
+		COALESCE(MAX(CASE WHEN LOWER(tipo_certificado) LIKE 'certifica%%' THEN glosa END), '') AS glosa,
+		COALESCE(MAX(CASE WHEN LOWER(tipo_certificado) LIKE 'certifica%%' THEN cod_doc || ' ' || num_doc END), '') AS doc_ce,
+		COALESCE(MAX(CASE WHEN LOWER(tipo_certificado) LIKE 'certifica%%' THEN fecha_proceso END), '') AS fecha_aprob_ce,
+		COALESCE(SUM(CASE WHEN LOWER(tipo_certificado) LIKE 'certifica%%' THEN monto ELSE 0 END), 0) AS monto_ce,
+		COALESCE(MAX(CASE WHEN LOWER(tipo_certificado) LIKE 'compromiso anual%%' THEN fecha_proceso END), '') AS ult_fecha_ca
 	FROM certificados_mef
 	WHERE (? = '' OR ano_eje = ?)
-	  AND (? = '' OR rubro = ?)
+	  AND (? = '' OR rubro = ?)%s%s
 	GROUP BY ano_eje, certificado, rubro
-	`
-	rowsCE, errCE := r.db.QueryContext(ctx, queryCEs, filtro.AnoEje, filtro.AnoEje, filtro.Rubro, filtro.Rubro)
+	`, sqlSecFuncCasc, sqlCadenaCertsCasc)
+	argsCE := []interface{}{filtro.AnoEje, filtro.AnoEje, filtro.Rubro, filtro.Rubro}
+	argsCE = append(argsCE, argsSecFuncCasc...)
+	argsCE = append(argsCE, argsCadenaCertsCasc...)
+	rowsCE, errCE := r.db.QueryContext(ctx, queryCEs, argsCE...)
 	if errCE == nil {
 		for rowsCE.Next() {
 			var ck certKey
@@ -1384,7 +1528,7 @@ func (r *Repository) ObtenerReporteCascada(ctx context.Context, filtro certifica
 		secuencia   int
 	}
 
-	queryCAs := `
+	queryCAs := fmt.Sprintf(`
 	WITH ca_mef AS (
 		SELECT 
 			ano_eje,
@@ -1397,9 +1541,9 @@ func (r *Repository) ObtenerReporteCascada(ctx context.Context, filtro certifica
 			MAX(glosa) AS glosa,
 			SUM(monto) AS monto_ca
 		FROM certificados_mef
-		WHERE LOWER(tipo_certificado) LIKE 'compromiso anual%'
+		WHERE LOWER(tipo_certificado) LIKE 'compromiso anual%%'
 		  AND (? = '' OR ano_eje = ?)
-		  AND (? = '' OR rubro = ?)
+		  AND (? = '' OR rubro = ?)%s%s
 		GROUP BY ano_eje, certificado, secuencia
 	),
 	ca_ops AS (
@@ -1416,7 +1560,7 @@ func (r *Repository) ObtenerReporteCascada(ctx context.Context, filtro certifica
 		WHERE secuencia_cert > 0
 		  AND certificado > 0
 		  AND (? = '' OR ano_eje = ?)
-		  AND (? = '' OR rubro = ?)
+		  AND (? = '' OR rubro = ?)%s%s
 		GROUP BY ano_eje, certificado, secuencia_cert
 	),
 	ca_keys AS (
@@ -1441,13 +1585,16 @@ func (r *Repository) ObtenerReporteCascada(ctx context.Context, filtro certifica
 	LEFT JOIN ca_mef m ON k.ano_eje = m.ano_eje AND k.certificado = m.certificado AND k.secuencia = m.secuencia
 	LEFT JOIN ca_ops o ON k.ano_eje = o.ano_eje AND k.certificado = o.certificado AND k.secuencia = o.secuencia
 	ORDER BY k.certificado ASC, k.secuencia ASC
-	`
+	`, sqlSecFuncCasc, sqlCadenaCertsCasc, sqlSecFuncCasc, sqlCadenaOpsCasc)
 	caMap := make(map[caKey]*certificados.ItemReporteCA)
 
-	rowsCA, errCA := r.db.QueryContext(ctx, queryCAs,
-		filtro.AnoEje, filtro.AnoEje, filtro.Rubro, filtro.Rubro,
-		filtro.AnoEje, filtro.AnoEje, filtro.Rubro, filtro.Rubro,
-	)
+	argsCA := []interface{}{filtro.AnoEje, filtro.AnoEje, filtro.Rubro, filtro.Rubro}
+	argsCA = append(argsCA, argsSecFuncCasc...)
+	argsCA = append(argsCA, argsCadenaCertsCasc...)
+	argsCA = append(argsCA, filtro.AnoEje, filtro.AnoEje, filtro.Rubro, filtro.Rubro)
+	argsCA = append(argsCA, argsSecFuncCasc...)
+	argsCA = append(argsCA, argsCadenaOpsCasc...)
+	rowsCA, errCA := r.db.QueryContext(ctx, queryCAs, argsCA...)
 	if errCA == nil {
 		for rowsCA.Next() {
 			var cak caKey
@@ -1494,7 +1641,8 @@ func (r *Repository) ObtenerReporteCascada(ctx context.Context, filtro certifica
 	}
 
 	// 3. Bulk query Expedientes SIAF
-	queryExp := `
+	colCCasc, colDCasc, colGCasc, extraWhereCasc := colsOperacionesDetalleCert(filtro.AlcanceEstado)
+	queryExp := fmt.Sprintf(`
 	SELECT 
 		ano_eje,
 		certificado,
@@ -1508,21 +1656,24 @@ func (r *Repository) ObtenerReporteCascada(ctx context.Context, filtro certifica
 		COALESCE(MAX(num_doc_d), '') AS num_doc_d,
 		COALESCE(MAX(fecha_aprobacion), '') AS fecha_aprobacion,
 		COALESCE(MAX(fecha_mas_reciente), '') AS fecha_mas_reciente,
-		SUM(compromiso) AS compromiso,
-		SUM(devengado) AS devengado,
-		SUM(girado) AS girado
+		SUM(%s) AS compromiso,
+		SUM(%s) AS devengado,
+		SUM(%s) AS girado
 	FROM operaciones_detalle
 	WHERE certificado > 0
 	  AND (? = '' OR ano_eje = ?)
-	  AND (? = '' OR rubro = ?)
+	  AND (? = '' OR rubro = ?)%s%s%s
 	GROUP BY ano_eje, certificado, secuencia_cert, expediente, rubro, tipo_recurso
 	ORDER BY certificado ASC, secuencia_cert ASC, expediente ASC
-	`
+	`, colCCasc, colDCasc, colGCasc, extraWhereCasc, sqlSecFuncCasc, sqlCadenaOpsCasc)
 	caTotalComp := make(map[caKey]float64)
 	caTotalDev := make(map[caKey]float64)
 	caTotalGir := make(map[caKey]float64)
 
-	rowsExp, errExp := r.db.QueryContext(ctx, queryExp, filtro.AnoEje, filtro.AnoEje, filtro.Rubro, filtro.Rubro)
+	argsExp := []interface{}{filtro.AnoEje, filtro.AnoEje, filtro.Rubro, filtro.Rubro}
+	argsExp = append(argsExp, argsSecFuncCasc...)
+	argsExp = append(argsExp, argsCadenaOpsCasc...)
+	rowsExp, errExp := r.db.QueryContext(ctx, queryExp, argsExp...)
 	if errExp == nil {
 		for rowsExp.Next() {
 			var cak caKey
@@ -1672,6 +1823,15 @@ func (r *Repository) ObtenerReporteCascada(ctx context.Context, filtro certifica
 	if filtro.Rubro != "" {
 		descParts = append(descParts, "Rubro: "+filtro.Rubro)
 	}
+	if filtro.Programa != "" {
+		descParts = append(descParts, "Programa: "+filtro.Programa)
+	}
+	if filtro.ProdPry != "" {
+		descParts = append(descParts, "Prod/Proy: "+filtro.ProdPry)
+	}
+	if filtro.ActObra != "" {
+		descParts = append(descParts, "Act/Obra: "+filtro.ActObra)
+	}
 	if filtro.SecFunc != "" {
 		descParts = append(descParts, "Sec.Func: "+filtro.SecFunc)
 	}
@@ -1683,6 +1843,11 @@ func (r *Repository) ObtenerReporteCascada(ctx context.Context, filtro certifica
 	}
 	if filtro.Busqueda != "" {
 		descParts = append(descParts, "Búsqueda: "+filtro.Busqueda)
+	}
+	if strings.EqualFold(strings.TrimSpace(filtro.AlcanceEstado), "solo_ax") {
+		descParts = append(descParts, "Estado SIAF: Solo Aprobados (A y X)")
+	} else {
+		descParts = append(descParts, "Estado SIAF: Prospectivo (A, X, V, F)")
 	}
 
 	return &certificados.ReporteCascadaData{

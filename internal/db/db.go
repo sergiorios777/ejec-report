@@ -65,6 +65,14 @@ func (db *DB) migrar() error {
 		saldo_dev_gir REAL NOT NULL DEFAULT 0,
 		tiene_diferencia_comp_dev INTEGER NOT NULL DEFAULT 0,
 		tiene_diferencia_dev_gir INTEGER NOT NULL DEFAULT 0,
+		compromiso_ax REAL NOT NULL DEFAULT 0,
+		devengado_ax REAL NOT NULL DEFAULT 0,
+		girado_ax REAL NOT NULL DEFAULT 0,
+		pagado_ax REAL NOT NULL DEFAULT 0,
+		saldo_comp_dev_ax REAL NOT NULL DEFAULT 0,
+		saldo_dev_gir_ax REAL NOT NULL DEFAULT 0,
+		tiene_diferencia_comp_dev_ax INTEGER NOT NULL DEFAULT 0,
+		tiene_diferencia_dev_gir_ax INTEGER NOT NULL DEFAULT 0,
 		tiene_estado_v INTEGER NOT NULL DEFAULT 0,
 		estado_vf TEXT NOT NULL DEFAULT ''
 	);
@@ -99,7 +107,15 @@ func (db *DB) migrar() error {
 		saldo_comp_dev REAL NOT NULL DEFAULT 0,
 		saldo_dev_gir REAL NOT NULL DEFAULT 0,
 		tiene_diferencia_comp_dev INTEGER NOT NULL DEFAULT 0,
-		tiene_diferencia_dev_gir INTEGER NOT NULL DEFAULT 0
+		tiene_diferencia_dev_gir INTEGER NOT NULL DEFAULT 0,
+		compromiso_ax REAL NOT NULL DEFAULT 0,
+		devengado_ax REAL NOT NULL DEFAULT 0,
+		girado_ax REAL NOT NULL DEFAULT 0,
+		saldo_comp_dev_ax REAL NOT NULL DEFAULT 0,
+		saldo_dev_gir_ax REAL NOT NULL DEFAULT 0,
+		tiene_diferencia_comp_dev_ax INTEGER NOT NULL DEFAULT 0,
+		tiene_diferencia_dev_gir_ax INTEGER NOT NULL DEFAULT 0,
+		tiene_estado_vf INTEGER NOT NULL DEFAULT 0
 	);
 
 	CREATE INDEX IF NOT EXISTS idx_operaciones_detalle_exp ON operaciones_detalle(expediente);
@@ -169,6 +185,7 @@ func (db *DB) migrar() error {
 		ano_cta TEXT NOT NULL DEFAULT '',
 		bnc TEXT NOT NULL DEFAULT '',
 		cta TEXT NOT NULL DEFAULT '',
+		grupo_estado TEXT NOT NULL DEFAULT 'AX',
 		fecha_registro DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
 
@@ -184,7 +201,8 @@ func (db *DB) migrar() error {
 		generica TEXT NOT NULL,
 		categoria TEXT NOT NULL,
 		fase TEXT NOT NULL,
-		monto REAL NOT NULL DEFAULT 0.0
+		monto REAL NOT NULL DEFAULT 0.0,
+		grupo_estado TEXT NOT NULL DEFAULT 'AX'
 	);
 
 	CREATE INDEX IF NOT EXISTS idx_gm_lookup ON gastos_mensuales(ano_eje, mes, rubro, tipo_recurso, categoria, fase);
@@ -396,6 +414,49 @@ func (db *DB) migrar() error {
 	CREATE INDEX IF NOT EXISTS idx_cut_girados_periodo ON cut_total_girados(ano_eje, mes, rubro, tipo_recurso);
 	CREATE INDEX IF NOT EXISTS idx_cut_girados_exp ON cut_total_girados(ano_eje, mes, expediente_num);
 	CREATE INDEX IF NOT EXISTS idx_cut_girados_cuenta ON cut_total_girados(ano_eje, cuenta_siaf);
+
+	CREATE TABLE IF NOT EXISTS eee_cuentas_mapa (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		numero_cuenta_bn TEXT NOT NULL UNIQUE,
+		nombre_cuenta_bn TEXT NOT NULL DEFAULT '',
+		rubro TEXT NOT NULL,
+		tipo_recurso_bn TEXT NOT NULL DEFAULT '0',
+		cuenta_siaf_bn TEXT NOT NULL,
+		cuenta_siaf_cut TEXT NOT NULL DEFAULT '',
+		tipo_recurso_cut TEXT NOT NULL DEFAULT '7',
+		fecha_creacion DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+
+	CREATE TABLE IF NOT EXISTS eee_movimientos_bn (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		ano_eje TEXT NOT NULL,
+		mes INTEGER NOT NULL,
+		dia INTEGER NOT NULL,
+		fecha TEXT NOT NULL,
+		numero_cuenta_bn TEXT NOT NULL,
+		nombre_cuenta_bn TEXT NOT NULL DEFAULT '',
+		codigo_entidad TEXT NOT NULL DEFAULT '',
+		entidad TEXT NOT NULL DEFAULT '',
+		rubro TEXT NOT NULL DEFAULT '',
+		tipo_recurso TEXT NOT NULL DEFAULT '0',
+		cuenta_siaf TEXT NOT NULL DEFAULT '',
+		transaccion TEXT NOT NULL,
+		codificacion TEXT NOT NULL DEFAULT '',
+		cheque_norm TEXT NOT NULL DEFAULT '',
+		cargo REAL NOT NULL DEFAULT 0.0,
+		abono REAL NOT NULL DEFAULT 0.0,
+		saldo REAL NOT NULL DEFAULT 0.0,
+		es_saldo_inicial INTEGER NOT NULL DEFAULT 0,
+		orden_archivo INTEGER NOT NULL DEFAULT 0,
+		periodo_desde TEXT NOT NULL DEFAULT '',
+		periodo_hasta TEXT NOT NULL DEFAULT '',
+		nombre_archivo TEXT NOT NULL DEFAULT '',
+		fecha_carga DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_eee_bn_cta_fecha ON eee_movimientos_bn(ano_eje, numero_cuenta_bn, fecha);
+	CREATE INDEX IF NOT EXISTS idx_eee_bn_rb_mes ON eee_movimientos_bn(ano_eje, rubro, mes);
+	CREATE INDEX IF NOT EXISTS idx_eee_bn_cheque ON eee_movimientos_bn(ano_eje, cheque_norm);
 	`
 	if _, err := db.Exec(schema); err != nil {
 		return err
@@ -421,6 +482,7 @@ func (db *DB) migrar() error {
 	_, _ = db.Exec("ALTER TABLE ingresos_municipales ADD COLUMN ano_cta TEXT NOT NULL DEFAULT ''")
 	_, _ = db.Exec("ALTER TABLE ingresos_municipales ADD COLUMN bnc TEXT NOT NULL DEFAULT ''")
 	_, _ = db.Exec("ALTER TABLE ingresos_municipales ADD COLUMN cta TEXT NOT NULL DEFAULT ''")
+	_, _ = db.Exec("ALTER TABLE ingresos_municipales ADD COLUMN grupo_estado TEXT NOT NULL DEFAULT 'AX'")
 
 	// Si ingresos_municipales fue creada con la restricción UNIQUE anterior (sin fuente/ano_cta/bnc/cta),
 	// migrar la tabla para actualizar la clave única preservando todos los registros existentes.
@@ -429,6 +491,50 @@ func (db *DB) migrar() error {
 	}
 
 	_, _ = db.Exec("CREATE INDEX IF NOT EXISTS idx_ingresos_fuente ON ingresos_municipales(fuente, ano_eje, mes)")
+	_, _ = db.Exec("CREATE INDEX IF NOT EXISTS idx_ingresos_grupo_est ON ingresos_municipales(ano_eje, grupo_estado)")
+
+	// Columnas paralelas A/X (Solo Aprobados) para operaciones, operaciones_detalle y gastos_mensuales
+	_, _ = db.Exec("ALTER TABLE operaciones ADD COLUMN compromiso_ax REAL NOT NULL DEFAULT 0")
+	_, _ = db.Exec("ALTER TABLE operaciones ADD COLUMN devengado_ax REAL NOT NULL DEFAULT 0")
+	_, _ = db.Exec("ALTER TABLE operaciones ADD COLUMN girado_ax REAL NOT NULL DEFAULT 0")
+	_, _ = db.Exec("ALTER TABLE operaciones ADD COLUMN pagado_ax REAL NOT NULL DEFAULT 0")
+	_, _ = db.Exec("ALTER TABLE operaciones ADD COLUMN saldo_comp_dev_ax REAL NOT NULL DEFAULT 0")
+	_, _ = db.Exec("ALTER TABLE operaciones ADD COLUMN saldo_dev_gir_ax REAL NOT NULL DEFAULT 0")
+	_, _ = db.Exec("ALTER TABLE operaciones ADD COLUMN tiene_diferencia_comp_dev_ax INTEGER NOT NULL DEFAULT 0")
+	_, _ = db.Exec("ALTER TABLE operaciones ADD COLUMN tiene_diferencia_dev_gir_ax INTEGER NOT NULL DEFAULT 0")
+	_, _ = db.Exec("CREATE INDEX IF NOT EXISTS idx_operaciones_saldos_ax ON operaciones(tiene_diferencia_comp_dev_ax, tiene_diferencia_dev_gir_ax)")
+	_, _ = db.Exec(`UPDATE operaciones SET
+		compromiso_ax = compromiso,
+		devengado_ax = devengado,
+		girado_ax = girado,
+		pagado_ax = pagado,
+		saldo_comp_dev_ax = saldo_comp_dev,
+		saldo_dev_gir_ax = saldo_dev_gir,
+		tiene_diferencia_comp_dev_ax = tiene_diferencia_comp_dev,
+		tiene_diferencia_dev_gir_ax = tiene_diferencia_dev_gir
+		WHERE compromiso_ax = 0 AND devengado_ax = 0 AND girado_ax = 0 AND pagado_ax = 0 AND tiene_estado_v = 0`)
+
+	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN compromiso_ax REAL NOT NULL DEFAULT 0")
+	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN devengado_ax REAL NOT NULL DEFAULT 0")
+	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN girado_ax REAL NOT NULL DEFAULT 0")
+	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN saldo_comp_dev_ax REAL NOT NULL DEFAULT 0")
+	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN saldo_dev_gir_ax REAL NOT NULL DEFAULT 0")
+	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN tiene_diferencia_comp_dev_ax INTEGER NOT NULL DEFAULT 0")
+	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN tiene_diferencia_dev_gir_ax INTEGER NOT NULL DEFAULT 0")
+	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN tiene_estado_vf INTEGER NOT NULL DEFAULT 0")
+	_, _ = db.Exec(`UPDATE operaciones_detalle SET
+		compromiso_ax = compromiso,
+		devengado_ax = devengado,
+		girado_ax = girado,
+		saldo_comp_dev_ax = saldo_comp_dev,
+		saldo_dev_gir_ax = saldo_dev_gir,
+		tiene_diferencia_comp_dev_ax = tiene_diferencia_comp_dev,
+		tiene_diferencia_dev_gir_ax = tiene_diferencia_dev_gir
+		WHERE compromiso_ax = 0 AND devengado_ax = 0 AND girado_ax = 0 AND tiene_estado_vf = 0`)
+
+	_, _ = db.Exec("ALTER TABLE gastos_mensuales ADD COLUMN grupo_estado TEXT NOT NULL DEFAULT 'AX'")
+	_, _ = db.Exec("CREATE INDEX IF NOT EXISTS idx_gm_lookup_est ON gastos_mensuales(ano_eje, grupo_estado, mes, rubro, tipo_recurso, categoria, fase)")
+	_, _ = db.Exec("CREATE INDEX IF NOT EXISTS idx_lam_est_reg ON libro_auxiliar_movimientos(ano_eje, est_registro)")
 
 	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN prod_pry TEXT NOT NULL DEFAULT ''")
 	_, _ = db.Exec("ALTER TABLE operaciones_detalle ADD COLUMN fecha_aprobacion TEXT NOT NULL DEFAULT ''")
@@ -496,6 +602,16 @@ func (db *DB) migrar() error {
 	`
 	if _, err := db.Exec(seedReglas); err != nil {
 		return fmt.Errorf("error al sembrar reglas de distribucion: %w", err)
+	}
+
+	// Sembrado de equivalencia inicial Cuentas Corrientes BN (SIAFMIB) <-> Cuentas SIAF (Rubros 08 y 09)
+	seedMapaEEE := `
+	INSERT OR IGNORE INTO eee_cuentas_mapa (numero_cuenta_bn, nombre_cuenta_bn, rubro, tipo_recurso_bn, cuenta_siaf_bn, cuenta_siaf_cut, tipo_recurso_cut) VALUES
+	('00521042133', 'MUNI.DIST.PUNCHANA (Impuestos Municipales)', '08', '0', '2010-001-043', '2021-001-066', '7'),
+	('00521049537', 'MUNI.DIST.PUNCHANA-RDR', '09', '0', '2014-001-051', '2022-001-067', '7');
+	`
+	if _, err := db.Exec(seedMapaEEE); err != nil {
+		return fmt.Errorf("error al sembrar mapa de cuentas EEE BN: %w", err)
 	}
 
 	return nil
@@ -572,6 +688,10 @@ func (db *DB) migrarClaveUnicaIngresos() error {
 	if columnas["cta"] {
 		colCta = "COALESCE(cta, '')"
 	}
+	colGrupoEst := "'AX'"
+	if columnas["grupo_estado"] {
+		colGrupoEst = "COALESCE(NULLIF(grupo_estado, ''), 'AX')"
+	}
 
 	tx, err := db.Begin()
 	if err != nil {
@@ -605,6 +725,7 @@ func (db *DB) migrarClaveUnicaIngresos() error {
 		ano_cta TEXT NOT NULL DEFAULT '',
 		bnc TEXT NOT NULL DEFAULT '',
 		cta TEXT NOT NULL DEFAULT '',
+		grupo_estado TEXT NOT NULL DEFAULT 'AX',
 		fecha_registro DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
 
@@ -614,7 +735,7 @@ func (db *DB) migrarClaveUnicaIngresos() error {
 		porcentaje_corriente, porcentaje_capital, porcentaje_deuda,
 		monto_corriente, monto_capital, monto_deuda,
 		es_ajuste_manual, nombre_cuenta, esta_embargado, es_proyectado,
-		fuente, ano_cta, bnc, cta, fecha_registro
+		fuente, ano_cta, bnc, cta, grupo_estado, fecha_registro
 	)
 	SELECT
 		id, ano_eje, mes, tipo_ingreso, rubro, tipo_recurso, recurso_mef, origen,
@@ -622,7 +743,7 @@ func (db *DB) migrarClaveUnicaIngresos() error {
 		porcentaje_corriente, porcentaje_capital, %s,
 		monto_corriente, monto_capital, %s,
 		es_ajuste_manual, %s, %s, %s,
-		%s, %s, %s, %s, fecha_registro
+		%s, %s, %s, %s, %s, fecha_registro
 	FROM ingresos_municipales;
 
 	DROP TABLE ingresos_municipales;
@@ -632,7 +753,8 @@ func (db *DB) migrarClaveUnicaIngresos() error {
 	CREATE INDEX IF NOT EXISTS idx_ingresos_rb_tr ON ingresos_municipales(rubro, tipo_recurso);
 	CREATE INDEX IF NOT EXISTS idx_ingresos_fuente ON ingresos_municipales(fuente, ano_eje, mes);
 	CREATE INDEX IF NOT EXISTS idx_ingresos_lookup ON ingresos_municipales(ano_eje, mes, rubro, tipo_recurso, fuente);
-	`, colPctDeuda, colMontoDeuda, colNombreCuenta, colEstaEmbargado, colEsProyectado, colFuente, colAnoCta, colBnc, colCta)
+	CREATE INDEX IF NOT EXISTS idx_ingresos_grupo_est ON ingresos_municipales(ano_eje, grupo_estado);
+	`, colPctDeuda, colMontoDeuda, colNombreCuenta, colEstaEmbargado, colEsProyectado, colFuente, colAnoCta, colBnc, colCta, colGrupoEst)
 
 	if _, err := tx.Exec(migSQL); err != nil {
 		return err

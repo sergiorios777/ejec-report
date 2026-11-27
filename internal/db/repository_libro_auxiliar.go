@@ -53,13 +53,18 @@ func insertarMovimientosLibroTx(ctx context.Context, tx *sql.Tx, movs []*libroau
 			esSC = 1
 		}
 
+		estRegNorm := strings.ToUpper(strings.TrimSpace(m.EstRegistro))
+		if estRegNorm == "" {
+			estRegNorm = "A"
+		}
+
 		_, err := stmtMov.ExecContext(ctx,
 			m.Fuente, m.TipoMovimiento, m.AnoEje, m.Mes, m.FechaDocB,
 			m.Expediente, m.Fase, m.Secuencia, m.Correlativo, m.TipoOperacion, m.TipoGiro,
 			m.Rubro, m.TipoRecurso, m.Clasificador, m.Generica,
 			m.AnoCta, m.Bnc, m.Cta, m.CuentaSIAF,
 			m.CodDocB, m.NumDocB, m.RUCProveedor, m.NombreBeneficiario, m.Detalle,
-			m.Monto, m.EstRegistro, m.EstadoEnvio, esSB, esSC,
+			m.Monto, estRegNorm, m.EstadoEnvio, esSB, esSC,
 		)
 		if err != nil {
 			return fmt.Errorf("error insertando movimiento en libro auxiliar (exp %s): %w", m.Expediente, err)
@@ -338,6 +343,15 @@ func (r *Repository) ObtenerReporteLibroAuxiliar(ctx context.Context, f libroaux
 		likeDet := "%" + det + "%"
 		baseArgs = append(baseArgs, likeDet, likeDet, likeDet, likeDet, likeDet)
 		filtroPartes = append(filtroPartes, fmt.Sprintf("Detalle: '%s'", det))
+	}
+
+	switch strings.ToUpper(strings.TrimSpace(f.AlcanceEstado)) {
+	case "AX", "SOLO_AX":
+		baseWhereClauses = append(baseWhereClauses, "UPPER(COALESCE(NULLIF(TRIM(est_registro), ''), 'A')) IN ('A', 'X')")
+		filtroPartes = append(filtroPartes, "Estado SIAF: Solo Aprobados (A y X)")
+	case "VFB", "INMINENTES":
+		baseWhereClauses = append(baseWhereClauses, "UPPER(TRIM(est_registro)) IN ('V', 'F', 'B')")
+		filtroPartes = append(filtroPartes, "Estado SIAF: Solo en trámite (V, F, B)")
 	}
 
 	// Regla contable del Libro Auxiliar:

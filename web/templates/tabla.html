@@ -86,7 +86,7 @@
                     <td class="text-center">
                         <button type="button" 
                                 class="btn-link-expediente" 
-                                hx-get="/expediente/detalle?exp={{.Expediente}}&rubro={{.Rubro}}&tr={{.TipoRecurso}}" 
+                                hx-get="/expediente/detalle?exp={{.Expediente}}&rubro={{.Rubro}}&tr={{.TipoRecurso}}&estadoEnvio={{$.Filtro.EstadoEnvio}}" 
                                 hx-target="#modal-detalle-contenido" 
                                 onclick="abrirModalDetalle()" 
                                 title="Ver detalle de clasificadores y metas para Rubro {{.Rubro}} (TR {{.TipoRecurso}})">

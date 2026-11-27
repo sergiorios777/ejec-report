@@ -8,21 +8,29 @@ import (
 
 // OperacionSIAF representa el registro consolidado por Expediente, Rubro, TR y Genérica
 type OperacionSIAF struct {
-	AnoEje                 string  `json:"anoEje"`
-	Expediente             string  `json:"expediente"`
-	Rubro                  string  `json:"rubro"`
-	TipoRecurso            string  `json:"tipoRecurso"`
-	Generica               string  `json:"generica"`
-	Compromiso             float64 `json:"compromiso"`
-	Devengado              float64 `json:"devengado"`
-	Girado                 float64 `json:"girado"`
-	Pagado                 float64 `json:"pagado"`
-	SaldoCompDev           float64 `json:"saldoCompDev"` // Compromiso - Devengado
-	SaldoDevGir            float64 `json:"saldoDevGir"`  // Devengado - Girado
-	TieneDiferenciaCompDev bool    `json:"tieneDiferenciaCompDev"`
-	TieneDiferenciaDevGir  bool    `json:"tieneDiferenciaDevGir"`
-	TieneEstadoV           bool    `json:"tieneEstadoV"`
-	EstadoVF               string  `json:"estadoVF"` // "V", "F", o "V/F"
+	AnoEje                   string  `json:"anoEje"`
+	Expediente               string  `json:"expediente"`
+	Rubro                    string  `json:"rubro"`
+	TipoRecurso              string  `json:"tipoRecurso"`
+	Generica                 string  `json:"generica"`
+	Compromiso               float64 `json:"compromiso"`
+	Devengado                float64 `json:"devengado"`
+	Girado                   float64 `json:"girado"`
+	Pagado                   float64 `json:"pagado"`
+	SaldoCompDev             float64 `json:"saldoCompDev"` // Compromiso - Devengado
+	SaldoDevGir              float64 `json:"saldoDevGir"`  // Devengado - Girado
+	TieneDiferenciaCompDev   bool    `json:"tieneDiferenciaCompDev"`
+	TieneDiferenciaDevGir    bool    `json:"tieneDiferenciaDevGir"`
+	CompromisoAX             float64 `json:"compromisoAX"`
+	DevengadoAX              float64 `json:"devengadoAX"`
+	GiradoAX                 float64 `json:"giradoAX"`
+	PagadoAX                 float64 `json:"pagadoAX"`
+	SaldoCompDevAX           float64 `json:"saldoCompDevAX"`
+	SaldoDevGirAX            float64 `json:"saldoDevGirAX"`
+	TieneDiferenciaCompDevAX bool    `json:"tieneDiferenciaCompDevAX"`
+	TieneDiferenciaDevGirAX  bool    `json:"tieneDiferenciaDevGirAX"`
+	TieneEstadoV             bool    `json:"tieneEstadoV"`
+	EstadoVF                 string  `json:"estadoVF"` // "V", "F", o "V/F"
 }
 
 // FiltroConsulta define los criterios para filtrar los resultados en memoria y base de datos
@@ -31,7 +39,7 @@ type FiltroConsulta struct {
 	TipoRecurso      string `json:"tipoRecurso"`
 	Generica         string `json:"generica"`
 	TipoSaldo        string `json:"tipoSaldo"`   // "todos", "c_gt_d", "d_gt_g", "ambos", "con_diferencia"
-	EstadoEnvio      string `json:"estadoEnvio"` // "todos", "con_v", "sin_v"
+	EstadoEnvio      string `json:"estadoEnvio"` // "todos" (A,X,V,F), "solo_ax" (Solo Aprobados A y X), "con_v", "sin_v"
 	Busqueda         string `json:"busqueda"`    // texto para buscar expediente o genérica
 	Proveedor        string `json:"proveedor"`   // RUC o Nombre del proveedor
 	Clasificador     string `json:"clasificador"` // Clasificador de gasto (ej. 2.3.2.9.1.1)
@@ -126,43 +134,52 @@ type GastoMensualItem struct {
 	Rubro       string  `json:"rubro"`
 	TipoRecurso string  `json:"tipoRecurso"`
 	Generica    string  `json:"generica"`
-	Categoria   string  `json:"categoria"` // "corriente", "capital", "deuda"
-	Fase        string  `json:"fase"`      // "C", "D", "G", "P"
+	Categoria   string  `json:"categoria"`   // "corriente", "capital", "deuda"
+	Fase        string  `json:"fase"`        // "C", "D", "G", "P"
 	Monto       float64 `json:"monto"`
+	GrupoEstado string  `json:"grupoEstado"` // "AX" (Aprobado A/X) o "VF" (En trámite V/F)
 }
 
 // DetalleOperacionSIAF representa el registro desglosado por Expediente, Clasificador y Meta (Sec. Func.)
 type DetalleOperacionSIAF struct {
-	AnoEje                 string  `json:"anoEje"`
-	Expediente             string  `json:"expediente"`
-	Rubro                  string  `json:"rubro"`
-	TipoRecurso            string  `json:"tipoRecurso"`
-	Generica               string  `json:"generica"`
-	Clasificador           string  `json:"clasificador"`
-	SecFunc                string  `json:"secFunc"`
-	Certificado            int     `json:"certificado"`
-	SecuenciaCert          int     `json:"secuenciaCert"` // Secuencia del Compromiso Anual (Columna 49 Formato A)
-	TipoOperacion          string  `json:"tipoOperacion"` // Tipo de Operación (Columna 6 Formato A, ej. "N")
-	RUCProveedor           string  `json:"rucProveedor"`  // RUC / Identificación del Proveedor (Columna 30)
-	NombreProveedor        string  `json:"nombreProveedor"` // Razón Social / Nombre del Proveedor (Columna 31)
-	ProdPry                string  `json:"prodPry"`         // Producto / Proyecto (Columna 53 Formato A)
-	FechaAprobacion        string  `json:"fechaAprobacion"` // Fecha Aprobación en formato YYYY-MM-DD (Columna 44)
-	CodDocC                string  `json:"codDocC"`
-	NumDocC                string  `json:"numDocC"`
-	CodDocD                string  `json:"codDocD"`
-	NumDocD                string  `json:"numDocD"`
-	FechaC                 string  `json:"fechaC"`
-	FechaD                 string  `json:"fechaD"`
-	FechaG                 string  `json:"fechaG"`
-	FechaMasReciente       string  `json:"fechaMasReciente"`
-	Monto                  float64 `json:"monto"` // Total comprometido por clasificador/meta
-	Compromiso             float64 `json:"compromiso"`
-	Devengado              float64 `json:"devengado"`
-	Girado                 float64 `json:"girado"`
-	SaldoCompDev           float64 `json:"saldoCompDev"`
-	SaldoDevGir            float64 `json:"saldoDevGir"`
-	TieneDiferenciaCompDev bool    `json:"tieneDiferenciaCompDev"`
-	TieneDiferenciaDevGir  bool    `json:"tieneDiferenciaDevGir"`
+	AnoEje                   string  `json:"anoEje"`
+	Expediente               string  `json:"expediente"`
+	Rubro                    string  `json:"rubro"`
+	TipoRecurso              string  `json:"tipoRecurso"`
+	Generica                 string  `json:"generica"`
+	Clasificador             string  `json:"clasificador"`
+	SecFunc                  string  `json:"secFunc"`
+	Certificado              int     `json:"certificado"`
+	SecuenciaCert            int     `json:"secuenciaCert"` // Secuencia del Compromiso Anual (Columna 49 Formato A)
+	TipoOperacion            string  `json:"tipoOperacion"` // Tipo de Operación (Columna 6 Formato A, ej. "N")
+	RUCProveedor             string  `json:"rucProveedor"`  // RUC / Identificación del Proveedor (Columna 30)
+	NombreProveedor          string  `json:"nombreProveedor"` // Razón Social / Nombre del Proveedor (Columna 31)
+	ProdPry                  string  `json:"prodPry"`         // Producto / Proyecto (Columna 53 Formato A)
+	FechaAprobacion          string  `json:"fechaAprobacion"` // Fecha Aprobación en formato YYYY-MM-DD (Columna 44)
+	CodDocC                  string  `json:"codDocC"`
+	NumDocC                  string  `json:"numDocC"`
+	CodDocD                  string  `json:"codDocD"`
+	NumDocD                  string  `json:"numDocD"`
+	FechaC                   string  `json:"fechaC"`
+	FechaD                   string  `json:"fechaD"`
+	FechaG                   string  `json:"fechaG"`
+	FechaMasReciente         string  `json:"fechaMasReciente"`
+	Monto                    float64 `json:"monto"` // Total comprometido por clasificador/meta
+	Compromiso               float64 `json:"compromiso"`
+	Devengado                float64 `json:"devengado"`
+	Girado                   float64 `json:"girado"`
+	SaldoCompDev             float64 `json:"saldoCompDev"`
+	SaldoDevGir              float64 `json:"saldoDevGir"`
+	TieneDiferenciaCompDev   bool    `json:"tieneDiferenciaCompDev"`
+	TieneDiferenciaDevGir    bool    `json:"tieneDiferenciaDevGir"`
+	CompromisoAX             float64 `json:"compromisoAX"`
+	DevengadoAX              float64 `json:"devengadoAX"`
+	GiradoAX                 float64 `json:"giradoAX"`
+	SaldoCompDevAX           float64 `json:"saldoCompDevAX"`
+	SaldoDevGirAX            float64 `json:"saldoDevGirAX"`
+	TieneDiferenciaCompDevAX bool    `json:"tieneDiferenciaCompDevAX"`
+	TieneDiferenciaDevGirAX  bool    `json:"tieneDiferenciaDevGirAX"`
+	TieneEstadoVF            bool    `json:"tieneEstadoVF"`
 }
 
 // DetalleExpedienteResponse contiene los ítems y totales de la vista modal para un expediente
@@ -192,6 +209,7 @@ type ItemResumenEjecutivo struct {
 // ResumenEjecutivoResponse contiene los registros agrupados y los totales globales del reporte ejecutivo
 type ResumenEjecutivoResponse struct {
 	NombreArchivo     string                  `json:"nombreArchivo"`
+	EstadoEnvio       string                  `json:"estadoEnvio"`
 	TotalCompromiso   float64                 `json:"totalCompromiso"`
 	TotalDevengado    float64                 `json:"totalDevengado"`
 	TotalGirado       float64                 `json:"totalGirado"`

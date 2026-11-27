@@ -1,0 +1,159 @@
+<div>
+    <!-- Controles de configuración de la vista previa -->
+    <form id="form-preview-migrar-bncut"
+          hx-get="/ingresos/migrar-bn-cut"
+          hx-target="#modal-migrar-bncut-contenido"
+          hx-trigger="change"
+          style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 0.85rem;">
+        <div style="display: grid; grid-template-columns: 130px 1fr; gap: 0.85rem; align-items: end;">
+            <div>
+                <label for="migrar-ano" style="font-weight: 700; font-size: 0.78rem; color: #334155; margin-bottom: 0.25rem; display: block;">Año Fiscal</label>
+                <select id="migrar-ano" name="anoEje" style="margin: 0; height: 2.2rem; padding: 0.2rem 0.6rem; font-size: 0.85rem; font-weight: 700;">
+                    {{range $a := .AnosDisponibles}}
+                    <option value="{{$a}}" {{if eq $a $.AnoEje}}selected{{end}}>{{$a}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div>
+                <label for="migrar-modo" style="font-weight: 700; font-size: 0.78rem; color: #0f766e; margin-bottom: 0.25rem; display: block;">Criterio de Consolidación (Rubros 08 y 09 → TR 7)</label>
+                <select id="migrar-modo" name="modoMigracion" style="margin: 0; height: 2.2rem; padding: 0.2rem 0.6rem; font-size: 0.84rem; font-weight: 600; border-color: #99f6e4;">
+                    <option value="consolidado_sin_yg" {{if eq .Modo "consolidado_sin_yg"}}selected{{end}}>
+                        Consolidado Real: EEE BN (Otros + Interés) + CUT Depósitos Directos (sin duplicar YG) + CUT Interés
+                    </option>
+                    <option value="eee_bn_y_cut_intereses" {{if eq .Modo "eee_bn_y_cut_intereses"}}selected{{end}}>
+                        EEE BN (Otros + Interés) + Solo Intereses de Techos CUT
+                    </option>
+                    <option value="solo_techos_cut" {{if eq .Modo "solo_techos_cut"}}selected{{end}}>
+                        Solo Techos Financieros CUT (Asignación + Intereses)
+                    </option>
+                </select>
+            </div>
+        </div>
+        <div style="margin-top: 0.6rem; padding-top: 0.5rem; border-top: 1px dashed #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; font-size: 0.78rem; color: #475569;">
+            <span>
+                🔄 Destino: <strong>Fuente Propia (Modelo / MEF)</strong> · Conversión automática a <strong>TR 7</strong> · Hasta <strong>4 filas/mes</strong> (<code>BN-A</code>, <code>BN-I</code>, <code>CUT-A</code>, <code>CUT-I</code>).
+            </span>
+            <label style="display: inline-flex; align-items: center; gap: 0.35rem; margin: 0; cursor: pointer; font-weight: 600; color: #334155;">
+                <input type="checkbox" name="incluirCeros" value="1" {{if .IncluirCeros}}checked{{end}} style="margin: 0; width: 0.95rem; height: 0.95rem;">
+                Incluir filas en S/. 0.00 (4 filas fijas/mes)
+            </label>
+        </div>
+    </form>
+
+    {{if not .TieneDatosParaMigrar}}
+    <div style="background: #fffbeb; border: 1px solid #fde68a; color: #92400e; padding: 1.25rem; border-radius: 8px; text-align: center; margin-bottom: 1rem;">
+        <strong style="display: block; font-size: 0.95rem; margin-bottom: 0.35rem;">⚠️ No se encontraron movimientos cargados para el año {{.AnoEje}}</strong>
+        <span style="font-size: 0.84rem;">
+            Carga previamente los archivos de <strong>Estados Bancarios Electrónicos BN</strong> y/o <strong>Techos Financieros CUT</strong> (Rubros 08 y 09) en el módulo de <a href="/carga" style="color: #b45309; font-weight: 700;">Carga de Archivos</a> o <a href="/libro-auxiliar" style="color: #b45309; font-weight: 700;">Libro Auxiliar</a>.
+        </span>
+    </div>
+    {{else}}
+    <!-- KPIs de Vista Previa -->
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 0.6rem; margin-bottom: 0.85rem;">
+        <div style="background: #ffffff; border: 1px solid #cbd5e1; border-left: 4px solid #0f766e; border-radius: 7px; padding: 0.55rem 0.75rem;">
+            <div style="font-size: 0.7rem; text-transform: uppercase; font-weight: 700; color: #64748b;">Total Consolidado (TR 7)</div>
+            <div style="font-size: 1.05rem; font-weight: 800; color: #0f172a;">S/. {{formatoMoneda .TotalGeneralTR7}}</div>
+            <small style="font-size: 0.72rem; color: #475569;"><strong>{{.RegistrosNuevosInsertar}}</strong> filas nuevas (RB 08: {{.MesesConDatos08}}m · RB 09: {{.MesesConDatos09}}m)</small>
+        </div>
+        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-left: 4px solid #1d4ed8; border-radius: 7px; padding: 0.55rem 0.75rem;">
+            <div style="font-size: 0.7rem; text-transform: uppercase; font-weight: 700; color: #64748b;">Origen BN (EEE → TR 7)</div>
+            <div style="font-size: 0.92rem; font-weight: 800; color: #1e3a8a;">A: S/. {{formatoMoneda .TotalBNAsignacion}}</div>
+            <small style="font-size: 0.72rem; color: #b45309; font-weight: 700;">I (Interés): S/. {{formatoMoneda .TotalBNInteres}}</small>
+        </div>
+        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-left: 4px solid #047857; border-radius: 7px; padding: 0.55rem 0.75rem;">
+            <div style="font-size: 0.7rem; text-transform: uppercase; font-weight: 700; color: #64748b;">Origen CUT (Techos TR 7)</div>
+            <div style="font-size: 0.92rem; font-weight: 800; color: #065f46;">A: S/. {{formatoMoneda .TotalCUTAsignacion}}</div>
+            <small style="font-size: 0.72rem; color: #b45309; font-weight: 700;">I (Interés): S/. {{formatoMoneda .TotalCUTInteres}}</small>
+        </div>
+        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-left: 4px solid #7c3aed; border-radius: 7px; padding: 0.55rem 0.75rem;">
+            <div style="font-size: 0.7rem; text-transform: uppercase; font-weight: 700; color: #64748b;">Control Flujo de Caja</div>
+            <div style="font-size: 0.82rem; font-weight: 700; color: #334155;">YG excluidos: S/. {{formatoMoneda .TotalYGExcluido}}</div>
+            <small style="font-size: 0.71rem; color: #475569;">Reemplaza <strong>{{.RegistrosExistentesBorrar}}</strong> (A/I) · Preserva <strong>{{.SaldosBalancePreservados}}</strong> Saldo(s) S</small>
+        </div>
+    </div>
+
+    <!-- Tabla de Vista Previa Mensual -->
+    <div class="table-container" style="max-height: 290px; overflow-y: auto; margin-bottom: 0.85rem;">
+        <table style="font-size: 0.78rem;">
+            <thead>
+                <tr>
+                    <th style="padding: 0.45rem 0.6rem;">Rubro</th>
+                    <th style="padding: 0.45rem 0.6rem;">Mes</th>
+                    <th class="text-right" style="padding: 0.45rem 0.6rem; color: #1d4ed8;">BN Otros (A)</th>
+                    <th class="text-right" style="padding: 0.45rem 0.6rem; color: #b45309;">BN Interés (I)</th>
+                    <th class="text-right" style="padding: 0.45rem 0.6rem; color: #047857;">CUT Otros (A)</th>
+                    <th class="text-right" style="padding: 0.45rem 0.6rem; color: #b45309;">CUT Interés (I)</th>
+                    <th class="text-right" style="padding: 0.45rem 0.6rem; color: #64748b;" title="Traslados YG desde BN hacia CUT excluidos para no duplicar ingresos">YG Excluido</th>
+                    <th class="text-right" style="padding: 0.45rem 0.6rem;">Total Mes (TR 7)</th>
+                    <th class="text-center" style="padding: 0.45rem 0.5rem;">Filas</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{range .Filas}}
+                <tr>
+                    <td style="padding: 0.38rem 0.6rem; font-weight: 700; color: #0284c7;">RB {{.Rubro}} → TR 7</td>
+                    <td style="padding: 0.38rem 0.6rem; font-weight: 600;">{{.Mes}} - {{.NombreMes}}</td>
+                    <td class="text-right" style="padding: 0.38rem 0.6rem; {{if gtZero .MontoBNAsignacion}}font-weight: 600; color: #0f172a;{{else}}color: #cbd5e1;{{end}}">
+                        {{formatoMoneda .MontoBNAsignacion}}
+                    </td>
+                    <td class="text-right" style="padding: 0.38rem 0.6rem; {{if gtZero .MontoBNInteres}}font-weight: 600; color: #b45309;{{else}}color: #cbd5e1;{{end}}">
+                        {{formatoMoneda .MontoBNInteres}}
+                    </td>
+                    <td class="text-right" style="padding: 0.38rem 0.6rem; {{if gtZero .MontoCUTAsignacion}}font-weight: 600; color: #047857;{{else}}color: #cbd5e1;{{end}}">
+                        {{formatoMoneda .MontoCUTAsignacion}}
+                    </td>
+                    <td class="text-right" style="padding: 0.38rem 0.6rem; {{if gtZero .MontoCUTInteres}}font-weight: 600; color: #b45309;{{else}}color: #cbd5e1;{{end}}">
+                        {{formatoMoneda .MontoCUTInteres}}
+                    </td>
+                    <td class="text-right" style="padding: 0.38rem 0.6rem; color: #64748b; font-size: 0.74rem;">
+                        {{if gtZero .RefTrasladosYGExcluidos}}-{{formatoMoneda .RefTrasladosYGExcluidos}}{{else}}0.00{{end}}
+                    </td>
+                    <td class="text-right" style="padding: 0.38rem 0.6rem; font-weight: 800; color: #0f172a; background: #f8fafc;">
+                        S/. {{formatoMoneda .TotalMesTR7}}
+                    </td>
+                    <td class="text-center" style="padding: 0.38rem 0.5rem;">
+                        <span style="background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; border-radius: 999px; padding: 0.08rem 0.45rem; font-size: 0.72rem; font-weight: 700;">{{.FilasAGenerar}}</span>
+                    </td>
+                </tr>
+                {{end}}
+            </tbody>
+            <tfoot>
+                <tr style="background: #f1f5f9; font-weight: 800; border-top: 2px solid #94a3b8;">
+                    <td colspan="2" style="padding: 0.45rem 0.6rem; color: #0f172a;">TOTAL A MIGRAR ({{.AnoEje}})</td>
+                    <td class="text-right" style="padding: 0.45rem 0.6rem; color: #1e3a8a;">{{formatoMoneda .TotalBNAsignacion}}</td>
+                    <td class="text-right" style="padding: 0.45rem 0.6rem; color: #b45309;">{{formatoMoneda .TotalBNInteres}}</td>
+                    <td class="text-right" style="padding: 0.45rem 0.6rem; color: #065f46;">{{formatoMoneda .TotalCUTAsignacion}}</td>
+                    <td class="text-right" style="padding: 0.45rem 0.6rem; color: #b45309;">{{formatoMoneda .TotalCUTInteres}}</td>
+                    <td class="text-right" style="padding: 0.45rem 0.6rem; color: #64748b;">-{{formatoMoneda .TotalYGExcluido}}</td>
+                    <td class="text-right" style="padding: 0.45rem 0.6rem; color: #0f766e;">S/. {{formatoMoneda .TotalGeneralTR7}}</td>
+                    <td class="text-center" style="padding: 0.45rem 0.5rem;">{{.RegistrosNuevosInsertar}}</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+    {{end}}
+
+    <!-- Acciones del Modal -->
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+        <small style="color: #64748b; font-size: 0.76rem;">
+            🔒 Los Saldos de Balance (<code>S</code>), otros TR (ej. <code>TR 3</code>) y meses futuros sin movimientos cargados no se modifican.
+        </small>
+        <div style="display: flex; gap: 0.5rem; align-items: center;">
+            <button type="button" class="btn-shutdown" style="margin: 0;" onclick="cerrarModalMigrarBNCUT()">Cancelar</button>
+            {{if .TieneDatosParaMigrar}}
+            <form hx-post="/ingresos/migrar-bn-cut"
+                  hx-target="#mensaje-recalculo"
+                  hx-swap="innerHTML"
+                  style="margin: 0;">
+                <input type="hidden" name="anoEje" value="{{.AnoEje}}">
+                <input type="hidden" name="modoMigracion" value="{{.Modo}}">
+                <input type="hidden" name="incluirCeros" value="{{if .IncluirCeros}}1{{else}}0{{end}}">
+                <button type="submit"
+                        style="background: #0f766e; color: #ffffff; border: 1px solid #0d9488; margin: 0; font-size: 0.84rem; font-weight: 700; padding: 0.45rem 1.1rem; border-radius: 6px; cursor: pointer;">
+                    ⚡ Reemplazar y Migrar ({{.RegistrosNuevosInsertar}} registros)
+                </button>
+            </form>
+            {{end}}
+        </div>
+    </div>
+</div>

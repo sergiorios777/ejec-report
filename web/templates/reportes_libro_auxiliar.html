@@ -125,6 +125,15 @@
                             </div>
 
                             <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #059669; margin-bottom: 0.25rem;">Estado SIAF (Est. Registro):</label>
+                                <select name="alcanceEstado" id="filtro-alcance-libro-rep" style="font-size: 0.85rem; font-weight: 600; margin: 0;">
+                                    <option value="" selected>Incluir en trámite (A, X, V, F, B)</option>
+                                    <option value="AX">✔ Solo Aprobados (A y X)</option>
+                                    <option value="VFB">⏳ Solo en trámite (V, F, B)</option>
+                                </select>
+                            </div>
+
+                            <div>
                                 <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Modo de Visualización:</label>
                                 <select name="modo" id="filtro-modo" style="font-size: 0.85rem; margin: 0;">
                                     <option value="detallado" selected>Detallado por clasificador</option>

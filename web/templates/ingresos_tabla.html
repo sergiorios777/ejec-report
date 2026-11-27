@@ -90,6 +90,11 @@
                             🔒 Embargado
                         </span>
                     {{end}}
+                    {{if eq .GrupoEstado "VF"}}
+                        <span style="background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; font-size: 0.68rem; font-weight: 700; padding: 0.05rem 0.35rem; border-radius: 4px; display: inline-block; margin-top: 0.15rem;" title="Registro en estado de verificación SIAF ('V' o 'F')">
+                            ⏳ Est. V/F
+                        </span>
+                    {{end}}
                 </td>
                 <td class="text-right" style="font-weight: 800; color: #0f172a;">
                     S/. {{formatoMoneda .MontoAcreditado}}

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"io"
@@ -130,6 +131,7 @@ func (s *Server) RegistrarRutas(mux *http.ServeMux) error {
 	mux.HandleFunc("/ingresos/eliminar", s.handleIngresosEliminar)
 	mux.HandleFunc("/ingresos/reglas", s.handleIngresosReglas)
 	mux.HandleFunc("/ingresos/recalcular", s.handleIngresosRecalcular)
+	mux.HandleFunc("/ingresos/migrar-bn-cut", s.handleIngresosMigrarBNCUT)
 	mux.HandleFunc("/ingresos/exportar", s.handleIngresosExportar)
 
 	// Endpoints del Módulo de Certificados
@@ -164,6 +166,14 @@ func (s *Server) RegistrarRutas(mux *http.ServeMux) error {
 	mux.HandleFunc("/libro-auxiliar/auditoria/girados-cut/tabla", s.handleLibroAuxiliarAuditoriaGiradosTabla)
 	mux.HandleFunc("/libro-auxiliar/auditoria/girados-cut/exportar/excel", s.handleLibroAuxiliarAuditoriaGiradosExcel)
 	mux.HandleFunc("/libro-auxiliar/auditoria/girados-cut/exportar/pdf", s.handleLibroAuxiliarAuditoriaGiradosPDF)
+	mux.HandleFunc("/libro-auxiliar/auditoria/eee-bn/upload", s.handleLibroAuxiliarEEEBNUpload)
+	mux.HandleFunc("/libro-auxiliar/auditoria/eee-bn/eliminar", s.handleLibroAuxiliarEEEBNEliminar)
+	mux.HandleFunc("/libro-auxiliar/auditoria/eee-bn/tabla", s.handleLibroAuxiliarAuditoriaEEETabla)
+	mux.HandleFunc("/libro-auxiliar/auditoria/eee-bn/exportar/excel", s.handleLibroAuxiliarAuditoriaEEEExcel)
+	mux.HandleFunc("/libro-auxiliar/auditoria/eee-bn/exportar/pdf", s.handleLibroAuxiliarAuditoriaEEEPDF)
+	mux.HandleFunc("/libro-auxiliar/auditoria/flujo-bn-cut/tabla", s.handleLibroAuxiliarFlujoIntegradoTabla)
+	mux.HandleFunc("/libro-auxiliar/auditoria/flujo-bn-cut/exportar/excel", s.handleLibroAuxiliarFlujoIntegradoExcel)
+	mux.HandleFunc("/libro-auxiliar/auditoria/flujo-bn-cut/exportar/pdf", s.handleLibroAuxiliarFlujoIntegradoPDF)
 
 	// Endpoints del Módulo de Presupuesto MEF
 	mux.HandleFunc("/presupuesto", s.handlePresupuestoIndex)
@@ -413,13 +423,14 @@ func (s *Server) handleDetalleExpediente(w http.ResponseWriter, r *http.Request)
 	}
 	rubro := strings.TrimSpace(r.URL.Query().Get("rubro"))
 	tr := strings.TrimSpace(r.URL.Query().Get("tr"))
+	estadoEnvio := strings.TrimSpace(r.URL.Query().Get("estadoEnvio"))
 
 	if s.repo == nil {
 		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
 		return
 	}
 
-	detalle, err := s.repo.ConsultarDetalleExpediente(r.Context(), exp, rubro, tr)
+	detalle, err := s.repo.ConsultarDetalleExpediente(r.Context(), exp, rubro, tr, estadoEnvio)
 	if err != nil {
 		log.Printf("[SERVER ERROR] Error al consultar detalle de expediente %s (RB:%s, TR:%s): %v", exp, rubro, tr, err)
 		http.Error(w, "Error al consultar detalle del expediente: "+err.Error(), http.StatusInternalServerError)
@@ -445,7 +456,8 @@ func (s *Server) handleResumenEjecutivo(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	resumen, err := s.repo.ConsultarResumenEjecutivo(r.Context())
+	estadoEnvio := strings.TrimSpace(r.URL.Query().Get("estadoEnvio"))
+	resumen, err := s.repo.ConsultarResumenEjecutivo(r.Context(), estadoEnvio)
 	if err != nil {
 		log.Printf("[DB ERROR] Error consultando resumen ejecutivo: %v", err)
 		http.Error(w, "Error consultando resumen ejecutivo: "+err.Error(), http.StatusInternalServerError)
@@ -471,7 +483,8 @@ func (s *Server) handleExportResumenExcel(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	resumen, err := s.repo.ConsultarResumenEjecutivo(r.Context())
+	estadoEnvio := strings.TrimSpace(r.URL.Query().Get("estadoEnvio"))
+	resumen, err := s.repo.ConsultarResumenEjecutivo(r.Context(), estadoEnvio)
 	if err != nil {
 		http.Error(w, "Error consultando datos para exportar: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -608,14 +621,37 @@ func (s *Server) handleReportesCascadaIndex(w http.ResponseWriter, r *http.Reque
 	if err != nil {
 		log.Printf("[DB ERROR] Error obteniendo filtros para reporte en cascada: %v", err)
 	}
+
+	var programas, prodProys, actObras interface{}
+	tienePresupuesto := false
+	relacionesJSON := "[]"
+	if opcionesPpto, errP := s.repo.ObtenerOpcionesFiltrosPresupuesto(ctx, anoSeleccionado); errP == nil && opcionesPpto != nil {
+		programas = opcionesPpto.Programas
+		prodProys = opcionesPpto.ProductosProyectos
+		actObras = opcionesPpto.ActividadesObras
+		tienePresupuesto = len(opcionesPpto.Programas) > 0 || len(opcionesPpto.ProductosProyectos) > 0 || len(opcionesPpto.ActividadesObras) > 0
+	} else if errP != nil {
+		log.Printf("[DB ERROR] Error obteniendo opciones presupuestales para cascada: %v", errP)
+	}
+	if rels, errR := s.repo.ObtenerRelacionesCadenaPresupuesto(ctx, anoSeleccionado); errR == nil && len(rels) > 0 {
+		if b, errJ := json.Marshal(rels); errJ == nil {
+			relacionesJSON = string(b)
+		}
+	}
+
 	data := map[string]interface{}{
-		"ModuloActivo":    "reportes",
-		"Anos":            anos,
-		"AnoActual":       anoActual,
-		"AnoSeleccionado": anoSeleccionado,
-		"Rubros":          rubros,
-		"SecFuncs":        secFuncs,
-		"Genericas":       genericas,
+		"ModuloActivo":       "reportes",
+		"Anos":               anos,
+		"AnoActual":          anoActual,
+		"AnoSeleccionado":    anoSeleccionado,
+		"Rubros":             rubros,
+		"SecFuncs":           secFuncs,
+		"Genericas":          genericas,
+		"Programas":          programas,
+		"ProductosProyectos": prodProys,
+		"ActividadesObras":   actObras,
+		"TienePresupuesto":   tienePresupuesto,
+		"RelacionesCadena":   template.JS(relacionesJSON),
 	}
 	if err := s.tmpl.ExecuteTemplate(w, "reportes_cascada.html", data); err != nil {
 		log.Printf("[RENDER ERROR] Error renderizando reportes_cascada.html: %v", err)

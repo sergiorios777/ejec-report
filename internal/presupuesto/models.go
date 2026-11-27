@@ -179,8 +179,16 @@ type TotalesPresupuesto struct {
 
 // OpcionCatalogo representa un par código-descripción para los selectores de filtros
 type OpcionCatalogo struct {
-	Codigo      string
-	Descripcion string
+	Codigo      string `json:"codigo"`
+	Descripcion string `json:"descripcion"`
+}
+
+// RelacionCadenaProgramatica representa una tupla única de cadena programática vinculada a una Secuencia Funcional
+type RelacionCadenaProgramatica struct {
+	CodPrograma string `json:"programa"`
+	CodProdProy string `json:"prodProy"`
+	CodActObra  string `json:"actObra"`
+	SecFunc     string `json:"secFunc"`
 }
 
 // OpcionesFiltrosPresupuesto contiene las listas disponibles para los filtros en cascada

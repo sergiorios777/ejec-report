@@ -1,0 +1,9 @@
+C:\dev_surb\ejec-report\apuntes\formatos_ingerir\cut_girados_07A_02_2026.xls
+C:\dev_surb\ejec-report\apuntes\formatos_ingerir\EEE_IM_0521_042133.xls
+C:\dev_surb\ejec-report\apuntes\formatos_ingerir\EEE_RDR_0521_049537.xls
+C:\dev_surb\ejec-report\apuntes\formatos_ingerir\FORMATO_A.xlsx
+C:\dev_surb\ejec-report\apuntes\formatos_ingerir\FORMATO_B.xlsx
+C:\dev_surb\ejec-report\apuntes\formatos_ingerir\PCA_Certificaciones_Compromiso_2026.csv
+C:\dev_surb\ejec-report\apuntes\formatos_ingerir\reporte_techos_financieros_cut.xls
+C:\dev_surb\ejec-report\apuntes\formatos_ingerir\reporte_total_girados_cut.xls
+C:\dev_surb\ejec-report\apuntes\formatos_ingerir\ReporteGasto.xls

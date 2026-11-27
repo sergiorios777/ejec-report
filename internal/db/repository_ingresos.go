@@ -26,6 +26,7 @@ func (r *Repository) GuardarOReemplazarIngresos(ctx context.Context, items []*in
 		SELECT id FROM ingresos_municipales
 		WHERE ano_eje = ? AND mes = ? AND rubro = ? AND tipo_recurso = ? AND recurso_mef = ?
 		  AND tipo_ingreso = ? AND origen = ? AND fuente = ? AND ano_cta = ? AND bnc = ? AND cta = ?
+		  AND COALESCE(NULLIF(grupo_estado, ''), 'AX') = ?
 		  AND ABS(porcentaje_corriente - ?) < 0.001
 		  AND ABS(porcentaje_capital - ?) < 0.001
 		  AND ABS(porcentaje_deuda - ?) < 0.001
@@ -44,8 +45,8 @@ func (r *Repository) GuardarOReemplazarIngresos(ctx context.Context, items []*in
 			porcentaje_corriente, porcentaje_capital, porcentaje_deuda,
 			monto_corriente, monto_capital, monto_deuda,
 			es_ajuste_manual, nombre_cuenta, esta_embargado, es_proyectado,
-			fuente, ano_cta, bnc, cta
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			fuente, ano_cta, bnc, cta, grupo_estado
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`)
 	if err != nil {
 		return 0, fmt.Errorf("error preparando sentencia de inserción de ingresos: %w", err)
@@ -102,6 +103,10 @@ func (r *Repository) GuardarOReemplazarIngresos(ctx context.Context, items []*in
 		if fuente == "" {
 			fuente = "propia"
 		}
+		grupoEst := strings.ToUpper(strings.TrimSpace(it.GrupoEstado))
+		if grupoEst != "VF" {
+			grupoEst = "AX"
+		}
 
 		if it.AnoCta != "" || it.Bnc != "" || it.Cta != "" {
 			_, _ = stmtCuenta.ExecContext(ctx, it.AnoCta, it.Bnc, it.Cta, it.Origen, it.NombreCuenta)
@@ -110,7 +115,7 @@ func (r *Repository) GuardarOReemplazarIngresos(ctx context.Context, items []*in
 		var matchID int64
 		rowsMatch, err := stmtFind.QueryContext(ctx,
 			it.AnoEje, it.Mes, it.Rubro, it.TipoRecurso, it.RecursoMEF,
-			it.TipoIngreso, it.Origen, fuente, it.AnoCta, it.Bnc, it.Cta,
+			it.TipoIngreso, it.Origen, fuente, it.AnoCta, it.Bnc, it.Cta, grupoEst,
 			it.PorcentajeCorriente, it.PorcentajeCapital, it.PorcentajeDeuda, it.NombreCuenta,
 		)
 		if err == nil {
@@ -150,7 +155,7 @@ func (r *Repository) GuardarOReemplazarIngresos(ctx context.Context, items []*in
 			it.PorcentajeCorriente, it.PorcentajeCapital, it.PorcentajeDeuda,
 			it.MontoCorriente, it.MontoCapital, it.MontoDeuda,
 			esAjuste, it.NombreCuenta, estaEmbargado, esProy,
-			fuente, it.AnoCta, it.Bnc, it.Cta,
+			fuente, it.AnoCta, it.Bnc, it.Cta, grupoEst,
 		)
 		if err != nil {
 			return 0, fmt.Errorf("error insertando ingreso (Año %s, Mes %d, RB %s, Rec %s, TR %s): %w", it.AnoEje, it.Mes, it.Rubro, it.RecursoMEF, it.TipoRecurso, err)
@@ -277,6 +282,9 @@ func (r *Repository) RecalcularDistribucionIngresos(ctx context.Context, f ingre
 		whereClauses = append(whereClauses, "fuente = ?")
 		args = append(args, f.Fuente)
 	}
+	if strings.EqualFold(strings.TrimSpace(f.AlcanceEstado), "solo_ax") {
+		whereClauses = append(whereClauses, "COALESCE(NULLIF(grupo_estado, ''), 'AX') = 'AX'")
+	}
 	if f.EstaEmbargado == "si" || f.EstaEmbargado == "1" || f.EstaEmbargado == "true" {
 		whereClauses = append(whereClauses, "esta_embargado = 1")
 	} else if f.EstaEmbargado == "no" || f.EstaEmbargado == "0" || f.EstaEmbargado == "false" {
@@ -396,10 +404,17 @@ func (r *Repository) ConsultarMatrizIngresos(ctx context.Context, anoEje string,
 	if len(fuenteOpt) > 0 {
 		fuente = strings.TrimSpace(fuenteOpt[0])
 	}
+	alcanceEstado := "todos"
+	if len(fuenteOpt) > 1 && strings.TrimSpace(fuenteOpt[1]) != "" {
+		alcanceEstado = strings.ToLower(strings.TrimSpace(fuenteOpt[1]))
+	}
 
 	if fuente != "" && fuente != "todos" {
 		where += " AND i.fuente = ?"
 		args = append(args, fuente)
+	}
+	if alcanceEstado == "solo_ax" {
+		where += " AND COALESCE(NULLIF(i.grupo_estado, ''), 'AX') = 'AX'"
 	}
 
 	if anoEje != "" && anoEje != "todos" {
@@ -453,9 +468,10 @@ func (r *Repository) ConsultarMatrizIngresos(ctx context.Context, anoEje string,
 	defer rows.Close()
 
 	resp := &ingresos.MatrizIngresosResponse{
-		AnoEje: anoEje,
-		Fuente: fuente,
-		Filas:  make([]*ingresos.FilaMatriz, 0),
+		AnoEje:        anoEje,
+		Fuente:        fuente,
+		AlcanceEstado: alcanceEstado,
+		Filas:         make([]*ingresos.FilaMatriz, 0),
 	}
 
 	for rows.Next() {
@@ -509,12 +525,19 @@ func (r *Repository) ConsultarDatosGrafico(ctx context.Context, anoEje, rubro, t
 	if len(fuenteOpt) > 0 {
 		fuente = strings.TrimSpace(fuenteOpt[0])
 	}
+	alcanceEstado := "todos"
+	if len(fuenteOpt) > 1 && strings.TrimSpace(fuenteOpt[1]) != "" {
+		alcanceEstado = strings.ToLower(strings.TrimSpace(fuenteOpt[1]))
+	}
 
 	where := "WHERE ano_eje = ? AND rubro = ? AND tipo_recurso = ?"
 	args := []interface{}{anoEje, rubro, tipoRecurso}
 	if fuente != "" && fuente != "todos" {
 		where += " AND fuente = ?"
 		args = append(args, fuente)
+	}
+	if alcanceEstado == "solo_ax" {
+		where += " AND COALESCE(NULLIF(grupo_estado, ''), 'AX') = 'AX'"
 	}
 
 	query := `
@@ -547,13 +570,14 @@ func (r *Repository) ConsultarDatosGrafico(ctx context.Context, anoEje, rubro, t
 	}
 
 	return &ingresos.DatosGraficoResponse{
-		AnoEje:      anoEje,
-		Fuente:      fuente,
-		Rubro:       rubro,
-		TipoRecurso: tipoRecurso,
-		Etiquetas:   []string{"Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Set", "Oct", "Nov", "Dic"},
-		Valores:     valores,
-		Total:       math.Round(total*100) / 100,
+		AnoEje:        anoEje,
+		Fuente:        fuente,
+		AlcanceEstado: alcanceEstado,
+		Rubro:         rubro,
+		TipoRecurso:   tipoRecurso,
+		Etiquetas:     []string{"Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Set", "Oct", "Nov", "Dic"},
+		Valores:       valores,
+		Total:         math.Round(total*100) / 100,
 	}, nil
 }
 
@@ -589,6 +613,9 @@ func (r *Repository) ConsultarIngresosPaginados(ctx context.Context, f ingresos.
 	if f.Fuente != "" && f.Fuente != "todos" {
 		whereClauses = append(whereClauses, "fuente = ?")
 		args = append(args, f.Fuente)
+	}
+	if strings.EqualFold(strings.TrimSpace(f.AlcanceEstado), "solo_ax") {
+		whereClauses = append(whereClauses, "COALESCE(NULLIF(grupo_estado, ''), 'AX') = 'AX'")
 	}
 	if f.EstaEmbargado == "si" || f.EstaEmbargado == "1" || f.EstaEmbargado == "true" {
 		whereClauses = append(whereClauses, "esta_embargado = 1")
@@ -668,7 +695,7 @@ func (r *Repository) ConsultarIngresosPaginados(ctx context.Context, f ingresos.
 			porcentaje_corriente, porcentaje_capital, porcentaje_deuda,
 			monto_corriente, monto_capital, monto_deuda,
 			es_ajuste_manual, nombre_cuenta, esta_embargado, es_proyectado,
-			fuente, ano_cta, bnc, cta, fecha_registro
+			fuente, ano_cta, bnc, cta, COALESCE(NULLIF(grupo_estado, ''), 'AX'), fecha_registro
 		FROM ingresos_municipales
 	` + whereSQL + " ORDER BY CAST(ano_eje AS INTEGER) DESC, mes DESC, rubro ASC, tipo_recurso ASC LIMIT ? OFFSET ?"
 
@@ -691,7 +718,7 @@ func (r *Repository) ConsultarIngresosPaginados(ctx context.Context, f ingresos.
 			&it.PorcentajeCorriente, &it.PorcentajeCapital, &it.PorcentajeDeuda,
 			&it.MontoCorriente, &it.MontoCapital, &it.MontoDeuda,
 			&esAjuste, &it.NombreCuenta, &estaEmbargado, &esProy,
-			&it.Fuente, &it.AnoCta, &it.Bnc, &it.Cta, &it.FechaRegistro,
+			&it.Fuente, &it.AnoCta, &it.Bnc, &it.Cta, &it.GrupoEstado, &it.FechaRegistro,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("error escaneando fila de ingreso: %w", err)
@@ -732,7 +759,7 @@ func (r *Repository) ObtenerIngresoPorID(ctx context.Context, id int64) (*ingres
 			porcentaje_corriente, porcentaje_capital, porcentaje_deuda,
 			monto_corriente, monto_capital, monto_deuda,
 			es_ajuste_manual, nombre_cuenta, esta_embargado, es_proyectado,
-			fuente, ano_cta, bnc, cta, fecha_registro
+			fuente, ano_cta, bnc, cta, COALESCE(NULLIF(grupo_estado, ''), 'AX'), fecha_registro
 		FROM ingresos_municipales WHERE id = ?
 	`, id)
 
@@ -746,7 +773,7 @@ func (r *Repository) ObtenerIngresoPorID(ctx context.Context, id int64) (*ingres
 		&it.PorcentajeCorriente, &it.PorcentajeCapital, &it.PorcentajeDeuda,
 		&it.MontoCorriente, &it.MontoCapital, &it.MontoDeuda,
 		&esAjuste, &it.NombreCuenta, &estaEmbargado, &esProy,
-		&it.Fuente, &it.AnoCta, &it.Bnc, &it.Cta, &it.FechaRegistro,
+		&it.Fuente, &it.AnoCta, &it.Bnc, &it.Cta, &it.GrupoEstado, &it.FechaRegistro,
 	)
 	if err != nil {
 		return nil, err
@@ -926,6 +953,9 @@ func (r *Repository) ConsultarIngresosParaExportar(ctx context.Context, f ingres
 		whereClauses = append(whereClauses, "fuente = ?")
 		args = append(args, f.Fuente)
 	}
+	if strings.EqualFold(strings.TrimSpace(f.AlcanceEstado), "solo_ax") {
+		whereClauses = append(whereClauses, "COALESCE(NULLIF(grupo_estado, ''), 'AX') = 'AX'")
+	}
 	if f.EstaEmbargado == "si" || f.EstaEmbargado == "1" || f.EstaEmbargado == "true" {
 		whereClauses = append(whereClauses, "esta_embargado = 1")
 	} else if f.EstaEmbargado == "no" || f.EstaEmbargado == "0" || f.EstaEmbargado == "false" {
@@ -956,7 +986,7 @@ func (r *Repository) ConsultarIngresosParaExportar(ctx context.Context, f ingres
 			porcentaje_corriente, porcentaje_capital, porcentaje_deuda,
 			monto_corriente, monto_capital, monto_deuda,
 			es_ajuste_manual, nombre_cuenta, esta_embargado, es_proyectado,
-			fuente, ano_cta, bnc, cta, fecha_registro
+			fuente, ano_cta, bnc, cta, COALESCE(NULLIF(grupo_estado, ''), 'AX'), fecha_registro
 		FROM ingresos_municipales
 	` + whereSQL + " ORDER BY CAST(ano_eje AS INTEGER) DESC, mes ASC, rubro ASC, tipo_recurso ASC"
 
@@ -978,7 +1008,7 @@ func (r *Repository) ConsultarIngresosParaExportar(ctx context.Context, f ingres
 			&it.PorcentajeCorriente, &it.PorcentajeCapital, &it.PorcentajeDeuda,
 			&it.MontoCorriente, &it.MontoCapital, &it.MontoDeuda,
 			&esAjuste, &it.NombreCuenta, &estaEmbargado, &esProy,
-			&it.Fuente, &it.AnoCta, &it.Bnc, &it.Cta, &it.FechaRegistro,
+			&it.Fuente, &it.AnoCta, &it.Bnc, &it.Cta, &it.GrupoEstado, &it.FechaRegistro,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("error escaneando fila de ingreso para exportar: %w", err)

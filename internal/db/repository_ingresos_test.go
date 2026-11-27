@@ -526,3 +526,161 @@ func TestMultiplesIngresosMismoRubroTRYMes(t *testing.T) {
 		t.Errorf("TotalCapital = %.2f; esperaba 48193.55", pag.TotalCapital)
 	}
 }
+
+func TestMigracionIngresosBNCUTConsolidadoYReemplazoSeguro(t *testing.T) {
+	dbConn, repo := setupTestDB(t)
+	defer dbConn.Close()
+
+	ctx := context.Background()
+
+	// Configurar una regla personalizada para RB 09 TR 7 (80% Corriente, 20% Capital) para validar cálculo de distribución
+	if err := repo.GuardarReglaDistribucion(ctx, &ingresos.ReglaDistribucion{
+		Rubro:               "09",
+		TipoRecurso:         "7",
+		PorcentajeCorriente: 80.0,
+		PorcentajeCapital:   20.0,
+		PorcentajeDeuda:     0.0,
+		Descripcion:         "RDR 80/20",
+	}); err != nil {
+		t.Fatalf("GuardarReglaDistribucion falló: %v", err)
+	}
+
+	// 1. Sembrar movimientos EEE BN (incluyendo SALDO INICIAL, recaudación, intereses acreedores y cheques YG 1-a-1 y combinados)
+	_, err := dbConn.ExecContext(ctx, `
+		INSERT INTO eee_movimientos_bn (
+			ano_eje, mes, dia, fecha, numero_cuenta_bn, nombre_cuenta_bn, rubro, tipo_recurso, cuenta_siaf,
+			transaccion, codificacion, cargo, abono, saldo, es_saldo_inicial
+		) VALUES
+		('2026', 1, 1,  '2026-01-01', '00521042133', 'MUNI IM',  '08', '0', '2010-001-043', 'SALDO INICIAL',              '',         0,     0,        28000.00, 1),
+		('2026', 1, 10, '2026-01-10', '00521042133', 'MUNI IM',  '08', '0', '2010-001-043', 'ENTREGA EFECTIVO',           'EE 0529',  0,     50000.00, 78000.00, 0),
+		('2026', 1, 15, '2026-01-15', '00521042133', 'MUNI IM',  '08', '0', '2010-001-043', 'CHEQUES PAGADORES',          '80760001', 40000, 0,        38000.00, 0),
+		('2026', 2, 18, '2026-02-18', '00521042133', 'MUNI IM',  '08', '0', '2010-001-043', 'NOTAS DE ABONO',             'VA 3116',  0,     60000.00, 98000.00, 0),
+		('2026', 2, 18, '2026-02-18', '00521042133', 'MUNI IM',  '08', '0', '2010-001-043', 'CHEQUES PAGADORES',          '80760002', 27700, 0,        70300.00, 0),
+		('2026', 2, 18, '2026-02-18', '00521042133', 'MUNI IM',  '08', '0', '2010-001-043', 'CHEQUES PAGADORES',          '80760003', 9500,  0,        60800.00, 0),
+		('2026', 9, 10, '2026-09-10', '00521049537', 'MUNI RDR', '09', '0', '2014-001-051', 'ENTREGA EFECTIVO',           'EE 0529',  0,     30000.00, 30000.00, 0),
+		('2026', 9, 30, '2026-09-30', '00521049537', 'MUNI RDR', '09', '0', '2014-001-051', 'INTERESES ACREEDORES',       'INT/ABO.', 0,     12.50,    30012.50, 0),
+		('2026', 9, 12, '2026-09-12', '00521049537', 'MUNI RDR', '09', '0', '2014-001-051', 'CHEQUES PAGADORES',          '80770001', 20000, 0,        10012.50, 0)
+	`)
+	if err != nil {
+		t.Fatalf("error sembrando eee_movimientos_bn: %v", err)
+	}
+
+	// 2. Sembrar Techos Financieros CUT (mezclando traslados YG 1-a-1, YG combinados 27700+9500=37200, depósitos directos CUT e intereses CUT)
+	_, err = dbConn.ExecContext(ctx, `
+		INSERT INTO cut_techos_financieros (
+			ano_eje, mes, dia, fecha, rubro, tipo_recurso, concepto, monto
+		) VALUES
+		('2026', 1, 16, '2026-01-16', '08', '7', 'ASIGNACION', 40000.00), -- YG 1-a-1 desde BN (debe excluirse)
+		('2026', 1, 31, '2026-01-31', '08', '7', 'INTERESES',  150.25),   -- Interés CUT RB 08
+		('2026', 2, 19, '2026-02-19', '08', '7', 'ASIGNACION', 37200.00), -- YG combinado (27700+9500, debe excluirse)
+		('2026', 2, 25, '2026-02-25', '08', '7', 'ASIGNACION', 8500.00),  -- Depósito directo en CUT (debe conservarse)
+		('2026', 2, 28, '2026-02-28', '08', '7', 'INTERESES',  95.10),    -- Interés CUT RB 08
+		('2026', 9, 13, '2026-09-13', '09', '7', 'ASIGNACION', 20000.00), -- YG 1-a-1 desde BN (debe excluirse)
+		('2026', 9, 28, '2026-09-28', '09', '7', 'ASIGNACION', 12000.00), -- Depósito directo en CUT RB 09 (debe conservarse)
+		('2026', 9, 30, '2026-09-30', '09', '7', 'INTERESES',  300.00)    -- Interés CUT RB 09
+	`)
+	if err != nil {
+		t.Fatalf("error sembrando cut_techos_financieros: %v", err)
+	}
+
+	// 3. Sembrar registros preexistentes en ingresos_municipales para validar qué se reemplaza y qué se preserva
+	preexistentes := []*ingresos.IngresoItem{
+		// Debe reemplazarse (Enero RB 08 TR 7 Tipo A en fuente propia)
+		{AnoEje: "2026", Mes: 1, TipoIngreso: "A", Rubro: "08", TipoRecurso: "7", Origen: "CUT", Fuente: "propia", MontoAcreditado: 40000.00, MontoCorriente: 40000.00, PorcentajeCorriente: 100},
+		// Debe reemplazarse también si antes estaba en TR 0 manual (Enero RB 08 TR 0 Tipo A en fuente propia)
+		{AnoEje: "2026", Mes: 1, TipoIngreso: "A", Rubro: "08", TipoRecurso: "0", Origen: "BN", Fuente: "propia", MontoAcreditado: 9999.00, MontoCorriente: 9999.00, PorcentajeCorriente: 100},
+		// DEBE PRESERVARSE: Saldo de Balance ('S') en Enero RB 08 TR 7
+		{AnoEje: "2026", Mes: 1, TipoIngreso: "S", Rubro: "08", TipoRecurso: "7", Origen: "CUT", Fuente: "propia", MontoAcreditado: 24071.04, MontoCorriente: 24071.04, PorcentajeCorriente: 100},
+		// DEBE PRESERVARSE: Otro Tipo de Recurso (TR 3 Tragamonedas) en Enero RB 08
+		{AnoEje: "2026", Mes: 1, TipoIngreso: "A", Rubro: "08", TipoRecurso: "3", Origen: "CUT", Fuente: "propia", MontoAcreditado: 3500.00, MontoCorriente: 3500.00, PorcentajeCorriente: 100},
+		// DEBE PRESERVARSE: Proyección en Diciembre (Mes 12 sin datos en EEE/CUT)
+		{AnoEje: "2026", Mes: 12, TipoIngreso: "A", Rubro: "08", TipoRecurso: "7", Origen: "CUT", Fuente: "propia", EsProyectado: true, MontoAcreditado: 15000.00, MontoCorriente: 15000.00, PorcentajeCorriente: 100},
+		// DEBE PRESERVARSE: Fuente Formato B en Enero RB 08
+		{AnoEje: "2026", Mes: 1, TipoIngreso: "A", Rubro: "08", TipoRecurso: "7", Origen: "BN", Fuente: "formato_b", MontoAcreditado: 49500.00, MontoCorriente: 49500.00, PorcentajeCorriente: 100},
+	}
+	for _, p := range preexistentes {
+		if err := repo.GuardarIngresoManual(ctx, p); err != nil {
+			t.Fatalf("error sembrando preexistente: %v", err)
+		}
+	}
+
+	// 4. Ejecutar migración en modo por defecto (consolidado_sin_yg, sin filas en 0.00)
+	res, err := repo.EjecutarMigracionIngresosBNCUT(ctx, "2026", ingresos.ModoMigracionConsolidadoSinYG, false)
+	if err != nil {
+		t.Fatalf("EjecutarMigracionIngresosBNCUT falló: %v", err)
+	}
+
+	if res.RegistrosEliminados != 2 {
+		t.Errorf("RegistrosEliminados = %d; esperaba 2", res.RegistrosEliminados)
+	}
+	// Mes 1 RB 08: BN-A (50000), CUT-I (150.25) -> 2 filas
+	// Mes 2 RB 08: BN-A (60000), CUT-A (8500), CUT-I (95.10) -> 3 filas
+	// Mes 9 RB 09: BN-A (30000), BN-I (12.50), CUT-A (12000), CUT-I (300.00) -> las 4 filas completas!
+	// Total insertados = 2 + 3 + 4 = 9
+	if res.RegistrosInsertados != 9 {
+		t.Errorf("RegistrosInsertados = %d; esperaba 9", res.RegistrosInsertados)
+	}
+
+	// YG excluidos: 40000 + 37200 + 20000 = 97200.00
+	if res.Preview.TotalYGExcluido != 97200.00 {
+		t.Errorf("TotalYGExcluido = %.2f; esperaba 97200.00", res.Preview.TotalYGExcluido)
+	}
+
+	// Total General TR 7 migrado: (50000+150.25) + (60000+8500+95.10) + (30000+12.50+12000+300) = 161057.85
+	if res.Preview.TotalGeneralTR7 != 161057.85 {
+		t.Errorf("TotalGeneralTR7 = %.2f; esperaba 161057.85", res.Preview.TotalGeneralTR7)
+	}
+
+	// 5. Verificar las 4 filas diferenciadas en Septiembre para RB 09 (todas en TR 7 y distribución 80/20 aplicada)
+	pagSep09, err := repo.ConsultarIngresosPaginados(ctx, ingresos.FiltroIngresos{
+		AnoEje: "2026",
+		Mes:    9,
+		Rubro:  "09",
+		Fuente: "propia",
+	})
+	if err != nil {
+		t.Fatalf("ConsultarIngresosPaginados Sep 09 falló: %v", err)
+	}
+	if len(pagSep09.Items) != 4 {
+		t.Fatalf("esperaba las 4 filas diferenciadas (BN-A, BN-I, CUT-A, CUT-I) en Sep RB 09, obtuvo %d", len(pagSep09.Items))
+	}
+	for _, it := range pagSep09.Items {
+		if it.TipoRecurso != "7" {
+			t.Errorf("esperaba transformación a TR '7', obtuvo %q", it.TipoRecurso)
+		}
+		if it.PorcentajeCorriente != 80.0 || it.PorcentajeCapital != 20.0 {
+			t.Errorf("regla 80/20 no aplicada en RB 09: %+v", it)
+		}
+	}
+	// Total RB 09 Sep = 42312.50 -> 80% Cte = 33850.00, 20% Cap = 8462.50
+	if pagSep09.TotalAcreditado != 42312.50 || pagSep09.TotalCorriente != 33850.00 || pagSep09.TotalCapital != 8462.50 {
+		t.Errorf("totales Sep 09 inesperados: Acred=%.2f Cte=%.2f Cap=%.2f", pagSep09.TotalAcreditado, pagSep09.TotalCorriente, pagSep09.TotalCapital)
+	}
+
+	// 6. Verificar preservación intacta de Saldo de Balance ('S'), TR '3', proyección Mes 12 y Formato B
+	pagSaldoS, _ := repo.ConsultarIngresosPaginados(ctx, ingresos.FiltroIngresos{AnoEje: "2026", Rubro: "08", TipoIngreso: "S", Fuente: "propia"})
+	if len(pagSaldoS.Items) != 1 || pagSaldoS.TotalAcreditado != 24071.04 {
+		t.Errorf("Saldo de Balance 'S' fue alterado: %+v", pagSaldoS)
+	}
+	pagTR3, _ := repo.ConsultarIngresosPaginados(ctx, ingresos.FiltroIngresos{AnoEje: "2026", Rubro: "08", TipoRecurso: "3", Fuente: "propia"})
+	if len(pagTR3.Items) != 1 || pagTR3.TotalAcreditado != 3500.00 {
+		t.Errorf("TR 3 (Tragamonedas) fue alterado: %+v", pagTR3)
+	}
+	pagDic, _ := repo.ConsultarIngresosPaginados(ctx, ingresos.FiltroIngresos{AnoEje: "2026", Mes: 12, Rubro: "08", Fuente: "propia"})
+	if len(pagDic.Items) != 1 || !pagDic.Items[0].EsProyectado || pagDic.TotalAcreditado != 15000.00 {
+		t.Errorf("Proyección de Diciembre fue alterada: %+v", pagDic)
+	}
+	pagFB, _ := repo.ConsultarIngresosPaginados(ctx, ingresos.FiltroIngresos{AnoEje: "2026", Rubro: "08", Fuente: "formato_b"})
+	if len(pagFB.Items) != 1 || pagFB.TotalAcreditado != 49500.00 {
+		t.Errorf("Fuente formato_b fue alterada: %+v", pagFB)
+	}
+
+	// 7. Verificar modo incluirCeros = true (4 filas exactas por cada uno de los 3 meses activos = 12 filas)
+	resConCeros, err := repo.EjecutarMigracionIngresosBNCUT(ctx, "2026", ingresos.ModoMigracionConsolidadoSinYG, true)
+	if err != nil {
+		t.Fatalf("EjecutarMigracionIngresosBNCUT (incluirCeros=true) falló: %v", err)
+	}
+	if resConCeros.RegistrosInsertados != 12 {
+		t.Errorf("con incluirCeros=true esperaba 12 registros (4 x 3 meses), obtuvo %d", resConCeros.RegistrosInsertados)
+	}
+}

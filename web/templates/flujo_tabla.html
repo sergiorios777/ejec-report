@@ -15,7 +15,7 @@
     <div class="stat-card">
         <div class="label">Total Gastos ({{.FaseDescripcion}})</div>
         <div class="value" style="color: #475569;">S/ {{formatoMoneda .Gastos.TotalGeneral}}</div>
-        <small style="color: #64748b; font-size: 0.75rem;">Ejecución SIAF procesada</small>
+        <small style="color: #64748b; font-size: 0.75rem;">{{if .AlcanceDescripcion}}{{.AlcanceDescripcion}}{{else}}Ejecución SIAF procesada{{end}}</small>
     </div>
     <div class="stat-card">
         <div class="label">Flujo Acumulado Final (Mes {{.MesLimite}})</div>

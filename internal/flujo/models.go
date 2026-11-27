@@ -9,6 +9,7 @@ type FiltroFlujo struct {
 	Categoria     string `json:"categoria"`     // "todos", "corriente", "capital", "deuda"
 	FaseGasto     string `json:"faseGasto"`     // "G" (Girado, default) o "D" (Devengado)
 	FuenteIngreso string `json:"fuenteIngreso"` // "propia" (default) o "formato_b"
+	AlcanceEstado string `json:"alcanceEstado"` // "todos" (Prospectivo A,X,V,F) o "solo_ax" (Solo Aprobados A y X)
 }
 
 // FilaFlujo representa una línea de la tabla matricial
@@ -49,13 +50,15 @@ type AlertaFlujo struct {
 
 // MatrizFlujoResponse contiene la información completa para renderizar las 4 secciones
 type MatrizFlujoResponse struct {
-	AnoEje            string         `json:"anoEje"`
-	MesLimite         int            `json:"mesLimite"`
-	FaseGasto         string         `json:"faseGasto"` // "G" o "D"
-	FaseDescripcion   string         `json:"faseDescripcion"`
-	FuenteIngreso     string         `json:"fuenteIngreso"` // "propia" o "formato_b"
-	FuenteDescripcion string         `json:"fuenteDescripcion"`
-	LiquidezInicial   float64        `json:"liquidezInicial"` // Saldo de balance 'S' al inicio de año
+	AnoEje             string         `json:"anoEje"`
+	MesLimite          int            `json:"mesLimite"`
+	FaseGasto          string         `json:"faseGasto"` // "G" o "D"
+	FaseDescripcion    string         `json:"faseDescripcion"`
+	FuenteIngreso      string         `json:"fuenteIngreso"` // "propia" o "formato_b"
+	FuenteDescripcion  string         `json:"fuenteDescripcion"`
+	AlcanceEstado      string         `json:"alcanceEstado"` // "todos" o "solo_ax"
+	AlcanceDescripcion string         `json:"alcanceDescripcion"`
+	LiquidezInicial    float64        `json:"liquidezInicial"` // Saldo de balance 'S' al inicio de año
 	Ingresos          *BloqueFlujo   `json:"ingresos"`
 	Gastos            *BloqueFlujo   `json:"gastos"`
 	Saldos            *BloqueFlujo   `json:"saldos"`

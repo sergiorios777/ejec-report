@@ -62,8 +62,12 @@ func (r *Repository) GuardarResumen(ctx context.Context, resumen *parser.Resumen
 			ano_eje, expediente, rubro, tipo_recurso, generica,
 			compromiso, devengado, girado, pagado,
 			saldo_comp_dev, saldo_dev_gir,
-			tiene_diferencia_comp_dev, tiene_diferencia_dev_gir, tiene_estado_v, estado_vf
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			tiene_diferencia_comp_dev, tiene_diferencia_dev_gir,
+			compromiso_ax, devengado_ax, girado_ax, pagado_ax,
+			saldo_comp_dev_ax, saldo_dev_gir_ax,
+			tiene_diferencia_comp_dev_ax, tiene_diferencia_dev_gir_ax,
+			tiene_estado_v, estado_vf
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`)
 	if err != nil {
 		return fmt.Errorf("error preparando sentencia de inserción: %w", err)
@@ -79,6 +83,14 @@ func (r *Repository) GuardarResumen(ctx context.Context, resumen *parser.Resumen
 		if item.TieneDiferenciaDevGir {
 			dGir = 1
 		}
+		cDevAX := 0
+		if item.TieneDiferenciaCompDevAX {
+			cDevAX = 1
+		}
+		dGirAX := 0
+		if item.TieneDiferenciaDevGirAX {
+			dGirAX = 1
+		}
 		estV := 0
 		if item.TieneEstadoV {
 			estV = 1
@@ -88,7 +100,11 @@ func (r *Repository) GuardarResumen(ctx context.Context, resumen *parser.Resumen
 			item.AnoEje, item.Expediente, item.Rubro, item.TipoRecurso, item.Generica,
 			item.Compromiso, item.Devengado, item.Girado, item.Pagado,
 			item.SaldoCompDev, item.SaldoDevGir,
-			cDev, dGir, estV, item.EstadoVF,
+			cDev, dGir,
+			item.CompromisoAX, item.DevengadoAX, item.GiradoAX, item.PagadoAX,
+			item.SaldoCompDevAX, item.SaldoDevGirAX,
+			cDevAX, dGirAX,
+			estV, item.EstadoVF,
 		)
 		if err != nil {
 			return fmt.Errorf("error insertando operación (exp %s): %w", item.Expediente, err)
@@ -104,8 +120,11 @@ func (r *Repository) GuardarResumen(ctx context.Context, resumen *parser.Resumen
 			cod_doc_c, num_doc_c, cod_doc_d, num_doc_d, fecha_c, fecha_d, fecha_g, fecha_mas_reciente,
 			monto, compromiso, devengado, girado,
 			saldo_comp_dev, saldo_dev_gir,
-			tiene_diferencia_comp_dev, tiene_diferencia_dev_gir
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			tiene_diferencia_comp_dev, tiene_diferencia_dev_gir,
+			compromiso_ax, devengado_ax, girado_ax,
+			saldo_comp_dev_ax, saldo_dev_gir_ax,
+			tiene_diferencia_comp_dev_ax, tiene_diferencia_dev_gir_ax, tiene_estado_vf
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`)
 	if err != nil {
 		return fmt.Errorf("error preparando sentencia de inserción de detalle: %w", err)
@@ -121,6 +140,18 @@ func (r *Repository) GuardarResumen(ctx context.Context, resumen *parser.Resumen
 		if det.TieneDiferenciaDevGir {
 			dGir = 1
 		}
+		cDevAX := 0
+		if det.TieneDiferenciaCompDevAX {
+			cDevAX = 1
+		}
+		dGirAX := 0
+		if det.TieneDiferenciaDevGirAX {
+			dGirAX = 1
+		}
+		estVF := 0
+		if det.TieneEstadoVF {
+			estVF = 1
+		}
 
 		_, err := stmtDetalle.ExecContext(ctx,
 			det.AnoEje, det.Expediente, det.Rubro, det.TipoRecurso, det.Generica,
@@ -130,6 +161,9 @@ func (r *Repository) GuardarResumen(ctx context.Context, resumen *parser.Resumen
 			det.Monto, det.Compromiso, det.Devengado, det.Girado,
 			det.SaldoCompDev, det.SaldoDevGir,
 			cDev, dGir,
+			det.CompromisoAX, det.DevengadoAX, det.GiradoAX,
+			det.SaldoCompDevAX, det.SaldoDevGirAX,
+			cDevAX, dGirAX, estVF,
 		)
 		if err != nil {
 			return fmt.Errorf("error insertando detalle (exp %s, clasif %s, sec %s): %w", det.Expediente, det.Clasificador, det.SecFunc, err)
@@ -140,8 +174,8 @@ func (r *Repository) GuardarResumen(ctx context.Context, resumen *parser.Resumen
 	if len(resumen.GastosMensuales) > 0 {
 		stmtGM, err := tx.PrepareContext(ctx, `
 			INSERT INTO gastos_mensuales (
-				ano_eje, mes, rubro, tipo_recurso, generica, categoria, fase, monto
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+				ano_eje, mes, rubro, tipo_recurso, generica, categoria, fase, monto, grupo_estado
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`)
 		if err != nil {
 			return fmt.Errorf("error preparando sentencia de gastos mensuales: %w", err)
@@ -149,8 +183,12 @@ func (r *Repository) GuardarResumen(ctx context.Context, resumen *parser.Resumen
 		defer stmtGM.Close()
 
 		for _, gm := range resumen.GastosMensuales {
+			grupoEst := strings.ToUpper(strings.TrimSpace(gm.GrupoEstado))
+			if grupoEst != "VF" {
+				grupoEst = "AX"
+			}
 			_, err := stmtGM.ExecContext(ctx,
-				gm.AnoEje, gm.Mes, gm.Rubro, gm.TipoRecurso, gm.Generica, gm.Categoria, gm.Fase, gm.Monto,
+				gm.AnoEje, gm.Mes, gm.Rubro, gm.TipoRecurso, gm.Generica, gm.Categoria, gm.Fase, gm.Monto, grupoEst,
 			)
 			if err != nil {
 				return fmt.Errorf("error insertando gasto mensual (mes %d, rb %s, tr %s): %w", gm.Mes, gm.Rubro, gm.TipoRecurso, err)
@@ -321,25 +359,35 @@ func construirWhere(f parser.FiltroConsulta) (string, []interface{}) {
 		whereClauses = append(whereClauses, "generica = ?")
 		args = append(args, f.Generica)
 	}
+	soloAX := f.EstadoEnvio == "solo_ax"
 	if f.EstadoEnvio == "con_v" || f.EstadoEnvio == "con_vf" {
 		whereClauses = append(whereClauses, "tiene_estado_v = 1")
 	} else if f.EstadoEnvio == "sin_v" || f.EstadoEnvio == "sin_vf" {
 		whereClauses = append(whereClauses, "tiene_estado_v = 0")
+	} else if soloAX {
+		whereClauses = append(whereClauses, "NOT (tiene_estado_v = 1 AND ABS(compromiso_ax) < 0.0001 AND ABS(devengado_ax) < 0.0001 AND ABS(girado_ax) < 0.0001 AND ABS(pagado_ax) < 0.0001)")
 	}
 
 	busq := strings.TrimSpace(f.Busqueda)
 
 	// Regla de Expediente Integral en Saldos (Opción 2) y Búsqueda Integral (Opción 1)
+	colFlagCD := "tiene_diferencia_comp_dev"
+	colFlagDG := "tiene_diferencia_dev_gir"
+	if soloAX {
+		colFlagCD = "tiene_diferencia_comp_dev_ax"
+		colFlagDG = "tiene_diferencia_dev_gir_ax"
+	}
+
 	var saldoSubquery string
 	switch f.TipoSaldo {
 	case "c_gt_d":
-		saldoSubquery = "tiene_diferencia_comp_dev = 1"
+		saldoSubquery = colFlagCD + " = 1"
 	case "d_gt_g":
-		saldoSubquery = "tiene_diferencia_dev_gir = 1"
+		saldoSubquery = colFlagDG + " = 1"
 	case "ambos":
-		saldoSubquery = "tiene_diferencia_comp_dev = 1 AND tiene_diferencia_dev_gir = 1"
+		saldoSubquery = colFlagCD + " = 1 AND " + colFlagDG + " = 1"
 	case "con_diferencia":
-		saldoSubquery = "tiene_diferencia_comp_dev = 1 OR tiene_diferencia_dev_gir = 1"
+		saldoSubquery = colFlagCD + " = 1 OR " + colFlagDG + " = 1"
 	}
 
 	if saldoSubquery != "" {
@@ -425,15 +473,35 @@ func construirWhere(f parser.FiltroConsulta) (string, []interface{}) {
 	return " WHERE " + strings.Join(whereClauses, " AND "), args
 }
 
+func selectColsOperaciones(f parser.FiltroConsulta) (colsMonto, colsTotales string) {
+	if f.EstadoEnvio == "solo_ax" {
+		return `compromiso_ax, devengado_ax, girado_ax, pagado_ax,
+			saldo_comp_dev_ax, saldo_dev_gir_ax,
+			tiene_diferencia_comp_dev_ax, tiene_diferencia_dev_gir_ax`,
+			`COALESCE(SUM(compromiso_ax), 0),
+			COALESCE(SUM(devengado_ax), 0),
+			COALESCE(SUM(girado_ax), 0),
+			COALESCE(SUM(saldo_comp_dev_ax), 0),
+			COALESCE(SUM(saldo_dev_gir_ax), 0)`
+	}
+	return `compromiso, devengado, girado, pagado,
+			saldo_comp_dev, saldo_dev_gir,
+			tiene_diferencia_comp_dev, tiene_diferencia_dev_gir`,
+		`COALESCE(SUM(compromiso), 0),
+			COALESCE(SUM(devengado), 0),
+			COALESCE(SUM(girado), 0),
+			COALESCE(SUM(saldo_comp_dev), 0),
+			COALESCE(SUM(saldo_dev_gir), 0)`
+}
+
 // ConsultarOperaciones filtra todas las operaciones directamente en SQLite sin límite (para exportación completa a Excel)
 func (r *Repository) ConsultarOperaciones(ctx context.Context, f parser.FiltroConsulta) ([]*parser.OperacionSIAF, error) {
 	whereSQL, args := construirWhere(f)
+	colsMonto, _ := selectColsOperaciones(f)
 	query := `
 		SELECT 
 			ano_eje, expediente, rubro, tipo_recurso, generica,
-			compromiso, devengado, girado, pagado,
-			saldo_comp_dev, saldo_dev_gir,
-			tiene_diferencia_comp_dev, tiene_diferencia_dev_gir, tiene_estado_v, estado_vf
+			` + colsMonto + `, tiene_estado_v, estado_vf
 		FROM operaciones
 	` + whereSQL + " ORDER BY CAST(expediente AS INTEGER) ASC, expediente ASC, rubro ASC, generica ASC"
 
@@ -468,16 +536,13 @@ func (r *Repository) ConsultarOperaciones(ctx context.Context, f parser.FiltroCo
 // ConsultarOperacionesPaginadas calcula totales monetarios y retorna los registros de la página solicitada (máx 100)
 func (r *Repository) ConsultarOperacionesPaginadas(ctx context.Context, f parser.FiltroConsulta) (*parser.ResultadoConsulta, error) {
 	whereSQL, args := construirWhere(f)
+	colsMonto, colsTotales := selectColsOperaciones(f)
 
 	// 1. Calcular totales acumulados y conteo de registros que cumplen los filtros
 	totalsQuery := `
 		SELECT 
 			COUNT(*),
-			COALESCE(SUM(compromiso), 0),
-			COALESCE(SUM(devengado), 0),
-			COALESCE(SUM(girado), 0),
-			COALESCE(SUM(saldo_comp_dev), 0),
-			COALESCE(SUM(saldo_dev_gir), 0)
+			` + colsTotales + `
 		FROM operaciones
 	` + whereSQL
 
@@ -548,9 +613,7 @@ func (r *Repository) ConsultarOperacionesPaginadas(ctx context.Context, f parser
 	query := `
 		SELECT 
 			ano_eje, expediente, rubro, tipo_recurso, generica,
-			compromiso, devengado, girado, pagado,
-			saldo_comp_dev, saldo_dev_gir,
-			tiene_diferencia_comp_dev, tiene_diferencia_dev_gir, tiene_estado_v, estado_vf
+			` + colsMonto + `, tiene_estado_v, estado_vf
 		FROM operaciones
 	` + whereSQL + " ORDER BY CAST(expediente AS INTEGER) ASC, expediente ASC, rubro ASC, generica ASC LIMIT ? OFFSET ?"
 
@@ -589,8 +652,8 @@ func (r *Repository) ConsultarOperacionesPaginadas(ctx context.Context, f parser
 }
 
 // ConsultarDetalleExpediente retorna el desglose por Clasificador y Meta de un Expediente SIAF específico,
-// filtrado opcionalmente por Rubro y Tipo de Recurso (TR).
-func (r *Repository) ConsultarDetalleExpediente(ctx context.Context, expediente, rubro, tipoRecurso string) (*parser.DetalleExpedienteResponse, error) {
+// filtrado opcionalmente por Rubro, Tipo de Recurso (TR) y alcance de estado ("solo_ax").
+func (r *Repository) ConsultarDetalleExpediente(ctx context.Context, expediente, rubro, tipoRecurso string, estadoEnvioOpt ...string) (*parser.DetalleExpedienteResponse, error) {
 	where := "WHERE expediente = ?"
 	args := []interface{}{expediente}
 
@@ -603,12 +666,21 @@ func (r *Repository) ConsultarDetalleExpediente(ctx context.Context, expediente,
 		args = append(args, tipoRecurso)
 	}
 
+	soloAX := len(estadoEnvioOpt) > 0 && estadoEnvioOpt[0] == "solo_ax"
+	colsDet := `monto, compromiso, devengado, girado,
+			saldo_comp_dev, saldo_dev_gir,
+			tiene_diferencia_comp_dev, tiene_diferencia_dev_gir`
+	if soloAX {
+		where += " AND NOT (tiene_estado_vf = 1 AND ABS(compromiso_ax) < 0.0001 AND ABS(devengado_ax) < 0.0001 AND ABS(girado_ax) < 0.0001)"
+		colsDet = `compromiso_ax, compromiso_ax, devengado_ax, girado_ax,
+			saldo_comp_dev_ax, saldo_dev_gir_ax,
+			tiene_diferencia_comp_dev_ax, tiene_diferencia_dev_gir_ax`
+	}
+
 	query := `
 		SELECT 
 			ano_eje, expediente, rubro, tipo_recurso, generica,
-			clasificador, sec_func, monto, compromiso, devengado, girado,
-			saldo_comp_dev, saldo_dev_gir,
-			tiene_diferencia_comp_dev, tiene_diferencia_dev_gir
+			clasificador, sec_func, ` + colsDet + `
 		FROM operaciones_detalle
 		` + where + `
 		ORDER BY clasificador ASC, sec_func ASC
@@ -672,33 +744,47 @@ func (r *Repository) ConsultarDetalleExpediente(ctx context.Context, expediente,
 }
 
 // ConsultarResumenEjecutivo obtiene el resumen agregado por Año, Rubro, TR y Genérica
-func (r *Repository) ConsultarResumenEjecutivo(ctx context.Context) (*parser.ResumenEjecutivoResponse, error) {
+func (r *Repository) ConsultarResumenEjecutivo(ctx context.Context, estadoEnvioOpt ...string) (*parser.ResumenEjecutivoResponse, error) {
 	resp := &parser.ResumenEjecutivoResponse{
 		Items: make([]*parser.ItemResumenEjecutivo, 0),
+	}
+
+	soloAX := len(estadoEnvioOpt) > 0 && estadoEnvioOpt[0] == "solo_ax"
+	if soloAX {
+		resp.EstadoEnvio = "solo_ax"
+	} else {
+		resp.EstadoEnvio = "todos"
+	}
+	whereAX := ""
+	colC, colD, colG := "compromiso", "devengado", "girado"
+	if soloAX {
+		whereAX = "WHERE NOT (tiene_estado_v = 1 AND ABS(compromiso_ax) < 0.0001 AND ABS(devengado_ax) < 0.0001 AND ABS(girado_ax) < 0.0001 AND ABS(pagado_ax) < 0.0001)"
+		colC, colD, colG = "compromiso_ax", "devengado_ax", "girado_ax"
 	}
 
 	// Obtener nombre de archivo de metadatos
 	_ = r.db.QueryRowContext(ctx, "SELECT nombre_archivo FROM metadatos WHERE id = 1").Scan(&resp.NombreArchivo)
 
 	// Obtener total de expedientes únicos en toda la BD
-	_ = r.db.QueryRowContext(ctx, "SELECT COUNT(DISTINCT expediente) FROM operaciones").Scan(&resp.TotalExpedientes)
+	_ = r.db.QueryRowContext(ctx, "SELECT COUNT(DISTINCT expediente) FROM operaciones "+whereAX).Scan(&resp.TotalExpedientes)
 
-	query := `
+	query := fmt.Sprintf(`
 		SELECT 
 			ano_eje,
 			rubro,
 			tipo_recurso,
 			generica,
-			ROUND(SUM(compromiso), 2),
-			ROUND(SUM(devengado), 2),
-			ROUND(SUM(girado), 2),
-			ROUND(SUM(compromiso) - SUM(devengado), 2),
-			ROUND(SUM(devengado) - SUM(girado), 2),
+			ROUND(SUM(%s), 2),
+			ROUND(SUM(%s), 2),
+			ROUND(SUM(%s), 2),
+			ROUND(SUM(%s) - SUM(%s), 2),
+			ROUND(SUM(%s) - SUM(%s), 2),
 			COUNT(DISTINCT expediente)
 		FROM operaciones
+		%s
 		GROUP BY ano_eje, rubro, tipo_recurso, generica
 		ORDER BY ano_eje DESC, rubro ASC, tipo_recurso ASC, generica ASC;
-	`
+	`, colC, colD, colG, colC, colD, colD, colG, whereAX)
 
 	rows, err := r.db.QueryContext(ctx, query)
 	if err != nil {

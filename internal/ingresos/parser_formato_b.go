@@ -168,6 +168,7 @@ func ProcesarFilasFormatoB(
 		"est_registro":   32, // AG: Est\nRegistro
 		"mes_ctb":        37, // AL: Mes\nCtb
 		"monto_nacional": 41, // AP: Monto\nNacional
+		"estado_envio":   42, // AQ: Estado\nEnvío
 	}
 
 	// Confirmar o ajustar índices dinámicamente leyendo los encabezados de la fila 11
@@ -207,6 +208,8 @@ func ProcesarFilasFormatoB(
 			colIdx["mes_ctb"] = i
 		case "monto nacional":
 			colIdx["monto_nacional"] = i
+		case "estado envío", "estado envio":
+			colIdx["estado_envio"] = i
 		}
 	}
 
@@ -227,6 +230,7 @@ func ProcesarFilasFormatoB(
 		anoCta      string
 		bnc         string
 		cta         string
+		grupoEstado string
 	}
 
 	acumulados := make(map[groupKey]float64)
@@ -258,10 +262,24 @@ func ProcesarFilasFormatoB(
 			continue
 		}
 
-		// 3. Omitir filas con Est Registro == "D"
+		// 3. Omitir filas con D (Descartado), R (Rechazado), I (Anulado), P (Pendiente) o B (Pendiente depósito)
+		// en Est Registro o Estado Envío. Conservar A, X, V y F separando grupoEstado ("AX" vs "VF").
 		estReg := strings.ToUpper(getVal(row, colIdx["est_registro"]))
-		if estReg == "D" {
+		estEnv := strings.ToUpper(getVal(row, colIdx["estado_envio"]))
+		esDescartado := false
+		for _, pref := range []string{"D", "R", "I", "P", "B"} {
+			if strings.HasPrefix(estReg, pref) || strings.HasPrefix(estEnv, pref) {
+				esDescartado = true
+				break
+			}
+		}
+		if esDescartado {
 			continue
+		}
+		grupoEstado := "AX"
+		if strings.HasPrefix(estReg, "V") || strings.HasPrefix(estReg, "F") ||
+			strings.HasPrefix(estEnv, "V") || strings.HasPrefix(estEnv, "F") {
+			grupoEstado = "VF"
 		}
 
 		// 4. Omitir clasificador "0.0.0.0.0.0" (genérica "0.0")
@@ -329,6 +347,7 @@ func ProcesarFilasFormatoB(
 			anoCta:      anoCta,
 			bnc:         bnc,
 			cta:         cta,
+			grupoEstado: grupoEstado,
 		}
 
 		if _, exists := acumulados[k]; !exists {
@@ -341,7 +360,7 @@ func ProcesarFilasFormatoB(
 		return nil, fmt.Errorf("no se encontraron registros válidos en Fase R dentro del archivo Formato B")
 	}
 
-	// Ordenar por Año, Mes, Rubro, TR, TipoIngreso, Año-Bnc-Cta
+	// Ordenar por Año, Mes, Rubro, TR, TipoIngreso, Año-Bnc-Cta, GrupoEstado
 	sort.Slice(ordenKeys, func(i, j int) bool {
 		a, b := ordenKeys[i], ordenKeys[j]
 		if a.anoEje != b.anoEje {
@@ -362,7 +381,10 @@ func ProcesarFilasFormatoB(
 		if a.bnc != b.bnc {
 			return a.bnc < b.bnc
 		}
-		return a.cta < b.cta
+		if a.cta != b.cta {
+			return a.cta < b.cta
+		}
+		return a.grupoEstado < b.grupoEstado
 	})
 
 	var items []*IngresoItem
@@ -426,6 +448,7 @@ func ProcesarFilasFormatoB(
 			AnoCta:              k.anoCta,
 			Bnc:                 k.bnc,
 			Cta:                 k.cta,
+			GrupoEstado:         k.grupoEstado,
 		})
 	}
 
@@ -612,9 +635,18 @@ func ExtraerMovimientosFilasFormatoB(filas [][]string) ([]*libroauxiliar.Movimie
 			continue
 		}
 
-		// 2. Descartar filas con valor 'D' en Est Registro; conservar las demás (y marcar != 'A')
+		// 2. Descartar filas con D (Descartado), R (Rechazado), I (Anulado) o P (Pendiente)
+		// en Est Registro o Estado Envío; conservar A, X, V, F y B (marcando != 'A').
 		estReg := strings.ToUpper(getVal(row, colIdx["est_registro"]))
-		if strings.HasPrefix(estReg, "D") {
+		estEnv := strings.ToUpper(getVal(row, colIdx["estado_envio"]))
+		esDescartadoLibro := false
+		for _, pref := range []string{"D", "R", "I", "P"} {
+			if strings.HasPrefix(estReg, pref) || strings.HasPrefix(estEnv, pref) {
+				esDescartadoLibro = true
+				break
+			}
+		}
+		if esDescartadoLibro {
 			continue
 		}
 		if estReg == "" {
@@ -656,14 +688,11 @@ func ExtraerMovimientosFilasFormatoB(filas [][]string) ([]*libroauxiliar.Movimie
 			}
 		}
 
-		// 5. Rubro y Tipo de Recurso
+		// 5. Rubro y Tipo de Recurso (conservar TR original del SIAF para separar cuentas BN vs subcuentas CUT)
 		rubro := NormalizarRubro(rawRB)
 		tr := strings.ToUpper(libroauxiliar.LimpiarCodigoSIAF(getVal(row, colIdx["mp_tr"])))
-		if tr == "" {
+		if tr == "" || tr == "00" {
 			tr = "0"
-		}
-		if (rubro == "08" || rubro == "09") && (tr == "0" || tr == "00") {
-			tr = "7"
 		}
 
 		// 6. Clasificador, Saldo de Balance (1.9) y Sin Clasificador (0.0.0.0.0.0)

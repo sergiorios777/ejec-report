@@ -454,4 +454,92 @@ func TestEndpointsLibroAuxiliarSIAF(t *testing.T) {
 			t.Errorf("Exportación PDF auditoría girados falló: code=%d", recGirPDF.Code)
 		}
 	}
+
+	// 11. Verificar Fase 3: Estados Bancarios Electrónicos BN + Puente YG (upload, vista, tabla, Excel y PDF)
+	if fEEE, errOpen := os.Open("../../apuntes/EEE_IM_0521_042133.xls"); errOpen == nil {
+		defer fEEE.Close()
+		var bodyEEE bytes.Buffer
+		mwEEE := multipart.NewWriter(&bodyEEE)
+		partEEE, errPart := mwEEE.CreateFormFile("archivo", "EEE_IM_0521_042133.xls")
+		if errPart != nil {
+			t.Fatalf("CreateFormFile EEE falló: %v", errPart)
+		}
+		if _, errCopy := io.Copy(partEEE, fEEE); errCopy != nil {
+			t.Fatalf("io.Copy EEE falló: %v", errCopy)
+		}
+		mwEEE.Close()
+
+		reqUpEEE := httptest.NewRequest(http.MethodPost, "/libro-auxiliar/auditoria/eee-bn/upload", &bodyEEE)
+		reqUpEEE.Header.Set("Content-Type", mwEEE.FormDataContentType())
+		recUpEEE := httptest.NewRecorder()
+		mux.ServeHTTP(recUpEEE, reqUpEEE)
+		if recUpEEE.Code != http.StatusOK {
+			t.Fatalf("POST /libro-auxiliar/auditoria/eee-bn/upload código %d: %s", recUpEEE.Code, recUpEEE.Body.String())
+		}
+		if !strings.Contains(recUpEEE.Body.String(), "00521042133") || !strings.Contains(recUpEEE.Body.String(), "RB 08") || !strings.Contains(recUpEEE.Body.String(), "430") {
+			t.Errorf("Respuesta upload EEE BN inesperada: %s", recUpEEE.Body.String())
+		}
+
+		reqIdxEEE := httptest.NewRequest(http.MethodGet, "/libro-auxiliar?tab=auditoria&subtab=eee", nil)
+		recIdxEEE := httptest.NewRecorder()
+		mux.ServeHTTP(recIdxEEE, reqIdxEEE)
+		if recIdxEEE.Code != http.StatusOK || !strings.Contains(recIdxEEE.Body.String(), "Estados Bancarios Electrónicos") {
+			t.Errorf("GET /libro-auxiliar?tab=auditoria&subtab=eee falló: code=%d", recIdxEEE.Code)
+		}
+
+		reqTabEEE := httptest.NewRequest(http.MethodGet, "/libro-auxiliar/auditoria/eee-bn/tabla?anoEEE=2026&rubroEEE=08", nil)
+		recTabEEE := httptest.NewRecorder()
+		mux.ServeHTTP(recTabEEE, reqTabEEE)
+		if recTabEEE.Code != http.StatusOK || !strings.Contains(recTabEEE.Body.String(), "00521042133") || !strings.Contains(recTabEEE.Body.String(), "Página 1 de") {
+			t.Errorf("GET /libro-auxiliar/auditoria/eee-bn/tabla falló: code=%d", recTabEEE.Code)
+		}
+
+		reqXlsEEE := httptest.NewRequest(http.MethodGet, "/libro-auxiliar/auditoria/eee-bn/exportar/excel?anoEEE=2026&rubroEEE=08", nil)
+		recXlsEEE := httptest.NewRecorder()
+		mux.ServeHTTP(recXlsEEE, reqXlsEEE)
+		if recXlsEEE.Code != http.StatusOK || !strings.Contains(recXlsEEE.Header().Get("Content-Type"), "spreadsheetml.sheet") {
+			t.Errorf("Exportación Excel EEE BN falló: code=%d", recXlsEEE.Code)
+		}
+
+		reqPdfEEE := httptest.NewRequest(http.MethodGet, "/libro-auxiliar/auditoria/eee-bn/exportar/pdf?anoEEE=2026&rubroEEE=08", nil)
+		recPdfEEE := httptest.NewRecorder()
+		mux.ServeHTTP(recPdfEEE, reqPdfEEE)
+		if recPdfEEE.Code != http.StatusOK || recPdfEEE.Header().Get("Content-Type") != "application/pdf" {
+			t.Errorf("Exportación PDF EEE BN falló: code=%d", recPdfEEE.Code)
+		}
+
+		// Verificar que la tabla EEE BN incluye ahora la Verificación Rápida Mensual de Ingresos BN
+		if !strings.Contains(recTabEEE.Body.String(), "Verificación Rápida Mensual de Ingresos en Cuenta BN") {
+			t.Errorf("Falta el bloque de Verificación Rápida Mensual de Ingresos BN en subpestaña 3")
+		}
+
+		// 12. Verificar Subpestaña 4: Flujo Integrado BN <-> YG <-> CUT (vista, tabla, Excel y PDF)
+		reqIdxFlujo := httptest.NewRequest(http.MethodGet, "/libro-auxiliar?tab=auditoria&subtab=flujo", nil)
+		recIdxFlujo := httptest.NewRecorder()
+		mux.ServeHTTP(recIdxFlujo, reqIdxFlujo)
+		if recIdxFlujo.Code != http.StatusOK || !strings.Contains(recIdxFlujo.Body.String(), "Flujo Integrado BN") {
+			t.Errorf("GET /libro-auxiliar?tab=auditoria&subtab=flujo falló: code=%d", recIdxFlujo.Code)
+		}
+
+		reqTabFlujo := httptest.NewRequest(http.MethodGet, "/libro-auxiliar/auditoria/flujo-bn-cut/tabla?anoFlujo=2026&rubroFlujo=08", nil)
+		recTabFlujo := httptest.NewRecorder()
+		mux.ServeHTTP(recTabFlujo, reqTabFlujo)
+		if recTabFlujo.Code != http.StatusOK || !strings.Contains(recTabFlujo.Body.String(), "Saldo de Balance 1.9") || !strings.Contains(recTabFlujo.Body.String(), "PUENTE YG") {
+			t.Errorf("GET /libro-auxiliar/auditoria/flujo-bn-cut/tabla falló: code=%d", recTabFlujo.Code)
+		}
+
+		reqXlsFlujo := httptest.NewRequest(http.MethodGet, "/libro-auxiliar/auditoria/flujo-bn-cut/exportar/excel?anoFlujo=2026", nil)
+		recXlsFlujo := httptest.NewRecorder()
+		mux.ServeHTTP(recXlsFlujo, reqXlsFlujo)
+		if recXlsFlujo.Code != http.StatusOK || !strings.Contains(recXlsFlujo.Header().Get("Content-Type"), "spreadsheetml.sheet") {
+			t.Errorf("Exportación Excel Flujo Integrado falló: code=%d", recXlsFlujo.Code)
+		}
+
+		reqPdfFlujo := httptest.NewRequest(http.MethodGet, "/libro-auxiliar/auditoria/flujo-bn-cut/exportar/pdf?anoFlujo=2026", nil)
+		recPdfFlujo := httptest.NewRecorder()
+		mux.ServeHTTP(recPdfFlujo, reqPdfFlujo)
+		if recPdfFlujo.Code != http.StatusOK || recPdfFlujo.Header().Get("Content-Type") != "application/pdf" {
+			t.Errorf("Exportación PDF Flujo Integrado falló: code=%d", recPdfFlujo.Code)
+		}
+	}
 }

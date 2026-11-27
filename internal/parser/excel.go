@@ -477,6 +477,31 @@ func esFilaTotal(expediente string, cols []string) bool {
 	return false
 }
 
+// esEstadoRechazadoLibroAuxiliar indica si una fila debe excluirse del Libro Auxiliar SIAF.
+// Rechaza D (Descartado), R (Rechazado), I (Anulado) y P (Pendiente sin transmitir).
+// Conserva A, X, V, F, B (y vacío -> 'A').
+func esEstadoRechazadoLibroAuxiliar(estReg, estEnv string) bool {
+	r := strings.ToUpper(strings.TrimSpace(estReg))
+	e := strings.ToUpper(strings.TrimSpace(estEnv))
+	for _, pref := range []string{"D", "R", "I", "P"} {
+		if strings.HasPrefix(r, pref) || strings.HasPrefix(e, pref) {
+			return true
+		}
+	}
+	return false
+}
+
+// esEstadoRechazadoPresupuestal indica si una fila debe excluirse del seguimiento presupuestal y flujo de caja.
+// Rechaza D, R, I, P y B. Conserva A, X, V, F (y vacío -> 'A').
+func esEstadoRechazadoPresupuestal(estReg, estEnv string) bool {
+	if esEstadoRechazadoLibroAuxiliar(estReg, estEnv) {
+		return true
+	}
+	r := strings.ToUpper(strings.TrimSpace(estReg))
+	e := strings.ToUpper(strings.TrimSpace(estEnv))
+	return strings.HasPrefix(r, "B") || strings.HasPrefix(e, "B")
+}
+
 // ProcesarFormatoA lee el Excel en streaming y consolida las operaciones SIAF
 func ProcesarFormatoA(r io.Reader, nombreArchivo string) (*ResumenSIAF, error) {
 	f, err := excelize.OpenReader(r)
@@ -572,12 +597,14 @@ func ProcesarFormatoA(r io.Reader, nombreArchivo string) (*ResumenSIAF, error) {
 
 		estadoEnvio := getCol(hm.ColEstadoEnvio)
 		estRegistro := getCol(hm.ColEstRegistro)
+		estEnvUpper := strings.ToUpper(strings.TrimSpace(estadoEnvio))
+		estRegUpper := strings.ToUpper(strings.TrimSpace(estRegistro))
 		faseRaw := strings.ToUpper(getCol(hm.ColFase))
 
 		// Captura para Libro Auxiliar SIAF (Formato A - Fase G):
-		// Incluye todo movimiento financiero (incluso clasificador 0.0.0.0.0.0),
-		// descartando únicamente las filas con valor 'D' en 'Est Registro'.
-		if strings.HasPrefix(faseRaw, "G") && !strings.HasPrefix(strings.ToUpper(estRegistro), "D") {
+		// Incluye movimientos con Est Registro A, X, V, F y B (incluso clasificador 0.0.0.0.0.0),
+		// descartando D (Descartado), R (Rechazado), I (Anulado) y P (Pendiente).
+		if strings.HasPrefix(faseRaw, "G") && !esEstadoRechazadoLibroAuxiliar(estRegUpper, estEnvUpper) {
 			montoLibro := redondear(LimpiarMonto(getCol(hm.ColMonto)))
 			if math.Abs(montoLibro) > 0.0001 {
 				estRegClean := strings.ToUpper(strings.TrimSpace(estRegistro))
@@ -612,8 +639,8 @@ func ProcesarFormatoA(r io.Reader, nombreArchivo string) (*ResumenSIAF, error) {
 					rbLibro = "0" + rbLibro
 				}
 				trLibro := strings.ToUpper(libroauxiliar.LimpiarCodigoSIAF(getCol(hm.ColTipoRecurso)))
-				if (rbLibro == "08" || rbLibro == "09") && (trLibro == "0" || trLibro == "00") {
-					trLibro = "7"
+				if trLibro == "00" {
+					trLibro = "0"
 				}
 				clasifRaw := getCol(hm.ColClasif)
 				clasifLibro := libroauxiliar.NormalizarClasificadorSIAF(clasifRaw)
@@ -672,10 +699,10 @@ func ProcesarFormatoA(r io.Reader, nombreArchivo string) (*ResumenSIAF, error) {
 			}
 		}
 
-		// Regla 2 (Ampliada): Descartar filas con 'D' (Descartado) o 'R' (Rechazado) en 'Estado Envío'
-		// o con 'D' (Descartado) o 'R' (Rechazado) en 'Est Registro'
-		if strings.HasPrefix(estadoEnvio, "D") || strings.HasPrefix(estadoEnvio, "R") ||
-			strings.HasPrefix(estRegistro, "D") || strings.HasPrefix(estRegistro, "R") {
+		// Regla 2 (Optimizada): Descartar filas con D (Descartado), R (Rechazado), I (Anulado),
+		// P (Pendiente) o B (Pendiente depósito en banco) en 'Estado Envío' o 'Est Registro'.
+		// Se conservan A, X, V y F para análisis prospectivo y su desglose exacto A/X.
+		if esEstadoRechazadoPresupuestal(estRegUpper, estEnvUpper) {
 			filasDescartadasDR++
 			continue
 		}
@@ -692,9 +719,10 @@ func ProcesarFormatoA(r io.Reader, nombreArchivo string) (*ResumenSIAF, error) {
 		}
 
 		// Regla 3 (Ampliada): Si alguna fila tiene 'V' o 'F' en 'Estado Envío' o en 'Est Registro', registrar para marcar el Expediente SIAF
-		marcaV := strings.HasPrefix(estadoEnvio, "V") || strings.HasPrefix(estRegistro, "V")
-		marcaF := strings.HasPrefix(estadoEnvio, "F") || strings.HasPrefix(estRegistro, "F")
-		if marcaV || marcaF {
+		marcaV := strings.HasPrefix(estEnvUpper, "V") || strings.HasPrefix(estRegUpper, "V")
+		marcaF := strings.HasPrefix(estEnvUpper, "F") || strings.HasPrefix(estRegUpper, "F")
+		esVF := marcaV || marcaF
+		if esVF {
 			if expedientesEstadosVF[expediente] == nil {
 				expedientesEstadosVF[expediente] = make(map[string]bool)
 			}
@@ -742,12 +770,24 @@ func ProcesarFormatoA(r io.Reader, nombreArchivo string) (*ResumenSIAF, error) {
 		switch {
 		case strings.HasPrefix(fase, "C"):
 			item.Compromiso += monto
+			if !esVF {
+				item.CompromisoAX += monto
+			}
 		case strings.HasPrefix(fase, "D"):
 			item.Devengado += monto
+			if !esVF {
+				item.DevengadoAX += monto
+			}
 		case strings.HasPrefix(fase, "G"):
 			item.Girado += monto
+			if !esVF {
+				item.GiradoAX += monto
+			}
 		case strings.HasPrefix(fase, "P"):
 			item.Pagado += monto
+			if !esVF {
+				item.PagadoAX += monto
+			}
 		}
 
 		// 2. Acumulador de detalle por Clasificador, Meta (Sec. Func.), Certificado y Secuencia Certificado (CA)
@@ -816,9 +856,16 @@ func ProcesarFormatoA(r io.Reader, nombreArchivo string) (*ResumenSIAF, error) {
 			}
 		}
 
+		if esVF {
+			detItem.TieneEstadoVF = true
+		}
+
 		switch {
 		case strings.HasPrefix(fase, "C"):
 			detItem.Compromiso += monto
+			if !esVF {
+				detItem.CompromisoAX += monto
+			}
 			codDoc := getCol(hm.ColCodDoc)
 			numDoc := getCol(hm.ColNumDoc)
 			if detItem.CodDocC == "" && codDoc != "" {
@@ -832,6 +879,9 @@ func ProcesarFormatoA(r io.Reader, nombreArchivo string) (*ResumenSIAF, error) {
 			}
 		case strings.HasPrefix(fase, "D"):
 			detItem.Devengado += monto
+			if !esVF {
+				detItem.DevengadoAX += monto
+			}
 			codDoc := getCol(hm.ColCodDoc)
 			numDoc := getCol(hm.ColNumDoc)
 			if detItem.CodDocD == "" && codDoc != "" {
@@ -845,6 +895,9 @@ func ProcesarFormatoA(r io.Reader, nombreArchivo string) (*ResumenSIAF, error) {
 			}
 		case strings.HasPrefix(fase, "G"):
 			detItem.Girado += monto
+			if !esVF {
+				detItem.GiradoAX += monto
+			}
 			if fechaAprobacion != "" && (detItem.FechaG == "" || fechaAprobacion > detItem.FechaG) {
 				detItem.FechaG = fechaAprobacion
 			}
@@ -880,7 +933,11 @@ func ProcesarFormatoA(r io.Reader, nombreArchivo string) (*ResumenSIAF, error) {
 			}
 			if faseLetra != "" {
 				cat := DeterminarCategoriaGasto(generica)
-				gmKey := fmt.Sprintf("%s|%d|%s|%s|%s|%s|%s", anoEje, mesNum, rubro, tipoRecurso, generica, cat, faseLetra)
+				grupoEst := "AX"
+				if esVF {
+					grupoEst = "VF"
+				}
+				gmKey := fmt.Sprintf("%s|%d|%s|%s|%s|%s|%s|%s", anoEje, mesNum, rubro, tipoRecurso, generica, cat, faseLetra, grupoEst)
 				if gm, ok := gastosMensualesAcum[gmKey]; ok {
 					gm.Monto += monto
 				} else {
@@ -893,6 +950,7 @@ func ProcesarFormatoA(r io.Reader, nombreArchivo string) (*ResumenSIAF, error) {
 						Categoria:   cat,
 						Fase:        faseLetra,
 						Monto:       monto,
+						GrupoEstado: grupoEst,
 					}
 				}
 			}
@@ -937,6 +995,19 @@ func ProcesarFormatoA(r io.Reader, nombreArchivo string) (*ResumenSIAF, error) {
 			resumen.ConDiferenciaDevGir++
 		}
 
+		item.CompromisoAX = redondear(item.CompromisoAX)
+		item.DevengadoAX = redondear(item.DevengadoAX)
+		item.GiradoAX = redondear(item.GiradoAX)
+		item.PagadoAX = redondear(item.PagadoAX)
+		item.SaldoCompDevAX = redondear(item.CompromisoAX - item.DevengadoAX)
+		item.SaldoDevGirAX = redondear(item.DevengadoAX - item.GiradoAX)
+		if item.SaldoCompDevAX > 0.009 {
+			item.TieneDiferenciaCompDevAX = true
+		}
+		if item.SaldoDevGirAX > 0.009 {
+			item.TieneDiferenciaDevGirAX = true
+		}
+
 		// Marcar si el expediente SIAF tiene alguna fila con 'V' o 'F' en Estado Envío o Est Registro
 		if estados, ok := expedientesEstadosVF[item.Expediente]; ok {
 			item.TieneEstadoV = true
@@ -973,6 +1044,18 @@ func ProcesarFormatoA(r io.Reader, nombreArchivo string) (*ResumenSIAF, error) {
 		}
 		if det.SaldoDevGir > 0.009 {
 			det.TieneDiferenciaDevGir = true
+		}
+
+		det.CompromisoAX = redondear(det.CompromisoAX)
+		det.DevengadoAX = redondear(det.DevengadoAX)
+		det.GiradoAX = redondear(det.GiradoAX)
+		det.SaldoCompDevAX = redondear(det.CompromisoAX - det.DevengadoAX)
+		det.SaldoDevGirAX = redondear(det.DevengadoAX - det.GiradoAX)
+		if det.SaldoCompDevAX > 0.009 {
+			det.TieneDiferenciaCompDevAX = true
+		}
+		if det.SaldoDevGirAX > 0.009 {
+			det.TieneDiferenciaDevGirAX = true
 		}
 
 		resumen.Detalles = append(resumen.Detalles, det)
@@ -1037,11 +1120,34 @@ func ProcesarFormatoA(r io.Reader, nombreArchivo string) (*ResumenSIAF, error) {
 func FiltrarItems(items []*OperacionSIAF, f FiltroConsulta) []*OperacionSIAF {
 	var filtrados []*OperacionSIAF
 	busq := strings.ToUpper(strings.TrimSpace(f.Busqueda))
+	soloAX := f.EstadoEnvio == "solo_ax"
+
+	// Si se solicita "Solo Aprobados (A y X)", proyectar las columnas *_ax y excluir expedientes 100% en V/F
+	fuente := items
+	if soloAX {
+		fuente = make([]*OperacionSIAF, 0, len(items))
+		for _, orig := range items {
+			if orig.TieneEstadoV && math.Abs(orig.CompromisoAX) < 0.0001 && math.Abs(orig.DevengadoAX) < 0.0001 &&
+				math.Abs(orig.GiradoAX) < 0.0001 && math.Abs(orig.PagadoAX) < 0.0001 {
+				continue
+			}
+			clon := *orig
+			clon.Compromiso = orig.CompromisoAX
+			clon.Devengado = orig.DevengadoAX
+			clon.Girado = orig.GiradoAX
+			clon.Pagado = orig.PagadoAX
+			clon.SaldoCompDev = orig.SaldoCompDevAX
+			clon.SaldoDevGir = orig.SaldoDevGirAX
+			clon.TieneDiferenciaCompDev = orig.TieneDiferenciaCompDevAX
+			clon.TieneDiferenciaDevGir = orig.TieneDiferenciaDevGirAX
+			fuente = append(fuente, &clon)
+		}
+	}
 
 	// 1. Identificar qué expedientes cumplen con las condiciones de saldo a nivel de expediente (Opción 2)
 	expedientesConSaldo := make(map[string]bool)
 	if f.TipoSaldo != "" && f.TipoSaldo != "todos" {
-		for _, item := range items {
+		for _, item := range fuente {
 			cumple := false
 			switch f.TipoSaldo {
 			case "c_gt_d":
@@ -1059,7 +1165,7 @@ func FiltrarItems(items []*OperacionSIAF, f FiltroConsulta) []*OperacionSIAF {
 		}
 	}
 
-	for _, item := range items {
+	for _, item := range fuente {
 		if f.Rubro != "" && f.Rubro != "todos" && item.Rubro != f.Rubro {
 			continue
 		}

@@ -88,6 +88,7 @@ func parseFiltroLibroAuxiliar(q url.Values) libroauxiliar.FiltroLibroAuxiliar {
 		Expediente:    strings.TrimSpace(q.Get("expediente")),
 		CuentaSIAF:    strings.TrimSpace(q.Get("cuentaSiaf")),
 		Detalle:       strings.TrimSpace(q.Get("detalle")),
+		AlcanceEstado: strings.TrimSpace(q.Get("alcanceEstado")),
 		ModoVista:     modo,
 		Pagina:        pagina,
 		PorPagina:     100,
@@ -245,7 +246,7 @@ func (s *Server) handleLibroAuxiliarIndex(w http.ResponseWriter, r *http.Request
 	}
 
 	subTabAuditoria := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("subtab")))
-	if subTabAuditoria != "girados" {
+	if subTabAuditoria != "girados" && subTabAuditoria != "eee" && subTabAuditoria != "flujo" {
 		subTabAuditoria = "techos"
 	}
 
@@ -259,10 +260,22 @@ func (s *Server) handleLibroAuxiliarIndex(w http.ResponseWriter, r *http.Request
 		filtroAuditoriaGirados.AnoEje = anoSeleccionado
 	}
 
+	filtroAuditoriaEEE := parseFiltroAuditoriaEEEBN(r.URL.Query())
+	if filtroAuditoriaEEE.AnoEje == "" {
+		filtroAuditoriaEEE.AnoEje = anoSeleccionado
+	}
+
+	filtroFlujoIntegrado := parseFiltroFlujoIntegradoBNCUT(r.URL.Query())
+	if filtroFlujoIntegrado.AnoEje == "" {
+		filtroFlujoIntegrado.AnoEje = anoSeleccionado
+	}
+
 	var anos, rubros, tiposRecurso, cuentas []string
 	var resultado *libroauxiliar.ResultadoPaginadoLibroAuxiliar
 	var auditoriaTechos *libroauxiliar.ReporteAuditoriaTechosData
 	var auditoriaGirados *libroauxiliar.ReporteAuditoriaGiradosData
+	var auditoriaEEE *libroauxiliar.ReporteAuditoriaEEEData
+	var flujoIntegrado *libroauxiliar.ReporteFlujoIntegradoBNCUTData
 
 	if s.repo != nil {
 		var err error
@@ -281,6 +294,14 @@ func (s *Server) handleLibroAuxiliarIndex(w http.ResponseWriter, r *http.Request
 		auditoriaGirados, err = s.repo.AuditarTotalGiradosCUTPaginado(ctx, filtroAuditoriaGirados)
 		if err != nil {
 			log.Printf("[DB ERROR] Error ejecutando auditoría inicial de Total Girados CUT: %v", err)
+		}
+		auditoriaEEE, err = s.repo.AuditarEEEBNPaginado(ctx, filtroAuditoriaEEE)
+		if err != nil {
+			log.Printf("[DB ERROR] Error ejecutando auditoría inicial de Estados Bancarios Electrónicos BN: %v", err)
+		}
+		flujoIntegrado, err = s.repo.ObtenerFlujoIntegradoBNCUT(ctx, filtroFlujoIntegrado)
+		if err != nil {
+			log.Printf("[DB ERROR] Error obteniendo flujo integrado BN-YG-CUT: %v", err)
 		}
 	}
 
@@ -314,6 +335,10 @@ func (s *Server) handleLibroAuxiliarIndex(w http.ResponseWriter, r *http.Request
 		"AuditoriaTechos":        auditoriaTechos,
 		"FiltroAuditoriaGirados": filtroAuditoriaGirados,
 		"AuditoriaGirados":       auditoriaGirados,
+		"FiltroAuditoriaEEE":     filtroAuditoriaEEE,
+		"AuditoriaEEE":           auditoriaEEE,
+		"FiltroFlujoIntegrado":   filtroFlujoIntegrado,
+		"FlujoIntegradoBNCUT":    flujoIntegrado,
 	}
 
 	if err := s.tmpl.ExecuteTemplate(w, "libro_auxiliar.html", data); err != nil {
@@ -446,6 +471,14 @@ func parseFiltroAuditoriaLibroAuxiliar(q url.Values) libroauxiliar.FiltroAuditor
 		cuenta = strings.TrimSpace(q.Get("cuentaSiaf"))
 	}
 
+	alcance := strings.ToUpper(strings.TrimSpace(q.Get("alcanceSiafAuditoria")))
+	if alcance == "" {
+		alcance = strings.ToUpper(strings.TrimSpace(q.Get("alcanceSiaf")))
+	}
+	if alcance != "TODOS" {
+		alcance = "AX"
+	}
+
 	return libroauxiliar.FiltroAuditoriaLibroAuxiliar{
 		AnoEje:          ano,
 		Mes:             mes,
@@ -454,6 +487,7 @@ func parseFiltroAuditoriaLibroAuxiliar(q url.Values) libroauxiliar.FiltroAuditor
 		CuentaSIAF:      cuenta,
 		Concepto:        strings.TrimSpace(q.Get("concepto")),
 		EstadoAuditoria: strings.TrimSpace(q.Get("estadoAuditoria")),
+		AlcanceSIAF:     alcance,
 	}
 }
 
@@ -766,6 +800,14 @@ func parseFiltroAuditoriaGiradosCUT(q url.Values) libroauxiliar.FiltroAuditoriaG
 		pagina = 1
 	}
 
+	alcance := strings.ToUpper(strings.TrimSpace(q.Get("alcanceSiafGirados")))
+	if alcance == "" {
+		alcance = strings.ToUpper(strings.TrimSpace(q.Get("alcanceSiaf")))
+	}
+	if alcance != "TODOS" {
+		alcance = "AX"
+	}
+
 	return libroauxiliar.FiltroAuditoriaGiradosCUT{
 		AnoEje:          ano,
 		Mes:             mes,
@@ -775,6 +817,7 @@ func parseFiltroAuditoriaGiradosCUT(q url.Values) libroauxiliar.FiltroAuditoriaG
 		Expediente:      expediente,
 		EstadoCUT:       strings.TrimSpace(q.Get("estadoCut")),
 		EstadoAuditoria: estadoAuditoria,
+		AlcanceSIAF:     alcance,
 		Pagina:          pagina,
 		PorPagina:       100,
 	}
@@ -1013,6 +1056,389 @@ func (s *Server) handleLibroAuxiliarAuditoriaGiradosPDF(w http.ResponseWriter, r
 
 	w.Header().Set("Content-Type", "application/pdf")
 	filename := fmt.Sprintf("auditoria_girados_cut_siaf_%s.pdf", time.Now().Format("20060102_150405"))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, filename))
+	w.Write(pdfBytes)
+}
+
+// =========================================================================
+// ENDPOINTS DE AUDITORÍA FASE 3: ESTADOS BANCARIOS ELECTRÓNICOS (BN - SIAFMIB) + PUENTE YG
+// =========================================================================
+
+func parseFiltroAuditoriaEEEBN(q url.Values) libroauxiliar.FiltroAuditoriaEEEBN {
+	ano := strings.TrimSpace(q.Get("anoEEE"))
+	if ano == "" {
+		ano = strings.TrimSpace(q.Get("ano"))
+	}
+	if ano == "" {
+		ano = time.Now().Format("2006")
+	}
+
+	mes, _ := strconv.Atoi(strings.TrimSpace(q.Get("mesEEE")))
+	if mes < 0 || mes > 12 {
+		mes = 0
+	}
+
+	rubro := strings.TrimSpace(q.Get("rubroEEE"))
+	if len(rubro) == 1 {
+		rubro = "0" + rubro
+	}
+
+	cuentaBN := libroauxiliar.NormalizarNumeroCuentaBN(q.Get("cuentaBNEEE"))
+	tipoMov := strings.ToUpper(strings.TrimSpace(q.Get("tipoMovEEE")))
+	busqueda := strings.TrimSpace(q.Get("busquedaEEE"))
+
+	var estadoAud string
+	if q.Has("estadoAuditoriaEEE") {
+		estadoAud = strings.TrimSpace(q.Get("estadoAuditoriaEEE"))
+	} else {
+		estadoAud = "DISCREPANCIAS"
+	}
+
+	pagina, _ := strconv.Atoi(strings.TrimSpace(q.Get("pageEEE")))
+	if pagina < 1 {
+		pagina = 1
+	}
+
+	alcance := strings.ToUpper(strings.TrimSpace(q.Get("alcanceSiafEEE")))
+	if alcance == "" {
+		alcance = strings.ToUpper(strings.TrimSpace(q.Get("alcanceSiaf")))
+	}
+	if alcance != "TODOS" {
+		alcance = "AX"
+	}
+
+	return libroauxiliar.FiltroAuditoriaEEEBN{
+		AnoEje:          ano,
+		Mes:             mes,
+		Rubro:           rubro,
+		NumeroCuentaBN:  cuentaBN,
+		TipoMovimiento:  tipoMov,
+		EstadoAuditoria: estadoAud,
+		AlcanceSIAF:     alcance,
+		Busqueda:        busqueda,
+		Pagina:          pagina,
+		PorPagina:       100,
+	}
+}
+
+func (s *Server) handleLibroAuxiliarEEEBNUpload(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Método no permitido", http.StatusMethodNotAllowed)
+		return
+	}
+	if s.repo == nil {
+		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
+		return
+	}
+
+	if err := r.ParseMultipartForm(64 << 20); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		fmt.Fprintf(w, `<div class="alert-error">Error leyendo los archivos subidos: %s</div>`, html.EscapeString(err.Error()))
+		return
+	}
+
+	var headers []*multipart.FileHeader
+	if r.MultipartForm != nil {
+		headers = append(headers, r.MultipartForm.File["archivo"]...)
+		headers = append(headers, r.MultipartForm.File["archivos"]...)
+	}
+	if len(headers) == 0 {
+		w.WriteHeader(http.StatusBadRequest)
+		fmt.Fprint(w, `<div class="alert-error">Debe seleccionar al menos un archivo Excel (.xls o .xlsx) de Estados Bancarios Electrónicos (SIAFMIB).</div>`)
+		return
+	}
+
+	rubroManual := strings.TrimSpace(r.FormValue("rubroManualEEE"))
+	cuentaSIAFManual := strings.TrimSpace(r.FormValue("cuentaSiafManualEEE"))
+
+	ctx := r.Context()
+	s.sincronizarMovimientosExistentes(ctx)
+
+	var exitos []string
+	var errores []string
+	totalMovs := 0
+
+	for _, fh := range headers {
+		ext := strings.ToLower(filepath.Ext(fh.Filename))
+		if ext != ".xls" && ext != ".xlsx" {
+			errores = append(errores, fmt.Sprintf("<strong>%s</strong>: formato no soportado (%s). Use .xls o .xlsx.", html.EscapeString(fh.Filename), html.EscapeString(ext)))
+			continue
+		}
+
+		file, err := fh.Open()
+		if err != nil {
+			errores = append(errores, fmt.Sprintf("<strong>%s</strong>: no se pudo abrir (%s)", html.EscapeString(fh.Filename), html.EscapeString(err.Error())))
+			continue
+		}
+
+		resParse, err := libroauxiliar.ProcesarArchivoEEEBN(file, fh.Filename)
+		file.Close()
+		if err != nil {
+			errores = append(errores, fmt.Sprintf("<strong>%s</strong>: %s", html.EscapeString(fh.Filename), html.EscapeString(err.Error())))
+			continue
+		}
+
+		n, err := s.repo.GuardarMovimientosEEEBN(ctx, resParse, rubroManual, cuentaSIAFManual)
+		if err != nil {
+			errores = append(errores, fmt.Sprintf("<strong>%s</strong>: %s", html.EscapeString(fh.Filename), html.EscapeString(err.Error())))
+			continue
+		}
+
+		totalMovs += n
+		ctaInfo := resParse.CuentaSIAF
+		if ctaInfo == "" {
+			ctaInfo = "sin cuenta SIAF mapeada"
+		}
+		cuadreTxt := "✔ cuadre exacto"
+		if !resParse.CuadraControl {
+			cuadreTxt = fmt.Sprintf("⚠ dif. vs total archivo (Cargos: %.2f vs %.2f)", resParse.TotalCargosCalc, resParse.TotalCargosArchivo)
+		}
+		exitos = append(exitos, fmt.Sprintf(
+			"<li><strong>%s</strong> → Cta BN <code>%s</code> | <strong>RB %s</strong> | Cta SIAF <code>%s</code> | Rango: %s al %s | %d movs | Abonos: S/. %.2f | Cargos: S/. %.2f | Saldo Final: S/. %.2f (%s)</li>",
+			html.EscapeString(fh.Filename),
+			html.EscapeString(resParse.NumeroCuentaBN),
+			html.EscapeString(resParse.Rubro),
+			html.EscapeString(ctaInfo),
+			html.EscapeString(libroauxiliar.FormatearFechaVisual(resParse.PeriodoDesde)),
+			html.EscapeString(libroauxiliar.FormatearFechaVisual(resParse.PeriodoHasta)),
+			n,
+			resParse.TotalAbonosCalc,
+			resParse.TotalCargosCalc,
+			resParse.SaldoFinalCalc,
+			cuadreTxt,
+		))
+	}
+
+	if len(exitos) > 0 {
+		w.Header().Set("HX-Trigger", "recargarAuditoriaEEE")
+	}
+
+	var sb strings.Builder
+	if len(exitos) > 0 {
+		sb.WriteString(fmt.Sprintf(
+			`<div style="background: #f0fdf4; border: 1px solid #86efac; color: #166534; padding: 0.75rem 1rem; border-radius: 8px; font-size: 0.82rem; margin-bottom: 0.5rem;"><strong>✔ Carga de Estados Bancarios Electrónicos completada:</strong> %d archivo(s), %d movimientos guardados.<ul style="margin: 0.4rem 0 0 1.2rem; padding: 0;">%s</ul></div>`,
+			len(exitos), totalMovs, strings.Join(exitos, ""),
+		))
+	}
+	if len(errores) > 0 {
+		sb.WriteString(fmt.Sprintf(
+			`<div style="background: #fef2f2; border: 1px solid #fca5a5; color: #991b1b; padding: 0.75rem 1rem; border-radius: 8px; font-size: 0.82rem;"><strong>⚠ Observaciones en la carga:</strong><ul style="margin: 0.4rem 0 0 1.2rem; padding: 0;"><li>%s</li></ul></div>`,
+			strings.Join(errores, "</li><li>"),
+		))
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprint(w, sb.String())
+}
+
+func (s *Server) handleLibroAuxiliarEEEBNEliminar(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost && r.Method != http.MethodDelete {
+		http.Error(w, "Método no permitido", http.StatusMethodNotAllowed)
+		return
+	}
+	if s.repo == nil {
+		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
+		return
+	}
+
+	ano := strings.TrimSpace(r.FormValue("ano"))
+	ctaBN := strings.TrimSpace(r.FormValue("numeroCuentaBN"))
+	if ano == "" || ctaBN == "" {
+		http.Error(w, "Parámetros incompletos para eliminar carga EEE BN", http.StatusBadRequest)
+		return
+	}
+
+	if err := s.repo.EliminarMovimientosEEEBN(r.Context(), ano, ctaBN); err != nil {
+		http.Error(w, "Error eliminando registros EEE BN: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("HX-Trigger", "recargarAuditoriaEEE")
+	w.WriteHeader(http.StatusOK)
+}
+
+func (s *Server) handleLibroAuxiliarAuditoriaEEETabla(w http.ResponseWriter, r *http.Request) {
+	if s.repo == nil {
+		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
+		return
+	}
+
+	ctx := r.Context()
+	s.sincronizarMovimientosExistentes(ctx)
+
+	filtro := parseFiltroAuditoriaEEEBN(r.URL.Query())
+	data, err := s.repo.AuditarEEEBNPaginado(ctx, filtro)
+	if err != nil {
+		log.Printf("[SERVER ERROR] Error ejecutando auditoría EEE BN: %v", err)
+		http.Error(w, "Error ejecutando auditoría EEE BN: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if err := s.tmpl.ExecuteTemplate(w, "libro_auxiliar_auditoria_eee_contenido.html", data); err != nil {
+		log.Printf("[RENDER ERROR] Error renderizando libro_auxiliar_auditoria_eee_contenido.html: %v", err)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) handleLibroAuxiliarAuditoriaEEEExcel(w http.ResponseWriter, r *http.Request) {
+	if s.repo == nil {
+		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
+		return
+	}
+
+	ctx := r.Context()
+	s.sincronizarMovimientosExistentes(ctx)
+
+	filtro := parseFiltroAuditoriaEEEBN(r.URL.Query())
+	data, err := s.repo.AuditarEEEBN(ctx, filtro)
+	if err != nil {
+		log.Printf("[REPORTE ERROR] Error obteniendo datos para Auditoría EEE BN Excel: %v", err)
+		http.Error(w, "Error al generar reporte de auditoría EEE BN: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+	filename := fmt.Sprintf("auditoria_eee_bn_puente_yg_%s.xlsx", time.Now().Format("20060102_150405"))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+
+	if err := libroauxiliar.ExportarAuditoriaEEEExcel(data, w); err != nil {
+		log.Printf("[REPORTE ERROR] Error escribiendo Excel de Auditoría EEE BN: %v", err)
+		http.Error(w, "Error al escribir archivo Excel: "+err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) handleLibroAuxiliarAuditoriaEEEPDF(w http.ResponseWriter, r *http.Request) {
+	if s.repo == nil {
+		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
+		return
+	}
+
+	ctx := r.Context()
+	s.sincronizarMovimientosExistentes(ctx)
+
+	filtro := parseFiltroAuditoriaEEEBN(r.URL.Query())
+	data, err := s.repo.AuditarEEEBN(ctx, filtro)
+	if err != nil {
+		log.Printf("[REPORTE ERROR] Error obteniendo datos para Auditoría EEE BN PDF: %v", err)
+		http.Error(w, "Error al generar reporte de auditoría EEE BN: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	pdfBytes, err := libroauxiliar.GenerarAuditoriaEEEPDF(data)
+	if err != nil {
+		log.Printf("[REPORTE ERROR] Error generando PDF de Auditoría EEE BN: %v", err)
+		http.Error(w, "Error al generar PDF: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/pdf")
+	filename := fmt.Sprintf("auditoria_eee_bn_puente_yg_%s.pdf", time.Now().Format("20060102_150405"))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, filename))
+	w.Write(pdfBytes)
+}
+
+// =========================================================================
+// ENDPOINTS DE SUBPESTAÑA 4: FLUJO INTEGRADO CUENTA BN <-> PUENTE YG <-> SUBCUENTA CUT
+// =========================================================================
+
+func parseFiltroFlujoIntegradoBNCUT(q url.Values) libroauxiliar.FiltroFlujoIntegradoBNCUT {
+	ano := strings.TrimSpace(q.Get("anoFlujo"))
+	if ano == "" {
+		ano = strings.TrimSpace(q.Get("ano"))
+	}
+	if ano == "" {
+		ano = time.Now().Format("2006")
+	}
+	rb := strings.TrimSpace(q.Get("rubroFlujo"))
+	if len(rb) == 1 {
+		rb = "0" + rb
+	}
+	alcance := strings.ToUpper(strings.TrimSpace(q.Get("alcanceSiafFlujo")))
+	if alcance == "" {
+		alcance = strings.ToUpper(strings.TrimSpace(q.Get("alcanceSiaf")))
+	}
+	if alcance != "TODOS" {
+		alcance = "AX"
+	}
+	return libroauxiliar.FiltroFlujoIntegradoBNCUT{
+		AnoEje:      ano,
+		Rubro:       rb,
+		AlcanceSIAF: alcance,
+	}
+}
+
+func (s *Server) handleLibroAuxiliarFlujoIntegradoTabla(w http.ResponseWriter, r *http.Request) {
+	if s.repo == nil {
+		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
+		return
+	}
+	ctx := r.Context()
+	s.sincronizarMovimientosExistentes(ctx)
+
+	filtro := parseFiltroFlujoIntegradoBNCUT(r.URL.Query())
+	data, err := s.repo.ObtenerFlujoIntegradoBNCUT(ctx, filtro)
+	if err != nil {
+		log.Printf("[SERVER ERROR] Error obteniendo flujo integrado BN-YG-CUT: %v", err)
+		http.Error(w, "Error obteniendo flujo integrado: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if err := s.tmpl.ExecuteTemplate(w, "libro_auxiliar_flujo_integrado_contenido.html", data); err != nil {
+		log.Printf("[RENDER ERROR] Error renderizando libro_auxiliar_flujo_integrado_contenido.html: %v", err)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) handleLibroAuxiliarFlujoIntegradoExcel(w http.ResponseWriter, r *http.Request) {
+	if s.repo == nil {
+		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
+		return
+	}
+	ctx := r.Context()
+	s.sincronizarMovimientosExistentes(ctx)
+
+	filtro := parseFiltroFlujoIntegradoBNCUT(r.URL.Query())
+	data, err := s.repo.ObtenerFlujoIntegradoBNCUT(ctx, filtro)
+	if err != nil {
+		log.Printf("[REPORTE ERROR] Error generando datos de Flujo Integrado Excel: %v", err)
+		http.Error(w, "Error generando reporte Excel: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+	filename := fmt.Sprintf("flujo_integrado_bn_yg_cut_%s.xlsx", time.Now().Format("20060102_150405"))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+
+	if err := libroauxiliar.ExportarFlujoIntegradoBNCUTExcel(data, w); err != nil {
+		log.Printf("[REPORTE ERROR] Error escribiendo Excel de Flujo Integrado: %v", err)
+		http.Error(w, "Error escribiendo Excel: "+err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) handleLibroAuxiliarFlujoIntegradoPDF(w http.ResponseWriter, r *http.Request) {
+	if s.repo == nil {
+		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
+		return
+	}
+	ctx := r.Context()
+	s.sincronizarMovimientosExistentes(ctx)
+
+	filtro := parseFiltroFlujoIntegradoBNCUT(r.URL.Query())
+	data, err := s.repo.ObtenerFlujoIntegradoBNCUT(ctx, filtro)
+	if err != nil {
+		log.Printf("[REPORTE ERROR] Error generando datos de Flujo Integrado PDF: %v", err)
+		http.Error(w, "Error generando reporte PDF: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	pdfBytes, err := libroauxiliar.GenerarFlujoIntegradoBNCUTPDF(data)
+	if err != nil {
+		log.Printf("[REPORTE ERROR] Error generando PDF de Flujo Integrado: %v", err)
+		http.Error(w, "Error generando PDF: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/pdf")
+	filename := fmt.Sprintf("flujo_integrado_bn_yg_cut_%s.pdf", time.Now().Format("20060102_150405"))
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, filename))
 	w.Write(pdfBytes)
 }

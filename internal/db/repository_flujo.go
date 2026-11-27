@@ -65,6 +65,9 @@ func (r *Repository) ConsultarIngresosParaFlujo(
 		baseWhere += " AND fuente = ?"
 		args = append(args, fuente)
 	}
+	if len(fuenteOpt) > 1 && strings.EqualFold(strings.TrimSpace(fuenteOpt[1]), "solo_ax") {
+		baseWhere += " AND COALESCE(NULLIF(grupo_estado, ''), 'AX') = 'AX'"
+	}
 
 	query := fmt.Sprintf(`
 		SELECT 
@@ -146,6 +149,7 @@ func (r *Repository) ConsultarIngresosParaFlujo(
 func (r *Repository) ConsultarGastosParaFlujo(
 	ctx context.Context,
 	anoEje, rubro, tipoRecurso, categoria, fase string,
+	alcanceOpt ...string,
 ) ([]*ItemGastoFlujo, error) {
 	mapaNombresRubro := r.obtenerMapaNombresRubro(ctx)
 
@@ -173,6 +177,9 @@ func (r *Repository) ConsultarGastosParaFlujo(
 	if catFiltro != "" && catFiltro != "todos" {
 		baseWhere += " AND categoria = ?"
 		args = append(args, catFiltro)
+	}
+	if len(alcanceOpt) > 0 && strings.EqualFold(strings.TrimSpace(alcanceOpt[0]), "solo_ax") {
+		baseWhere += " AND COALESCE(NULLIF(grupo_estado, ''), 'AX') = 'AX'"
 	}
 
 	query := fmt.Sprintf(`

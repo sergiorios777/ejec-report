@@ -346,6 +346,16 @@ func (r *Repository) ObtenerMatrizCoberturaTechosCUT(ctx context.Context, anoEje
 	return resultado, nil
 }
 
+// condicionAlcanceAuditoriaSIAF devuelve la cláusula SQL de filtrado por est_registro en las subpestañas de Auditoría.
+// Por defecto ("AX" o vacío) filtra estrictamente registros aprobados ('A' y 'X').
+// Cuando el usuario selecciona "TODOS", incluye también los registros en trámite ('V', 'F', 'B').
+func condicionAlcanceAuditoriaSIAF(alcance string) string {
+	if strings.EqualFold(strings.TrimSpace(alcance), "TODOS") {
+		return ""
+	}
+	return "UPPER(COALESCE(NULLIF(TRIM(est_registro), ''), 'A')) IN ('A', 'X')"
+}
+
 // AuditarTechosFinancierosCUT realiza la conciliación detallada entre los registros de Techos Financieros de la CUT
 // y los movimientos de ingresos recaudados (Formato B - Fase R) del Libro Auxiliar SIAF.
 func (r *Repository) AuditarTechosFinancierosCUT(
@@ -355,6 +365,9 @@ func (r *Repository) AuditarTechosFinancierosCUT(
 	ano := strings.TrimSpace(f.AnoEje)
 	if ano == "" {
 		ano = "2026"
+	}
+	if strings.TrimSpace(f.AlcanceSIAF) == "" {
+		f.AlcanceSIAF = "AX"
 	}
 
 	matriz, err := r.ObtenerMatrizCoberturaTechosCUT(ctx, ano)
@@ -460,8 +473,15 @@ func (r *Repository) AuditarTechosFinancierosCUT(
 
 		condsSIAF = append(condsSIAF, "fuente = 'formato_b'")
 		condsSIAF = append(condsSIAF, "es_saldo_balance = 0")
-		condsSIAF = append(condsSIAF, "es_sin_clasificador = 0")
-		condsSIAF = append(condsSIAF, "UPPER(tipo_operacion) NOT IN ('YG', 'YC', 'TC')")
+		if condEst := condicionAlcanceAuditoriaSIAF(f.AlcanceSIAF); condEst != "" {
+			condsSIAF = append(condsSIAF, condEst)
+		}
+		// En RB 07/18/etc. solo entran ingresos presupuestales (sin YG/YC/TC/YT).
+		// En RB 08 y 09 (subcuentas CUT TR 7), las asignaciones CUT también ingresan vía Op='YG' en la cuenta 2013-999-999 (bnc='999') con clasificador 0.0.0.0.0.0.
+		condsSIAF = append(condsSIAF, `(
+			(es_sin_clasificador = 0 AND UPPER(tipo_operacion) NOT IN ('YG', 'YC', 'TC', 'YT'))
+			OR (rubro IN ('08', '09') AND UPPER(tipo_operacion) = 'YG' AND bnc = '999')
+		)`)
 
 		if ano != "" && !strings.EqualFold(ano, "todos") {
 			condsSIAF = append(condsSIAF, "ano_eje = ?")
@@ -476,11 +496,17 @@ func (r *Repository) AuditarTechosFinancierosCUT(
 			argsSIAF = append(argsSIAF, f.Rubro)
 		}
 		if f.TipoRecurso != "" && !strings.EqualFold(f.TipoRecurso, "todos") {
-			condsSIAF = append(condsSIAF, "tipo_recurso = ?")
-			argsSIAF = append(argsSIAF, f.TipoRecurso)
+			if f.TipoRecurso == "7" {
+				// Incluir también los YG en cuenta CUT 2013-999-999 que el SIAF haya etiquetado con TR='0'
+				condsSIAF = append(condsSIAF, "(tipo_recurso = ? OR (rubro IN ('08', '09') AND UPPER(tipo_operacion) = 'YG' AND bnc = '999'))")
+				argsSIAF = append(argsSIAF, f.TipoRecurso)
+			} else {
+				condsSIAF = append(condsSIAF, "tipo_recurso = ?")
+				argsSIAF = append(argsSIAF, f.TipoRecurso)
+			}
 		}
 		if f.CuentaSIAF != "" && !strings.EqualFold(f.CuentaSIAF, "todos") {
-			condsSIAF = append(condsSIAF, "cuenta_siaf = ?")
+			condsSIAF = append(condsSIAF, "(cuenta_siaf = ? OR (rubro IN ('08', '09') AND bnc = '999'))")
 			argsSIAF = append(argsSIAF, f.CuentaSIAF)
 		}
 
@@ -488,7 +514,7 @@ func (r *Repository) AuditarTechosFinancierosCUT(
 			SELECT
 				id, ano_eje, mes, fecha_doc_b, expediente,
 				rubro, tipo_recurso, clasificador, cuenta_siaf,
-				cod_doc_b, num_doc_b, monto, est_registro
+				bnc, tipo_operacion, cod_doc_b, num_doc_b, monto, est_registro
 			FROM libro_auxiliar_movimientos
 			WHERE %s
 			ORDER BY fecha_doc_b ASC, expediente ASC, id ASC
@@ -500,24 +526,41 @@ func (r *Repository) AuditarTechosFinancierosCUT(
 		}
 		defer rowsSIAF.Close()
 
+		type ygNetKey struct {
+			ano, fecha, exp, rb, tr, cta string
+			mes                          int
+		}
+		ygAggMap := make(map[ygNetKey]*libroauxiliar.MovimientoSIAF)
+		var ygAggOrder []ygNetKey
+
 		for rowsSIAF.Next() {
 			m := &libroauxiliar.MovimientoSIAF{}
 			if err := rowsSIAF.Scan(
 				&m.ID, &m.AnoEje, &m.Mes, &m.FechaDocB, &m.Expediente,
 				&m.Rubro, &m.TipoRecurso, &m.Clasificador, &m.CuentaSIAF,
-				&m.CodDocB, &m.NumDocB, &m.Monto, &m.EstRegistro,
+				&m.Bnc, &m.TipoOperacion, &m.CodDocB, &m.NumDocB, &m.Monto, &m.EstRegistro,
 			); err != nil {
 				return nil, err
 			}
 
+			esYGCUT := (m.Rubro == "08" || m.Rubro == "09") && m.Bnc == "999" && strings.EqualFold(m.TipoOperacion, "YG")
+			trEfectivo := m.TipoRecurso
+			if esYGCUT {
+				trEfectivo = "7"
+				m.TipoRecurso = "7"
+			}
+
 			// Filtrar por Concepto si el usuario seleccionó sólo ASIGNACION o INTERESES
 			conceptoMov := libroauxiliar.InferirConceptoDesdeClasificadorSIAF(m.Clasificador)
+			if esYGCUT {
+				conceptoMov = "ASIGNACION"
+			}
 			if f.Concepto != "" && !strings.EqualFold(f.Concepto, "todos") && !strings.EqualFold(conceptoMov, f.Concepto) {
 				continue
 			}
 
 			// Verificar que el movimiento pertenezca a uno de los scopes (Ano, Mes, Rubro, TR) auditados
-			skExact := scopeKey{ano: m.AnoEje, mes: m.Mes, rb: m.Rubro, tr: m.TipoRecurso}
+			skExact := scopeKey{ano: m.AnoEje, mes: m.Mes, rb: m.Rubro, tr: trEfectivo}
 			skWildcardTR := scopeKey{ano: m.AnoEje, mes: m.Mes, rb: m.Rubro, tr: ""}
 			ctaEsperada, okExact := scopesAuditados[skExact]
 			_, okWild := scopesAuditados[skWildcardTR]
@@ -525,12 +568,33 @@ func (r *Repository) AuditarTechosFinancierosCUT(
 				continue
 			}
 
-			// Si el par (Rubro, TR) tiene una cuenta CUT identificada, descartar movimientos de cuentas recaudadoras BN (ej. papeletas 066 en otra cuenta)
-			if ctaEsperada != "" && m.CuentaSIAF != "" && m.CuentaSIAF != ctaEsperada {
+			// En RB 08 y 09 TR 7, las asignaciones CUT ingresan por 2013-999-999 (bnc='999') y los intereses por la subcuenta CUT (ej. 2021-001-066 / 2022-001-067).
+			// Para otros rubros (07, 18, etc.), descartar cuentas distintas a ctaEsperada.
+			esCuentaCUT0809 := (m.Rubro == "08" || m.Rubro == "09") && trEfectivo == "7" && m.Bnc == "999"
+			if ctaEsperada != "" && m.CuentaSIAF != "" && m.CuentaSIAF != ctaEsperada && !esCuentaCUT0809 {
+				continue
+			}
+
+			// Consolidar reversiones/anulaciones del mismo día en YG (ej. +X, -X, +X en un mismo expediente)
+			if esYGCUT {
+				yk := ygNetKey{ano: m.AnoEje, mes: m.Mes, fecha: m.FechaDocB, exp: m.Expediente, rb: m.Rubro, tr: trEfectivo, cta: m.CuentaSIAF}
+				if existing, exists := ygAggMap[yk]; exists {
+					existing.Monto = math.Round((existing.Monto+m.Monto)*100) / 100
+				} else {
+					ygAggMap[yk] = m
+					ygAggOrder = append(ygAggOrder, yk)
+				}
 				continue
 			}
 
 			listSIAF = append(listSIAF, m)
+		}
+
+		for _, yk := range ygAggOrder {
+			m := ygAggMap[yk]
+			if math.Abs(m.Monto) > 0.009 {
+				listSIAF = append(listSIAF, m)
+			}
 		}
 	}
 
@@ -857,6 +921,11 @@ func construirDescripcionFiltroAuditoria(f libroauxiliar.FiltroAuditoriaLibroAux
 	}
 	if f.EstadoAuditoria != "" && f.EstadoAuditoria != "todos" {
 		partes = append(partes, "Estado: "+strings.ToUpper(f.EstadoAuditoria))
+	}
+	if strings.EqualFold(strings.TrimSpace(f.AlcanceSIAF), "TODOS") {
+		partes = append(partes, "SIAF: Incluir en trámite (A, X, V, F, B)")
+	} else {
+		partes = append(partes, "SIAF: Solo Aprobados (A y X)")
 	}
 	return strings.Join(partes, " | ")
 }

@@ -96,7 +96,8 @@ type FiltroLibroAuxiliar struct {
 	Expediente    string `json:"expediente"`
 	CuentaSIAF    string `json:"cuentaSiaf"`
 	Detalle       string `json:"detalle"`
-	ModoVista     string `json:"modoVista"` // "detallado" (default) o "consolidado"
+	AlcanceEstado string `json:"alcanceEstado"` // "" (Incluir inminentes A,X,V,F,B), "AX" (Solo Aprobados A y X), "VFB" (Solo inminentes V,F,B)
+	ModoVista     string `json:"modoVista"`     // "detallado" (default) o "consolidado"
 	Pagina        int    `json:"pagina"`    // Página actual (1-indexed, default 1)
 	PorPagina     int    `json:"porPagina"` // Registros por página (default 100)
 }
@@ -328,6 +329,7 @@ type FiltroAuditoriaLibroAuxiliar struct {
 	CuentaSIAF      string `json:"cuentaSiaf"`
 	Concepto        string `json:"concepto"`        // "", "ASIGNACION", "INTERESES"
 	EstadoAuditoria string `json:"estadoAuditoria"` // "", "COINCIDENTE", "DESAJUSTES", "FALTANTE_EN_SIAF", "FALTANTE_EN_CUT"
+	AlcanceSIAF     string `json:"alcanceSiaf"`     // "AX" (default: Solo Aprobados A y X) o "TODOS" (Incluir V, F, B)
 }
 
 // ItemAuditoriaTechoCUT representa una línea del resultado de conciliación lado a lado (CUT vs. Libro Auxiliar Formato B)
@@ -441,6 +443,7 @@ type FiltroAuditoriaGiradosCUT struct {
 	Expediente      string `json:"expediente"`      // Filtro por expediente SIAF (ej. "375" o "234, 375")
 	EstadoCUT       string `json:"estadoCut"`       // "", "AUTORIZADO", "NO_AUTORIZADO", "ANULACION"
 	EstadoAuditoria string `json:"estadoAuditoria"` // "", "COINCIDENTE", "DISCREPANCIAS", "DESAJUSTES", "FALTANTE_EN_SIAF", "FALTANTE_EN_CUT"
+	AlcanceSIAF     string `json:"alcanceSiaf"`     // "AX" (default: Solo Aprobados A y X) o "TODOS" (Incluir V, F, B)
 	Pagina          int    `json:"pagina"`          // Página actual (1-indexed, default 1)
 	PorPagina       int    `json:"porPagina"`       // Registros por página (default 100)
 }
@@ -508,5 +511,336 @@ type ReporteAuditoriaGiradosData struct {
 	Paginacion              PaginacionLibroAuxiliar   `json:"paginacion"`
 	MatrizCobertura         []*FilaMatrizCoberturaCUT `json:"matrizCobertura"`
 }
+
+// =========================================================================
+// MODELOS DE AUDITORÍA Y VERIFICACIÓN FASE 3 (ESTADOS BANCARIOS ELECTRÓNICOS BN + PUENTE YG)
+// =========================================================================
+
+// Constantes adicionales de estado para auditoría EEE BN y Puente YG
+const (
+	EstadoAuditoriaFaltanteEnEEE = "FALTANTE_EN_EEE"
+)
+
+// MapaCuentaEEEBN vincula un número de cuenta corriente del Banco de la Nación (SIAFMIB)
+// con su Rubro, TR, Cuenta SIAF de recaudo BN y Subcuenta SIAF CUT asociada.
+type MapaCuentaEEEBN struct {
+	ID             int64  `json:"id"`
+	NumeroCuentaBN string `json:"numeroCuentaBN"` // Ej. "00521042133"
+	NombreCuentaBN string `json:"nombreCuentaBN"` // Ej. "MUNI.DIST.PUNCHANA (Impuestos Municipales)"
+	Rubro          string `json:"rubro"`          // Ej. "08" o "09"
+	TipoRecursoBN  string `json:"tipoRecursoBN"`  // Ej. "0"
+	CuentaSIAFBN   string `json:"cuentaSiafBN"`   // Ej. "2010-001-043" o "2014-001-051"
+	CuentaSIAFCUT  string `json:"cuentaSiafCUT"`  // Ej. "2021-001-066" o "2022-001-067"
+	TipoRecursoCUT string `json:"tipoRecursoCUT"` // Ej. "7"
+}
+
+// MovimientoEEEBN representa una fila del archivo Excel "Estados Bancarios Electrónicos" (SIAFMIB)
+type MovimientoEEEBN struct {
+	ID              int64   `json:"id"`
+	AnoEje          string  `json:"anoEje"`
+	Mes             int     `json:"mes"`
+	Dia             int     `json:"dia"`
+	Fecha           string  `json:"fecha"` // YYYY-MM-DD
+	NumeroCuentaBN  string  `json:"numeroCuentaBN"`
+	NombreCuentaBN  string  `json:"nombreCuentaBN"`
+	CodigoEntidad   string  `json:"codigoEntidad"`
+	Entidad         string  `json:"entidad"`
+	Rubro           string  `json:"rubro"`
+	TipoRecurso     string  `json:"tipoRecurso"`
+	CuentaSIAF      string  `json:"cuentaSiaf"`
+	Transaccion     string  `json:"transaccion"`     // CHEQUES PAGADORES, ENTREGA EFECTIVO, NOTAS DE ABONO, NOTAS DE CARGO, etc.
+	Codificacion    string  `json:"codificacion"`    // 80763793, EE 0529, VA 3116, NOT 0521, INT/ABO., etc.
+	ChequeNorm      string  `json:"chequeNorm"`      // Primeros 8 dígitos numéricos del cheque (para cruce con Doc.B 065 en SIAF)
+	Cargo           float64 `json:"cargo"`           // Columna M (salida de la cuenta BN)
+	Abono           float64 `json:"abono"`           // Columna O (ingreso a la cuenta BN)
+	Saldo           float64 `json:"saldo"`           // Columna Q (saldo bancario en la fila)
+	EsSaldoInicial  bool    `json:"esSaldoInicial"`  // true para fila "SALDO INICIAL"
+	OrdenArchivo    int     `json:"ordenArchivo"`    // Secuencia en el archivo original
+	PeriodoDesde    string  `json:"periodoDesde"`    // YYYY-MM-DD (extraído de G10)
+	PeriodoHasta    string  `json:"periodoHasta"`    // YYYY-MM-DD (extraído de G10)
+	NombreArchivo   string  `json:"nombreArchivo"`
+}
+
+// ResultadoParseoEEEBN agrupa la cabecera y movimientos extraídos de un archivo EEE (.xls / .xlsx)
+type ResultadoParseoEEEBN struct {
+	NombreArchivo       string             `json:"nombreArchivo"`
+	CodigoEntidad       string             `json:"codigoEntidad"` // Ej. "301429"
+	Entidad             string             `json:"entidad"`       // Ej. "MUNICIPALIDAD DISTRITAL DE PUNCHANA"
+	NumeroCuentaBN      string             `json:"numeroCuentaBN"`
+	NombreCuentaBN      string             `json:"nombreCuentaBN"`
+	Rubro               string             `json:"rubro"`
+	TipoRecurso         string             `json:"tipoRecurso"`
+	CuentaSIAF          string             `json:"cuentaSiaf"`
+	AnoEje              string             `json:"anoEje"`
+	PeriodoTexto        string             `json:"periodoTexto"` // Ej. "Del 01/01/2026 Al 23/11/2026"
+	PeriodoDesde        string             `json:"periodoDesde"` // YYYY-MM-DD
+	PeriodoHasta        string             `json:"periodoHasta"` // YYYY-MM-DD
+	TieneSaldoInicial   bool               `json:"tieneSaldoInicial"`
+	SaldoInicial        float64            `json:"saldoInicial"`
+	TotalCargosArchivo  float64            `json:"totalCargosArchivo"`
+	TotalAbonosArchivo  float64            `json:"totalAbonosArchivo"`
+	SaldoFinalArchivo   float64            `json:"saldoFinalArchivo"`
+	TotalCargosCalc     float64            `json:"totalCargosCalc"`
+	TotalAbonosCalc     float64            `json:"totalAbonosCalc"`
+	SaldoFinalCalc      float64            `json:"saldoFinalCalc"`
+	CuadraControl       bool               `json:"cuadraControl"`
+	TotalMovimientos    int                `json:"totalMovimientos"`
+	Items               []*MovimientoEEEBN `json:"items"`
+}
+
+// ResumenCuentaEEECargada muestra el resumen por cuenta BN cargada en el tablero superior de Fase 3
+type ResumenCuentaEEECargada struct {
+	AnoEje          string  `json:"anoEje"`
+	NumeroCuentaBN  string  `json:"numeroCuentaBN"`
+	NombreCuentaBN  string  `json:"nombreCuentaBN"`
+	Rubro           string  `json:"rubro"`
+	TipoRecurso     string  `json:"tipoRecurso"`
+	CuentaSIAF      string  `json:"cuentaSiaf"`
+	CuentaSIAFCUT   string  `json:"cuentaSiafCUT"`
+	PeriodoDesde    string  `json:"periodoDesde"` // DD/MM/YYYY
+	PeriodoHasta    string  `json:"periodoHasta"` // DD/MM/YYYY
+	SaldoInicial    float64 `json:"saldoInicial"`
+	TotalAbonos     float64 `json:"totalAbonos"`
+	TotalCargos     float64 `json:"totalCargos"`
+	SaldoFinal      float64 `json:"saldoFinal"`
+	TotalMovs       int     `json:"totalMovs"`
+	NombreArchivo   string  `json:"nombreArchivo"`
+}
+
+// FiltroAuditoriaEEEBN define los filtros para la auditoría de Estados Bancarios Electrónicos BN vs SIAF y Puente YG
+type FiltroAuditoriaEEEBN struct {
+	AnoEje          string `json:"anoEje"`
+	Mes             int    `json:"mes"`            // 0 = Todo el rango cargado, 1..12 = Mes específico
+	Rubro           string `json:"rubro"`          // "", "08", "09"
+	NumeroCuentaBN  string `json:"numeroCuentaBN"` // "", "00521042133", "00521049537"
+	TipoMovimiento  string `json:"tipoMovimiento"` // "", "ABONO", "CARGO"
+	EstadoAuditoria string `json:"estadoAuditoria"` // "", "DISCREPANCIAS", "COINCIDENTE", "DESAJUSTES", "FALTANTE_EN_SIAF", "FALTANTE_EN_EEE"
+	AlcanceSIAF     string `json:"alcanceSiaf"`     // "AX" (default: Solo Aprobados A y X) o "TODOS" (Incluir V, F, B)
+	Busqueda        string `json:"busqueda"`       // Expediente SIAF, N° de cheque o codificación
+	Pagina          int    `json:"pagina"`
+	PorPagina       int    `json:"porPagina"`
+}
+
+// ItemAuditoriaEEEBN representa una fila de conciliación lado a lado entre el EEE del BN y el Libro Auxiliar SIAF
+type ItemAuditoriaEEEBN struct {
+	NumeroOrden     int     `json:"numeroOrden"`
+	Estado          string  `json:"estado"`
+	EtiquetaEstado  string  `json:"etiquetaEstado"`
+	EsCoincidente   bool    `json:"esCoincidente"`
+	EsDiscrepancia  bool    `json:"esDiscrepancia"`
+	Sentido         string  `json:"sentido"` // "ABONO" (Ingreso BN vs Formato B) o "CARGO" (Salida BN vs Formato A)
+	AnoEje          string  `json:"anoEje"`
+	Mes             int     `json:"mes"`
+	NombreMes       string  `json:"nombreMes"`
+	Rubro           string  `json:"rubro"`
+	TipoRecurso     string  `json:"tipoRecurso"`
+	NumeroCuentaBN  string  `json:"numeroCuentaBN"`
+	CuentaSIAF      string  `json:"cuentaSiaf"`
+	TieneEEE        bool    `json:"tieneEEE"`
+	FechaEEE        string  `json:"fechaEEE"`    // DD/MM/YYYY
+	FechaISOEEE     string  `json:"fechaISOEEE"` // YYYY-MM-DD
+	TransaccionEEE  string  `json:"transaccionEEE"`
+	CodificacionEEE string  `json:"codificacionEEE"`
+	MontoEEE        float64 `json:"montoEEE"`
+	TieneSIAF       bool    `json:"tieneSIAF"`
+	FechaSIAF       string  `json:"fechaSIAF"`    // DD/MM/YYYY
+	FechaISOSIAF    string  `json:"fechaISOSIAF"` // YYYY-MM-DD
+	ExpedienteSIAF  string  `json:"expedienteSIAF"`
+	TipoOpSIAF      string  `json:"tipoOpSIAF"`
+	DocumentoBSIAF  string  `json:"documentoBSIAF"`
+	Clasificador    string  `json:"clasificador"`
+	EstRegistroSIAF string  `json:"estRegistroSIAF"`
+	MontoSIAF       float64 `json:"montoSIAF"`
+	Diferencia      float64 `json:"diferencia"` // MontoEEE - MontoSIAF
+	Observacion     string  `json:"observacion"`
+}
+
+// ItemAuditoriaPuenteYG audita una operación de traslado 'YG' de principio a fin:
+// Cheque EEE BN <-> Salida Formato A (BN) <-> Ingreso Formato B (CUT 2013-999-999) <-> Techo CUT (ASIGNACION)
+type ItemAuditoriaPuenteYG struct {
+	NumeroOrden      int     `json:"numeroOrden"`
+	Estado           string  `json:"estado"`
+	EtiquetaEstado   string  `json:"etiquetaEstado"`
+	EsCoincidente    bool    `json:"esCoincidente"`
+	EsDiscrepancia   bool    `json:"esDiscrepancia"`
+	AnoEje           string  `json:"anoEje"`
+	Mes              int     `json:"mes"`
+	FechaISO         string  `json:"fechaISO"`
+	FechaVisual      string  `json:"fechaVisual"`
+	Expediente       string  `json:"expediente"`
+	RubroGasto       string  `json:"rubroGasto"`
+	CuentaGasto      string  `json:"cuentaGasto"`
+	ChequeSIAF       string  `json:"chequeSIAF"`
+	MontoGastoBN     float64 `json:"montoGastoBN"`
+	RubroIngreso     string  `json:"rubroIngreso"`
+	CuentaIngreso    string  `json:"cuentaIngreso"`
+	DocBIngreso      string  `json:"docBIngreso"`
+	MontoIngresoCUT  float64 `json:"montoIngresoCUT"`
+	DiferenciaSIAF   float64 `json:"diferenciaSIAF"` // MontoIngresoCUT - MontoGastoBN
+	TieneChequeEEE   bool    `json:"tieneChequeEEE"`
+	FechaChequeEEE   string  `json:"fechaChequeEEE"`
+	MontoChequeEEE   float64 `json:"montoChequeEEE"`
+	TieneTechoCUT    bool    `json:"tieneTechoCUT"`
+	FechaTechoCUT    string  `json:"fechaTechoCUT"`
+	MontoTechoCUT    float64 `json:"montoTechoCUT"`
+	Observacion      string  `json:"observacion"`
+}
+
+// ReporteAuditoriaEEEData contiene todos los resultados de Fase 3: Conciliación EEE BN vs SIAF y Puente YG (BN <-> CUT)
+type ReporteAuditoriaEEEData struct {
+	AnoEje                    string                     `json:"anoEje"`
+	Mes                       int                        `json:"mes"`
+	NombreMes                 string                     `json:"nombreMes"`
+	Filtro                    FiltroAuditoriaEEEBN       `json:"filtro"`
+	FiltroDesc                string                     `json:"filtroDesc"`
+	TieneDatosEEE             bool                       `json:"tieneDatosEEE"`
+	CuentasCargadas           []*ResumenCuentaEEECargada `json:"cuentasCargadas"`
+	CuentasMapa               []*MapaCuentaEEEBN         `json:"cuentasMapa"`
+	// KPIs Globales EEE vs SIAF del periodo
+	TotalAbonosEEEGlobal      float64                    `json:"totalAbonosEEEGlobal"`
+	TotalIngresosSIAFGlobal   float64                    `json:"totalIngresosSIAFGlobal"`
+	DifAbonosGlobal           float64                    `json:"difAbonosGlobal"`
+	TotalCargosEEEGlobal      float64                    `json:"totalCargosEEEGlobal"`
+	TotalSalidasSIAFGlobal    float64                    `json:"totalSalidasSIAFGlobal"`
+	DifCargosGlobal           float64                    `json:"difCargosGlobal"`
+	CountCoincidentes         int                        `json:"countCoincidentes"`
+	CountDesajustes           int                        `json:"countDesajustes"`
+	CountFaltantesSIAF        int                        `json:"countFaltantesSIAF"`
+	CountFaltantesEEE         int                        `json:"countFaltantesEEE"`
+	// Totales del filtro activo en la tabla principal
+	TotalMontoEEEFiltro       float64                    `json:"totalMontoEEEFiltro"`
+	TotalMontoSIAFFiltro      float64                    `json:"totalMontoSIAFFiltro"`
+	DiferenciaNetaFiltro      float64                    `json:"diferenciaNetaFiltro"`
+	Items                     []*ItemAuditoriaEEEBN      `json:"items"`
+	Paginacion                PaginacionLibroAuxiliar    `json:"paginacion"`
+	// Bloque de auditoría integral de traslados YG (BN <-> CUT)
+	TotalYGGastoBN            float64                    `json:"totalYGGastoBN"`
+	TotalYGIngresoCUT         float64                    `json:"totalYGIngresoCUT"`
+	DiferenciaYGGlobal        float64                    `json:"diferenciaYGGlobal"`
+	CountYGCoincidentes       int                        `json:"countYGCoincidentes"`
+	CountYGDiscrepancias      int                        `json:"countYGDiscrepancias"`
+	ItemsYG                   []*ItemAuditoriaPuenteYG   `json:"itemsYG"`
+	// Resumen mensual rápido de Ingresos en Cuenta BN (Abonos EEE vs Formato B Op. Y/YC)
+	ResumenMensualBN          []*ResumenMensualCuentaBN  `json:"resumenMensualBN"`
+}
+
+// FilaResumenMensualIngresoBN compara el total mensual de Abonos en el EEE BN frente al total registrado en Formato B (Cuenta BN)
+type FilaResumenMensualIngresoBN struct {
+	Mes                 int     `json:"mes"`
+	NombreMes           string  `json:"nombreMes"`
+	AbrevMes            string  `json:"abrevMes"`
+	CountAbonosEEE      int     `json:"countAbonosEEE"`
+	MontoAbonosEEE      float64 `json:"montoAbonosEEE"`
+	CountIngresosSIAF   int     `json:"countIngresosSIAF"`
+	MontoIngresosSIAF   float64 `json:"montoIngresosSIAF"`
+	DiferenciaMes       float64 `json:"diferenciaMes"`       // MontoAbonosEEE - MontoIngresosSIAF
+	DiferenciaAcumulada float64 `json:"diferenciaAcumulada"` // Acumulado ene..mes de (MontoAbonosEEE - MontoIngresosSIAF)
+	CuadraExacto        bool    `json:"cuadraExacto"`
+	TieneMovimiento     bool    `json:"tieneMovimiento"`
+}
+
+// ResumenMensualCuentaBN agrupa el comparativo de 12 meses de ingresos de una cuenta corriente BN (RB 08 o RB 09)
+type ResumenMensualCuentaBN struct {
+	AnoEje              string                         `json:"anoEje"`
+	Rubro               string                         `json:"rubro"`
+	NombreRubro         string                         `json:"nombreRubro"`
+	NumeroCuentaBN      string                         `json:"numeroCuentaBN"`
+	CuentaSIAFBN        string                         `json:"cuentaSiafBN"`
+	TieneDatosEEE       bool                           `json:"tieneDatosEEE"`
+	SaldoInicialEEE     float64                        `json:"saldoInicialEEE"`
+	SaldoBalanceSIAFBN  float64                        `json:"saldoBalanceSIAFBN"`
+	DifSaldoApertura    float64                        `json:"difSaldoApertura"`
+	TotalAbonosEEE      float64                        `json:"totalAbonosEEE"`
+	TotalCountEEE       int                            `json:"totalCountEEE"`
+	TotalIngresosSIAF   float64                        `json:"totalIngresosSIAF"`
+	TotalCountSIAF      int                            `json:"totalCountSIAF"`
+	DiferenciaTotal     float64                        `json:"diferenciaTotal"`
+	Meses               []*FilaResumenMensualIngresoBN `json:"meses"`
+}
+
+// =========================================================================
+// MODELOS DE FLUJO INTEGRADO DE INGRESOS Y TRASLADOS YG (CUENTA BN <-> SUBCUENTA CUT)
+// =========================================================================
+
+// FiltroFlujoIntegradoBNCUT define los parámetros de consulta para la subpestaña 4
+type FiltroFlujoIntegradoBNCUT struct {
+	AnoEje      string `json:"anoEje"`
+	Rubro       string `json:"rubro"`       // "", "08", "09"
+	AlcanceSIAF string `json:"alcanceSiaf"` // "AX" (default: Solo Aprobados A y X) o "TODOS" (Incluir V, F, B)
+}
+
+// FilaMesFlujoIntegradoBNCUT representa un mes (1..12) del flujo unificado Cuenta BN <-> Puente YG <-> Subcuenta CUT
+type FilaMesFlujoIntegradoBNCUT struct {
+	Mes                    int     `json:"mes"`
+	NombreMes              string  `json:"nombreMes"`
+	TieneActividad         bool    `json:"tieneActividad"`
+	// Bloque 1: Cuenta Recaudadora BN (TR = 0 / 1)
+	RefAbonosEEEBN         float64 `json:"refAbonosEEEBN"`         // Referencia bancaria EEE
+	IngresosBN             float64 `json:"ingresosBN"`             // (+) Formato B en Cuenta BN (Op. Y / YC, sin Saldo Balance)
+	SalidaTrasladoYGBN     float64 `json:"salidaTrasladoYGBN"`     // (-) Formato A Op. YG (disminuye saldo en BN)
+	OtrosGastosDirectosBN  float64 `json:"otrosGastosDirectosBN"`  // (-) Formato A Op. != YG en Cuenta BN (ej. OG)
+	VariacionNetaBN        float64 `json:"variacionNetaBN"`        // IngresosBN - SalidaTrasladoYGBN - OtrosGastosDirectosBN
+	SaldoAcumuladoBN       float64 `json:"saldoAcumuladoBN"`       // Incluye SaldoBalanceBN desde Enero
+	// Bloque 2: Control Puente YG (Efecto Neutro Consolidado = 0.00)
+	DiferenciaPuenteYG     float64 `json:"diferenciaPuenteYG"`     // (+EntradaTrasladoYGCUT) - SalidaTrasladoYGBN
+	CuadraPuenteYG         bool    `json:"cuadraPuenteYG"`
+	// Bloque 3: Subcuenta CUT (TR = 7: 2013-999-999 + Subcuenta CUT)
+	EntradaTrasladoYGCUT   float64 `json:"entradaTrasladoYGCUT"`   // (+) Formato B Op. YG en 2013-999-999 (aumenta saldo en CUT)
+	DepositosDirectosCUT   float64 `json:"depositosDirectosCUT"`   // (+) Formato B Op. Y en 2013-999-999 (sin pasar por BN)
+	InteresesAjustesCUT    float64 `json:"interesesAjustesCUT"`    // (+) Formato B Op. Y (1.5) / YT en Subcuenta CUT
+	TotalIngresosCUTSIAF   float64 `json:"totalIngresosCUTSIAF"`   // EntradaTrasladoYGCUT + DepositosDirectosCUT + InteresesAjustesCUT
+	RefTechosCUT           float64 `json:"refTechosCUT"`           // Techos Financieros CUT (ASIGNACION + INTERESES)
+	DiferenciaTechosCUT    float64 `json:"diferenciaTechosCUT"`    // RefTechosCUT - TotalIngresosCUTSIAF
+	GastosGiradosCUT       float64 `json:"gastosGiradosCUT"`       // (-) Formato A en Subcuenta CUT (TR = 7)
+	SaldoAcumuladoCUT      float64 `json:"saldoAcumuladoCUT"`      // Incluye SaldoBalanceCUT desde Enero
+	// Bloque 4: Síntesis Consolidada del Rubro (Sin Duplicar YG)
+	RecaudacionNetaMes     float64 `json:"recaudacionNetaMes"`     // IngresosBN + DepositosDirectosCUT + InteresesAjustesCUT
+	SaldoTotalConsolidado  float64 `json:"saldoTotalConsolidado"`  // SaldoAcumuladoBN + SaldoAcumuladoCUT
+}
+
+// RubroFlujoIntegradoBNCUT contiene la matriz anual completa (apertura Saldo de Balance + 12 meses + totales) de un Rubro (08 o 09)
+type RubroFlujoIntegradoBNCUT struct {
+	AnoEje                      string                        `json:"anoEje"`
+	Rubro                       string                        `json:"rubro"`
+	NombreRubro                 string                        `json:"nombreRubro"`
+	NumeroCuentaBN              string                        `json:"numeroCuentaBN"`
+	CuentaSIAFBN                string                        `json:"cuentaSiafBN"`
+	CuentaSIAFCUT               string                        `json:"cuentaSiafCUT"`
+	TieneEEE                    bool                          `json:"tieneEEE"`
+	TieneTechosCUT              bool                          `json:"tieneTechosCUT"`
+	// Saldos de Balance al Inicio del Ejercicio (01/01/<Año>)
+	SaldoInicialEEEBN           float64                       `json:"saldoInicialEEEBN"`
+	SaldoBalanceBN              float64                       `json:"saldoBalanceBN"`  // Clasif 1.9 TR 0 (ej. 24,071.04 en RB 08; 23,241.49 en RB 09)
+	SaldoBalanceCUT             float64                       `json:"saldoBalanceCUT"` // Clasif 1.9 TR 7 (ej. 36,278.55 en RB 09)
+	SaldoBalanceTotal           float64                       `json:"saldoBalanceTotal"`
+	// Totales Anuales Acumulados
+	TotalRefAbonosEEEBN         float64                       `json:"totalRefAbonosEEEBN"`
+	TotalIngresosBN             float64                       `json:"totalIngresosBN"`
+	TotalSalidaTrasladoYGBN     float64                       `json:"totalSalidaTrasladoYGBN"`
+	TotalOtrosGastosDirectosBN  float64                       `json:"totalOtrosGastosDirectosBN"`
+	SaldoFinalBN                float64                       `json:"saldoFinalBN"`
+	TotalDiferenciaPuenteYG     float64                       `json:"totalDiferenciaPuenteYG"`
+	TotalEntradaTrasladoYGCUT   float64                       `json:"totalEntradaTrasladoYGCUT"`
+	TotalDepositosDirectosCUT   float64                       `json:"totalDepositosDirectosCUT"`
+	TotalInteresesAjustesCUT    float64                       `json:"totalInteresesAjustesCUT"`
+	TotalIngresosCUTSIAF        float64                       `json:"totalIngresosCUTSIAF"`
+	TotalRefTechosCUT           float64                       `json:"totalRefTechosCUT"`
+	TotalDiferenciaTechosCUT    float64                       `json:"totalDiferenciaTechosCUT"`
+	TotalGastosGiradosCUT       float64                       `json:"totalGastosGiradosCUT"`
+	SaldoFinalCUT               float64                       `json:"saldoFinalCUT"`
+	TotalRecaudacionNeta        float64                       `json:"totalRecaudacionNeta"`        // Sin Saldo de Balance y sin duplicar YG
+	TotalRecursosConSaldoBal    float64                       `json:"totalRecursosConSaldoBal"`    // SaldoBalanceTotal + TotalRecaudacionNeta
+	SaldoFinalConsolidado       float64                       `json:"saldoFinalConsolidado"`       // SaldoFinalBN + SaldoFinalCUT
+	Meses                       []*FilaMesFlujoIntegradoBNCUT `json:"meses"`
+}
+
+// ReporteFlujoIntegradoBNCUTData agrupa el reporte completo para uno o ambos rubros (08 y 09)
+type ReporteFlujoIntegradoBNCUTData struct {
+	AnoEje string                       `json:"anoEje"`
+	Filtro FiltroFlujoIntegradoBNCUT    `json:"filtro"`
+	Rubros []*RubroFlujoIntegradoBNCUT  `json:"rubros"`
+}
+
+
 
 

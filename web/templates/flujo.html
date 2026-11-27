@@ -372,6 +372,15 @@
                             <option value="D" {{if eq .Filtro.FaseGasto "D"}}selected{{end}}>Devengado (D) [Obligación]</option>
                         </select>
                     </div>
+
+                    <!-- Estado SIAF (Prospectivo A,X,V,F vs Solo Aprobados A y X) -->
+                    <div>
+                        <label for="filtro-alcance-flujo" style="font-weight: 600; font-size: 0.775rem; color: #0f172a;">Estado SIAF</label>
+                        <select id="filtro-alcance-flujo" name="alcanceEstado" style="margin: 0; font-size: 0.85rem; font-weight: 600;">
+                            <option value="todos" {{if ne .Filtro.AlcanceEstado "solo_ax"}}selected{{end}}>Prospectivo (A, X, V, F)</option>
+                            <option value="solo_ax" {{if eq .Filtro.AlcanceEstado "solo_ax"}}selected{{end}}>✔ Solo Aprobados (A y X)</option>
+                        </select>
+                    </div>
                 </div>
             </form>
             <div id="indicador-carga" class="htmx-indicator" style="margin-top: 0.5rem; color: #0284c7; font-size: 0.8rem; font-weight: 600;">

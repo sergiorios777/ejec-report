@@ -82,29 +82,31 @@ func GenerarReportePDF(anoEje string, filtroDesc string, items []*CertificadoRes
 		pdf.CellFormat(153, 5, tr("SURB"), "", 0, "R", false, 0, "")
 	})
 
-	// Anchos de columnas calibrados para exactamente 273 mm útiles
+	// Anchos de columnas calibrados para exactamente 273 mm útiles:
+	// Col 0 (-30%: 15 -> 10.5), Col 1 (-25%: 10 -> 7.5), Col 2 (-25%: 11 -> 8.25);
+	// espacio liberado (+9.75 mm) transferido a Col 3 (35 -> 44.75).
 	colWidths := []float64{
-		15, // 0: Certificado
-		10, // 1: Rubro
-		11, // 2: Genérica
-		35, // 3: Nombre Rubro
-		21, // 4: CE (Certificado)
-		21, // 5: CA (Comp. Anual)
-		21, // 6: C (Compromiso)
-		21, // 7: D (Devengado)
-		21, // 8: G (Girado)
-		19, // 9: Saldo CE-CA
-		19, // 10: Saldo CA-C
-		19, // 11: Saldo C-D
-		19, // 12: Saldo D-G
-		21, // 13: Total Saldo
+		10.5,  // 0: Certificado
+		7.5,   // 1: Rubro
+		8.25,  // 2: Genérica
+		44.75, // 3: Glosa de Certificación
+		21,    // 4: CE (Certificado)
+		21,    // 5: CA (Comp. Anual)
+		21,    // 6: C (Compromiso)
+		21,    // 7: D (Devengado)
+		21,    // 8: G (Girado)
+		19,    // 9: Saldo CE-CA
+		19,    // 10: Saldo CA-C
+		19,    // 11: Saldo C-D
+		19,    // 12: Saldo D-G
+		21,    // 13: Total Saldo
 	}
 
 	headers := []string{
 		"Cert.",
 		"RB",
 		"Gen.",
-		"Nombre del Rubro",
+		"Glosa de Certificación",
 		"CE (Certif.)",
 		"CA (Anual)",
 		"C (Comprom.)",
@@ -158,13 +160,50 @@ func GenerarReportePDF(anoEje string, filtroDesc string, items []*CertificadoRes
 	// Dibujar cabecera inicial de la tabla
 	dibujarCabeceraTabla()
 
+	// dividirTextoMultilineaPDF divide la glosa en líneas que encajan dentro del ancho útil de la celda
+	dividirTextoMultilineaPDF := func(texto string, anchoMax float64) []string {
+		texto = strings.ReplaceAll(texto, "\r\n", "\n")
+		texto = strings.ReplaceAll(texto, "\r", "\n")
+		parrafos := strings.Split(texto, "\n")
+		var resultado []string
+		for _, p := range parrafos {
+			p = strings.TrimSpace(p)
+			if p == "" {
+				continue
+			}
+			trozos := pdf.SplitLines([]byte(tr(p)), anchoMax)
+			if len(trozos) == 0 {
+				resultado = append(resultado, tr(p))
+			} else {
+				for _, t := range trozos {
+					resultado = append(resultado, string(t))
+				}
+			}
+		}
+		if len(resultado) == 0 {
+			return []string{"-"}
+		}
+		return resultado
+	}
+
 	// Filas de datos
 	pdf.SetFont("Arial", "", 6.5)
-	rowHeight := 4.5
+	minRowHeight := 4.5
+	lineH := 3.2
+	anchoUtilGlosa := colWidths[3] - 2*pdf.GetCellMargin() - 0.4
 
 	for idx, it := range items {
+		// Asegurar fuente activa antes de medir las líneas con SplitLines
+		pdf.SetFont("Arial", "", 6.5)
+		lineasGlosa := dividirTextoMultilineaPDF(it.Glosa, anchoUtilGlosa)
+
+		rowH := float64(len(lineasGlosa))*lineH + 1.3
+		if rowH < minRowHeight {
+			rowH = minRowHeight
+		}
+
 		// Verificar si se alcanza el límite inferior de la página
-		if pdf.GetY()+rowHeight > 192 {
+		if pdf.GetY()+rowH > 192 && pdf.GetY() > 22 {
 			pdf.AddPage()
 			pdf.SetY(16)
 			dibujarCabeceraTabla()
@@ -179,22 +218,30 @@ func GenerarReportePDF(anoEje string, filtroDesc string, items []*CertificadoRes
 		}
 		pdf.SetTextColor(15, 23, 42)
 		pdf.SetDrawColor(226, 232, 240)
+		pdf.SetLineWidth(0.2)
 
-		// Truncar nombre de rubro si es muy extenso
-		nombreRubro := it.NombreRubro
-		if len(nombreRubro) > 26 {
-			nombreRubro = strings.TrimSpace(nombreRubro[:24]) + "..."
+		startX := pdf.GetX()
+		startY := pdf.GetY()
+
+		pdf.CellFormat(colWidths[0], rowH, fmt.Sprintf("%d", it.Certificado), "1", 0, "C", true, 0, "")
+		pdf.CellFormat(colWidths[1], rowH, it.Rubro, "1", 0, "C", true, 0, "")
+		pdf.CellFormat(colWidths[2], rowH, it.Generica, "1", 0, "C", true, 0, "")
+
+		// Columna 3: Glosa de la certificación en multilínea (fondo cebra + borde + centrado vertical)
+		glosaX := pdf.GetX()
+		pdf.Rect(glosaX, startY, colWidths[3], rowH, "FD")
+		offsetYGlosa := startY + (rowH-float64(len(lineasGlosa))*lineH)/2.0
+		for lIdx, lineaTR := range lineasGlosa {
+			pdf.SetXY(glosaX, offsetYGlosa+float64(lIdx)*lineH)
+			pdf.CellFormat(colWidths[3], lineH, lineaTR, "", 0, "L", false, 0, "")
 		}
 
-		pdf.CellFormat(colWidths[0], rowHeight, fmt.Sprintf("%d", it.Certificado), "1", 0, "C", true, 0, "")
-		pdf.CellFormat(colWidths[1], rowHeight, it.Rubro, "1", 0, "C", true, 0, "")
-		pdf.CellFormat(colWidths[2], rowHeight, it.Generica, "1", 0, "C", true, 0, "")
-		pdf.CellFormat(colWidths[3], rowHeight, tr(nombreRubro), "1", 0, "L", true, 0, "")
-		pdf.CellFormat(colWidths[4], rowHeight, formatoMontoPDF(it.MontoCertificado), "1", 0, "R", true, 0, "")
-		pdf.CellFormat(colWidths[5], rowHeight, formatoMontoPDF(it.CompromisoAnual), "1", 0, "R", true, 0, "")
-		pdf.CellFormat(colWidths[6], rowHeight, formatoMontoPDF(it.Compromiso), "1", 0, "R", true, 0, "")
-		pdf.CellFormat(colWidths[7], rowHeight, formatoMontoPDF(it.Devengado), "1", 0, "R", true, 0, "")
-		pdf.CellFormat(colWidths[8], rowHeight, formatoMontoPDF(it.Girado), "1", 0, "R", true, 0, "")
+		pdf.SetXY(glosaX+colWidths[3], startY)
+		pdf.CellFormat(colWidths[4], rowH, formatoMontoPDF(it.MontoCertificado), "1", 0, "R", true, 0, "")
+		pdf.CellFormat(colWidths[5], rowH, formatoMontoPDF(it.CompromisoAnual), "1", 0, "R", true, 0, "")
+		pdf.CellFormat(colWidths[6], rowH, formatoMontoPDF(it.Compromiso), "1", 0, "R", true, 0, "")
+		pdf.CellFormat(colWidths[7], rowH, formatoMontoPDF(it.Devengado), "1", 0, "R", true, 0, "")
+		pdf.CellFormat(colWidths[8], rowH, formatoMontoPDF(it.Girado), "1", 0, "R", true, 0, "")
 
 		// Resaltar saldos con color si son mayores a 0
 		if it.SaldoCE_CA > 0 {
@@ -202,32 +249,32 @@ func GenerarReportePDF(anoEje string, filtroDesc string, items []*CertificadoRes
 		} else {
 			pdf.SetTextColor(100, 116, 139)
 		}
-		pdf.CellFormat(colWidths[9], rowHeight, formatoMontoPDF(it.SaldoCE_CA), "1", 0, "R", true, 0, "")
+		pdf.CellFormat(colWidths[9], rowH, formatoMontoPDF(it.SaldoCE_CA), "1", 0, "R", true, 0, "")
 
 		if it.SaldoCA_C > 0 {
 			pdf.SetTextColor(180, 83, 9)
 		} else {
 			pdf.SetTextColor(100, 116, 139)
 		}
-		pdf.CellFormat(colWidths[10], rowHeight, formatoMontoPDF(it.SaldoCA_C), "1", 0, "R", true, 0, "")
+		pdf.CellFormat(colWidths[10], rowH, formatoMontoPDF(it.SaldoCA_C), "1", 0, "R", true, 0, "")
 
 		if it.SaldoC_D > 0 {
 			pdf.SetTextColor(220, 38, 38)
 		} else {
 			pdf.SetTextColor(100, 116, 139)
 		}
-		pdf.CellFormat(colWidths[11], rowHeight, formatoMontoPDF(it.SaldoC_D), "1", 0, "R", true, 0, "")
+		pdf.CellFormat(colWidths[11], rowH, formatoMontoPDF(it.SaldoC_D), "1", 0, "R", true, 0, "")
 
 		if it.SaldoD_G > 0 {
 			pdf.SetTextColor(234, 88, 12)
 		} else {
 			pdf.SetTextColor(100, 116, 139)
 		}
-		pdf.CellFormat(colWidths[12], rowHeight, formatoMontoPDF(it.SaldoD_G), "1", 0, "R", true, 0, "")
+		pdf.CellFormat(colWidths[12], rowH, formatoMontoPDF(it.SaldoD_G), "1", 0, "R", true, 0, "")
 
 		pdf.SetTextColor(15, 23, 42)
-		pdf.CellFormat(colWidths[13], rowHeight, formatoMontoPDF(it.TotalSaldo), "1", 0, "R", true, 0, "")
-		pdf.Ln(-1)
+		pdf.CellFormat(colWidths[13], rowH, formatoMontoPDF(it.TotalSaldo), "1", 0, "R", true, 0, "")
+		pdf.SetXY(startX, startY+rowH)
 	}
 
 	// Fila final de Totales

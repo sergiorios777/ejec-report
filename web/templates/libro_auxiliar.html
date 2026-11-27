@@ -160,6 +160,15 @@
                                 </div>
 
                                 <div>
+                                    <label style="font-size: 0.8rem; font-weight: 700; color: #059669; margin-bottom: 0.25rem;">Estado SIAF (Est. Registro):</label>
+                                    <select name="alcanceEstado" id="filtro-alcance-libro" onchange="document.getElementById('input-page-libro').value='1';" style="font-size: 0.85rem; font-weight: 600; margin: 0;">
+                                        <option value="" {{if eq $.Filtro.AlcanceEstado ""}}selected{{end}}>Incluir en trámite (A, X, V, F, B)</option>
+                                        <option value="AX" {{if eq $.Filtro.AlcanceEstado "AX"}}selected{{end}}>✔ Solo Aprobados (A y X)</option>
+                                        <option value="VFB" {{if eq $.Filtro.AlcanceEstado "VFB"}}selected{{end}}>⏳ Solo en trámite (V, F, B)</option>
+                                    </select>
+                                </div>
+
+                                <div>
                                     <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Modo de Visualización:</label>
                                     <select name="modo" id="filtro-modo" onchange="document.getElementById('input-page-libro').value='1';" style="font-size: 0.85rem; margin: 0;">
                                         <option value="detallado" selected>Detallado por clasificador</option>
@@ -187,7 +196,7 @@
                         <button type="button"
                                 id="btn-subtab-techos"
                                 onclick="cambiarSubTabAuditoria('techos')"
-                                style="padding: 0.45rem 1rem; border-radius: 999px; font-size: 0.8rem; font-weight: 700; cursor: pointer; margin: 0; border: 1px solid #0f172a; {{if ne .SubTabAuditoria "girados"}}background: #0f172a; color: #ffffff;{{else}}background: #ffffff; color: #0f172a;{{end}}">
+                                style="padding: 0.45rem 1rem; border-radius: 999px; font-size: 0.8rem; font-weight: 700; cursor: pointer; margin: 0; border: 1px solid #0f172a; {{if eq .SubTabAuditoria "techos"}}background: #0f172a; color: #ffffff;{{else}}background: #ffffff; color: #0f172a;{{end}}">
                             1. Techos Financieros CUT (Ingresos - Formato B)
                         </button>
 
@@ -198,15 +207,25 @@
                             2. Reporte Total Girados CUT (Gastos - Formato A)
                         </button>
 
-                        <span style="padding: 0.45rem 0.95rem; background: #f1f5f9; color: #64748b; border: 1px dashed #cbd5e1; border-radius: 999px; font-size: 0.78rem; font-weight: 600;">
-                            3. Estados Bancarios Electrónicos (SIAF MIB) — Próxima Fase
-                        </span>
+                        <button type="button"
+                                id="btn-subtab-eee"
+                                onclick="cambiarSubTabAuditoria('eee')"
+                                style="padding: 0.45rem 1rem; border-radius: 999px; font-size: 0.8rem; font-weight: 700; cursor: pointer; margin: 0; border: 1px solid #0f172a; {{if eq .SubTabAuditoria "eee"}}background: #0f172a; color: #ffffff;{{else}}background: #ffffff; color: #0f172a;{{end}}">
+                            3. Estados Bancarios Electrónicos (BN - RB 08/09 y YG)
+                        </button>
+
+                        <button type="button"
+                                id="btn-subtab-flujo"
+                                onclick="cambiarSubTabAuditoria('flujo')"
+                                style="padding: 0.45rem 1rem; border-radius: 999px; font-size: 0.8rem; font-weight: 700; cursor: pointer; margin: 0; border: 1px solid #0f172a; {{if eq .SubTabAuditoria "flujo"}}background: #0f172a; color: #ffffff;{{else}}background: #ffffff; color: #0f172a;{{end}}">
+                            4. Flujo Integrado BN ↔ YG ↔ CUT (RB 08 y 09)
+                        </button>
                     </div>
 
                     <!-- ===================================================== -->
                     <!-- SUB-PESTAÑA 2.1: TECHOS FINANCIEROS CUT (FORMATO B)   -->
                     <!-- ===================================================== -->
-                    <div id="subseccion-auditoria-techos" style="{{if eq .SubTabAuditoria "girados"}}display: none;{{end}}">
+                    <div id="subseccion-auditoria-techos" style="{{if ne .SubTabAuditoria "techos"}}display: none;{{end}}">
                         <!-- Bloque A: Carga Multi-Archivo de Techos Financieros CUT (.xls / .xlsx) -->
                         <div class="content-card" style="margin-bottom: 1.25rem; border-left: 4px solid #0284c7;">
                             <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
@@ -365,6 +384,14 @@
                                             <option value="">-- Todos (Asignación e Intereses) --</option>
                                             <option value="ASIGNACION">ASIGNACION (1.4.*)</option>
                                             <option value="INTERESES">INTERESES (1.5.1.*)</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #059669; margin-bottom: 0.25rem;">Alcance SIAF:</label>
+                                        <select name="alcanceSiafAuditoria" id="aud-filtro-alcance" style="font-size: 0.84rem; font-weight: 600; margin: 0;">
+                                            <option value="AX" {{if ne $.FiltroAuditoria.AlcanceSIAF "TODOS"}}selected{{end}}>✔ Solo Aprobados (A y X)</option>
+                                            <option value="TODOS" {{if eq $.FiltroAuditoria.AlcanceSIAF "TODOS"}}selected{{end}}>Incluir en trámite (A, X, V, F, B)</option>
                                         </select>
                                     </div>
 
@@ -565,6 +592,14 @@
                                     </div>
 
                                     <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #059669; margin-bottom: 0.25rem;">Alcance SIAF:</label>
+                                        <select name="alcanceSiafGirados" id="gir-filtro-alcance" onchange="document.getElementById('input-page-girados-cut').value='1';" style="font-size: 0.84rem; font-weight: 600; margin: 0;">
+                                            <option value="AX" {{if ne $.FiltroAuditoriaGirados.AlcanceSIAF "TODOS"}}selected{{end}}>✔ Solo Aprobados (A y X)</option>
+                                            <option value="TODOS" {{if eq $.FiltroAuditoriaGirados.AlcanceSIAF "TODOS"}}selected{{end}}>Incluir en trámite (A, X, V, F, B)</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
                                         <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Estado Conciliación:</label>
                                         <select name="estadoAuditoriaGirados" id="gir-filtro-estado" onchange="document.getElementById('input-page-girados-cut').value='1';" style="font-size: 0.84rem; margin: 0;">
                                             <option value="" {{if eq $.FiltroAuditoriaGirados.EstadoAuditoria ""}}selected{{end}}>-- Todos los Estados --</option>
@@ -583,6 +618,281 @@
                         <div id="contenedor-auditoria-girados">
                             {{if .AuditoriaGirados}}
                                 {{template "libro_auxiliar_auditoria_girados_contenido.html" .AuditoriaGirados}}
+                            {{end}}
+                        </div>
+                    </div>
+
+                    <!-- ===================================================== -->
+                    <!-- SUB-PESTAÑA 2.3: ESTADOS BANCARIOS ELECTRÓNICOS (BN)  -->
+                    <!-- ===================================================== -->
+                    <div id="subseccion-auditoria-eee" style="{{if ne .SubTabAuditoria "eee"}}display: none;{{end}}">
+                        <!-- Bloque A: Carga de Estados Bancarios Electrónicos SIAFMIB (.xls / .xlsx) -->
+                        <div class="content-card" style="margin-bottom: 1.25rem; border-left: 4px solid #0284c7;">
+                            <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
+                                <div style="flex: 1; min-width: 280px;">
+                                    <h3 style="margin: 0 0 0.25rem 0; font-size: 1rem; font-weight: 700; color: #0f172a;">
+                                        🏦 Carga de Estados Bancarios Electrónicos — SIAFMIB (.xls / .xlsx)
+                                    </h3>
+                                    <p style="margin: 0; font-size: 0.8rem; color: #475569; line-height: 1.4;">
+                                        Sube uno o varios extractos bancarios del Banco de la Nación (Rubros <strong>08</strong> y <strong>09</strong>). El sistema identifica automáticamente el <strong>N° de Cuenta BN (celda G8)</strong>, su <strong>Cuenta SIAF asociada</strong> y reemplaza únicamente el rango de fechas del archivo (<strong>celda G10</strong>), conciliando Abonos, Cargos y el <strong>Puente YG</strong> hacia la CUT.
+                                    </p>
+                                </div>
+
+                                <form id="form-upload-eee-bn"
+                                      hx-post="/libro-auxiliar/auditoria/eee-bn/upload"
+                                      hx-target="#status-upload-eee-bn"
+                                      hx-encoding="multipart/form-data"
+                                      hx-indicator="#loading-upload-eee-bn"
+                                      style="margin: 0; display: flex; gap: 0.75rem; align-items: flex-end; flex-wrap: wrap;">
+
+                                    <div>
+                                        <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Rubro (si cuenta nueva):</label>
+                                        <select name="rubroManualEEE" style="font-size: 0.8rem; margin: 0; padding: 0.35rem 0.6rem; min-width: 155px;">
+                                            <option value="">Auto (Mapa BN)</option>
+                                            <option value="08">Rubro 08 (IM)</option>
+                                            <option value="09">Rubro 09 (RDR)</option>
+                                            {{range .Rubros}}
+                                                {{if and (ne . "08") (ne . "09")}}
+                                                <option value="{{.}}">Rubro {{.}}</option>
+                                                {{end}}
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Cta SIAF (si cuenta nueva):</label>
+                                        <select name="cuentaSiafManualEEE" style="font-size: 0.8rem; margin: 0; padding: 0.35rem 0.6rem; min-width: 165px;">
+                                            <option value="">Auto (Mapa BN)</option>
+                                            {{range .CuentasSIAF}}
+                                                <option value="{{.}}">{{.}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <input type="file"
+                                               id="input-files-eee-bn"
+                                               name="archivo"
+                                               accept=".xls,.xlsx"
+                                               multiple
+                                               style="display: none;"
+                                               onchange="this.form.requestSubmit();">
+                                        <button type="button"
+                                                onclick="document.getElementById('input-files-eee-bn').click();"
+                                                class="btn-export-excel"
+                                                style="padding: 0.5rem 1rem; font-size: 0.82rem; background: #0284c7; border-color: #0284c7; color: #ffffff; cursor: pointer; margin: 0;">
+                                            📂 Seleccionar Archivo(s) EEE BN (.xls / .xlsx)
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+
+                            <div id="loading-upload-eee-bn" class="htmx-indicator" style="margin-top: 0.6rem; color: #0284c7; font-size: 0.82rem; font-weight: 700;">
+                                ⏳ Procesando Estados Bancarios Electrónicos y conciliando contra Formatos A, B y Techos CUT...
+                            </div>
+                            <div id="status-upload-eee-bn" style="margin-top: 0.75rem;"></div>
+                        </div>
+
+                        <!-- Bloque B: Filtros en Vivo y Exportación Excel / PDF — EEE BN y Puente YG -->
+                        <form id="form-auditoria-eee-bn"
+                              method="GET"
+                              hx-get="/libro-auxiliar/auditoria/eee-bn/tabla"
+                              hx-target="#contenedor-auditoria-eee"
+                              hx-indicator="#indicador-carga-libro"
+                              hx-trigger="change from:select, keyup changed delay:350ms from:input[type='text'], submit, recargarAuditoriaEEE from:body">
+                            <input type="hidden" name="pageEEE" id="input-page-eee-bn" value="1">
+
+                            <div class="content-card" style="margin-bottom: 1.25rem;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.75rem; flex-wrap: wrap; gap: 0.75rem;">
+                                    <h3 style="margin: 0; font-size: 1.02rem; font-weight: 700; color: #0f172a;">
+                                        🔍 Filtros de Conciliación — Estados Bancarios BN & Puente YG
+                                    </h3>
+
+                                    <div style="display: flex; gap: 0.65rem; align-items: center; flex-wrap: wrap;">
+                                        <button type="button"
+                                                onclick="restablecerFiltrosAuditoriaEEEBN()"
+                                                style="background: none; border: none; color: #64748b; font-size: 0.8rem; cursor: pointer; text-decoration: underline; margin-right: 0.5rem;">
+                                            Restablecer filtros (Discrepancias)
+                                        </button>
+
+                                        <button type="button"
+                                                onclick="exportarAuditoriaEEEBN('/libro-auxiliar/auditoria/eee-bn/exportar/excel', false)"
+                                                class="btn-export-excel"
+                                                style="padding: 0.45rem 0.9rem; font-size: 0.82rem;">
+                                            <span>📗</span>
+                                            <span>Exportar EEE & YG Excel (.xlsx)</span>
+                                        </button>
+
+                                        <button type="button"
+                                                onclick="exportarAuditoriaEEEBN('/libro-auxiliar/auditoria/eee-bn/exportar/pdf', true)"
+                                                class="btn-export-pdf"
+                                                style="padding: 0.45rem 0.9rem; font-size: 0.82rem;">
+                                            <span>📕</span>
+                                            <span>Exportar EEE & YG PDF (.pdf)</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 0.9rem;">
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Año Fiscal:</label>
+                                        <select name="anoEEE" id="eee-filtro-ano" onchange="document.getElementById('input-page-eee-bn').value='1';" style="font-size: 0.84rem; margin: 0;">
+                                            {{range .Anos}}
+                                                <option value="{{.}}" {{if eq . $.AnoSeleccionado}}selected{{end}}>Año {{.}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Mes:</label>
+                                        <select name="mesEEE" id="eee-filtro-mes" onchange="document.getElementById('input-page-eee-bn').value='1';" style="font-size: 0.84rem; margin: 0;">
+                                            <option value="0" selected>-- Todo el Rango Cargado --</option>
+                                            {{range .Meses}}
+                                                <option value="{{.Numero}}">{{.Numero}} - {{.Nombre}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Rubro (RB):</label>
+                                        <select name="rubroEEE" id="eee-filtro-rubro" onchange="document.getElementById('input-page-eee-bn').value='1';" style="font-size: 0.84rem; margin: 0;">
+                                            <option value="">-- Todos (08 y 09) --</option>
+                                            <option value="08">Rubro 08 (IM)</option>
+                                            <option value="09">Rubro 09 (RDR)</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Cuenta BN:</label>
+                                        <select name="cuentaBNEEE" id="eee-filtro-cuentabn" onchange="document.getElementById('input-page-eee-bn').value='1';" style="font-size: 0.84rem; margin: 0;">
+                                            <option value="">-- Todas las Cuentas BN --</option>
+                                            {{if .AuditoriaEEE}}
+                                                {{range .AuditoriaEEE.CuentasMapa}}
+                                                    <option value="{{.NumeroCuentaBN}}">{{.NumeroCuentaBN}} (RB {{.Rubro}})</option>
+                                                {{end}}
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Sentido Movimiento:</label>
+                                        <select name="tipoMovEEE" id="eee-filtro-sentido" onchange="document.getElementById('input-page-eee-bn').value='1';" style="font-size: 0.84rem; margin: 0;">
+                                            <option value="">-- Abonos y Cargos --</option>
+                                            <option value="ABONO">Solo Abonos (Ingresos BN vs Fmt. B)</option>
+                                            <option value="CARGO">Solo Cargos (Cheques/Notas vs Fmt. A)</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Expediente / Cheque:</label>
+                                        <input type="text" name="busquedaEEE" id="eee-filtro-busqueda" oninput="document.getElementById('input-page-eee-bn').value='1';" placeholder="Ej. 80763793 o 2818" style="font-size: 0.84rem; margin: 0;">
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #059669; margin-bottom: 0.25rem;">Alcance SIAF:</label>
+                                        <select name="alcanceSiafEEE" id="eee-filtro-alcance" onchange="document.getElementById('input-page-eee-bn').value='1';" style="font-size: 0.84rem; font-weight: 600; margin: 0;">
+                                            <option value="AX" {{if ne $.FiltroAuditoriaEEE.AlcanceSIAF "TODOS"}}selected{{end}}>✔ Solo Aprobados (A y X)</option>
+                                            <option value="TODOS" {{if eq $.FiltroAuditoriaEEE.AlcanceSIAF "TODOS"}}selected{{end}}>Incluir en trámite (A, X, V, F, B)</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Estado Conciliación:</label>
+                                        <select name="estadoAuditoriaEEE" id="eee-filtro-estado" onchange="document.getElementById('input-page-eee-bn').value='1';" style="font-size: 0.84rem; margin: 0;">
+                                            <option value="" {{if eq $.FiltroAuditoriaEEE.EstadoAuditoria ""}}selected{{end}}>-- Todos los Estados --</option>
+                                            <option value="COINCIDENTE" {{if eq $.FiltroAuditoriaEEE.EstadoAuditoria "COINCIDENTE"}}selected{{end}}>✔ Solo Coincidentes</option>
+                                            <option value="DISCREPANCIAS" {{if eq $.FiltroAuditoriaEEE.EstadoAuditoria "DISCREPANCIAS"}}selected{{end}}>⚠ Todas las Discrepancias</option>
+                                            <option value="DESAJUSTES" {{if eq $.FiltroAuditoriaEEE.EstadoAuditoria "DESAJUSTES"}}selected{{end}}>⚠ Desajustes (Fecha/Monto/Cuenta)</option>
+                                            <option value="FALTANTE_EN_SIAF" {{if eq $.FiltroAuditoriaEEE.EstadoAuditoria "FALTANTE_EN_SIAF"}}selected{{end}}>❌ Faltantes en SIAF</option>
+                                            <option value="FALTANTE_EN_EEE" {{if eq $.FiltroAuditoriaEEE.EstadoAuditoria "FALTANTE_EN_EEE"}}selected{{end}}>❓ Faltantes en EEE BN</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </form>
+
+                        <!-- Contenedor Dinámico HTMX de Resultados de Auditoría EEE BN y Puente YG -->
+                        <div id="contenedor-auditoria-eee">
+                            {{if .AuditoriaEEE}}
+                                {{template "libro_auxiliar_auditoria_eee_contenido.html" .AuditoriaEEE}}
+                            {{end}}
+                        </div>
+                    </div>
+
+                    <!-- ===================================================== -->
+                    <!-- SUB-PESTAÑA 2.4: FLUJO INTEGRADO BN <-> YG <-> CUT    -->
+                    <!-- ===================================================== -->
+                    <div id="subseccion-auditoria-flujo" style="{{if ne .SubTabAuditoria "flujo"}}display: none;{{end}}">
+                        <form id="form-flujo-integrado-bn-cut"
+                              method="GET"
+                              hx-get="/libro-auxiliar/auditoria/flujo-bn-cut/tabla"
+                              hx-target="#contenedor-flujo-integrado-bn-cut"
+                              hx-indicator="#indicador-carga-libro"
+                              hx-trigger="change from:select, submit, recargarAuditoriaEEE from:body, recargarAuditoriaTechos from:body">
+
+                            <div class="content-card" style="margin-bottom: 1.25rem; border-left: 4px solid #0f172a;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.75rem; flex-wrap: wrap; gap: 0.75rem;">
+                                    <div>
+                                        <h3 style="margin: 0; font-size: 1.02rem; font-weight: 700; color: #0f172a;">
+                                            🔄 Flujo Integrado de Ingresos y Traslados 'YG': Cuenta BN ↔ Subcuenta CUT (Rubros 08 y 09)
+                                        </h3>
+                                        <small style="color: #475569; font-size: 0.79rem;">
+                                            Unifica en un solo cuadro los <strong>Saldos de Balance (1.9)</strong>, los ingresos en <strong>Cuenta BN (TR=0)</strong>, el efecto de traslado de la operación <strong>YG ((−) en BN y (+) en CUT)</strong>, los depósitos directos e intereses en <strong>Subcuenta CUT (TR=7)</strong> y la recaudación real sin duplicar YG.
+                                        </small>
+                                    </div>
+
+                                    <div style="display: flex; gap: 0.65rem; align-items: center; flex-wrap: wrap;">
+                                        <button type="button"
+                                                onclick="exportarFlujoIntegradoBNCUT('/libro-auxiliar/auditoria/flujo-bn-cut/exportar/excel', false)"
+                                                class="btn-export-excel"
+                                                style="padding: 0.45rem 0.9rem; font-size: 0.82rem;">
+                                            <span>📗</span>
+                                            <span>Exportar Flujo Excel (.xlsx)</span>
+                                        </button>
+
+                                        <button type="button"
+                                                onclick="exportarFlujoIntegradoBNCUT('/libro-auxiliar/auditoria/flujo-bn-cut/exportar/pdf', true)"
+                                                class="btn-export-pdf"
+                                                style="padding: 0.45rem 0.9rem; font-size: 0.82rem;">
+                                            <span>📕</span>
+                                            <span>Exportar Flujo PDF (.pdf)</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 260px)); gap: 0.9rem;">
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Año Fiscal:</label>
+                                        <select name="anoFlujo" id="flujo-bn-cut-ano" style="font-size: 0.84rem; margin: 0;">
+                                            {{range .Anos}}
+                                                <option value="{{.}}" {{if eq . $.AnoSeleccionado}}selected{{end}}>Año {{.}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Rubro Analizado:</label>
+                                        <select name="rubroFlujo" id="flujo-bn-cut-rubro" style="font-size: 0.84rem; margin: 0;">
+                                            <option value="" {{if eq $.FiltroFlujoIntegrado.Rubro ""}}selected{{end}}>Ambos Rubros (08 y 09)</option>
+                                            <option value="08" {{if eq $.FiltroFlujoIntegrado.Rubro "08"}}selected{{end}}>Solo Rubro 08 — Impuestos Municipales</option>
+                                            <option value="09" {{if eq $.FiltroFlujoIntegrado.Rubro "09"}}selected{{end}}>Solo Rubro 09 — Recursos Directamente Recaudados</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #059669; margin-bottom: 0.25rem;">Alcance SIAF:</label>
+                                        <select name="alcanceSiafFlujo" id="flujo-bn-cut-alcance" style="font-size: 0.84rem; font-weight: 600; margin: 0;">
+                                            <option value="AX" {{if ne $.FiltroFlujoIntegrado.AlcanceSIAF "TODOS"}}selected{{end}}>✔ Solo Aprobados (A y X)</option>
+                                            <option value="TODOS" {{if eq $.FiltroFlujoIntegrado.AlcanceSIAF "TODOS"}}selected{{end}}>Incluir en trámite (A, X, V, F, B)</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </form>
+
+                        <div id="contenedor-flujo-integrado-bn-cut">
+                            {{if .FlujoIntegradoBNCUT}}
+                                {{template "libro_auxiliar_flujo_integrado_contenido.html" .FlujoIntegradoBNCUT}}
                             {{end}}
                         </div>
                     </div>
@@ -671,36 +981,130 @@
             const selCuenta = document.getElementById('aud-filtro-cuenta');
             const selConcepto = document.getElementById('aud-filtro-concepto');
             const selEstado = document.getElementById('aud-filtro-estado');
+            const selAlcance = document.getElementById('aud-filtro-alcance');
             if (selMes) selMes.value = '0';
             if (selRubro) selRubro.value = '';
             if (selTR) selTR.value = '';
             if (selCuenta) selCuenta.value = '';
             if (selConcepto) selConcepto.value = '';
             if (selEstado) selEstado.value = '';
+            if (selAlcance) selAlcance.value = 'AX';
             htmx.trigger('#form-auditoria-techos-cut', 'submit');
         }
 
         function cambiarSubTabAuditoria(subtab) {
             const secTechos = document.getElementById('subseccion-auditoria-techos');
             const secGirados = document.getElementById('subseccion-auditoria-girados');
+            const secEEE = document.getElementById('subseccion-auditoria-eee');
+            const secFlujo = document.getElementById('subseccion-auditoria-flujo');
             const btnTechos = document.getElementById('btn-subtab-techos');
             const btnGirados = document.getElementById('btn-subtab-girados');
+            const btnEEE = document.getElementById('btn-subtab-eee');
+            const btnFlujo = document.getElementById('btn-subtab-flujo');
 
-            if (subtab === 'girados') {
-                secTechos.style.display = 'none';
-                secGirados.style.display = 'block';
-                btnGirados.style.background = '#0f172a';
-                btnGirados.style.color = '#ffffff';
-                btnTechos.style.background = '#ffffff';
-                btnTechos.style.color = '#0f172a';
+            const mapa = [
+                { key: 'techos', sec: secTechos, btn: btnTechos },
+                { key: 'girados', sec: secGirados, btn: btnGirados },
+                { key: 'eee', sec: secEEE, btn: btnEEE },
+                { key: 'flujo', sec: secFlujo, btn: btnFlujo }
+            ];
+            mapa.forEach(function (item) {
+                const activo = (item.key === subtab);
+                if (item.sec) item.sec.style.display = activo ? 'block' : 'none';
+                if (item.btn) {
+                    item.btn.style.background = activo ? '#0f172a' : '#ffffff';
+                    item.btn.style.color = activo ? '#ffffff' : '#0f172a';
+                }
+            });
+        }
+
+        function exportarFlujoIntegradoBNCUT(baseUrl, enNuevaPestana) {
+            const form = document.getElementById('form-flujo-integrado-bn-cut');
+            if (!form) return;
+            const params = new URLSearchParams(new FormData(form));
+            const url = baseUrl + '?' + params.toString();
+            if (enNuevaPestana) {
+                window.open(url, '_blank');
             } else {
-                secGirados.style.display = 'none';
-                secTechos.style.display = 'block';
-                btnTechos.style.background = '#0f172a';
-                btnTechos.style.color = '#ffffff';
-                btnGirados.style.background = '#ffffff';
-                btnGirados.style.color = '#0f172a';
+                window.location.href = url;
             }
+        }
+
+        function filtrarMesResumenIngresoBN(ano, mes, rubro, numeroCuentaBN) {
+            const pageInput = document.getElementById('input-page-eee-bn');
+            const selAno = document.getElementById('eee-filtro-ano');
+            const selMes = document.getElementById('eee-filtro-mes');
+            const selRubro = document.getElementById('eee-filtro-rubro');
+            const selCta = document.getElementById('eee-filtro-cuentabn');
+            const selSent = document.getElementById('eee-filtro-sentido');
+            if (pageInput) pageInput.value = '1';
+            if (selAno) selAno.value = ano;
+            if (selMes) selMes.value = mes;
+            if (selRubro) selRubro.value = rubro;
+            if (selCta) selCta.value = numeroCuentaBN;
+            if (selSent) selSent.value = 'ABONO';
+            htmx.trigger('#form-auditoria-eee-bn', 'submit');
+            const tabla = document.getElementById('tabla-auditoria-eee-bn');
+            if (tabla) {
+                tabla.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }
+
+        function cambiarPaginaAuditoriaEEEBN(nuevaPagina) {
+            const pageInput = document.getElementById('input-page-eee-bn');
+            if (pageInput) {
+                pageInput.value = nuevaPagina;
+                htmx.trigger('#form-auditoria-eee-bn', 'submit');
+                const tabla = document.getElementById('tabla-auditoria-eee-bn') || document.getElementById('contenedor-auditoria-eee');
+                if (tabla) {
+                    tabla.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+            }
+        }
+
+        function exportarAuditoriaEEEBN(baseUrl, enNuevaPestana) {
+            const form = document.getElementById('form-auditoria-eee-bn');
+            if (!form) return;
+            const params = new URLSearchParams(new FormData(form));
+            params.delete('pageEEE');
+            const url = baseUrl + '?' + params.toString();
+            if (enNuevaPestana) {
+                window.open(url, '_blank');
+            } else {
+                window.location.href = url;
+            }
+        }
+
+        function filtrarCuentaEEEBN(ano, rubro, numeroCuentaBN) {
+            const pageInput = document.getElementById('input-page-eee-bn');
+            const selAno = document.getElementById('eee-filtro-ano');
+            const selRubro = document.getElementById('eee-filtro-rubro');
+            const selCta = document.getElementById('eee-filtro-cuentabn');
+            if (pageInput) pageInput.value = '1';
+            if (selAno) selAno.value = ano;
+            if (selRubro) selRubro.value = rubro;
+            if (selCta) selCta.value = numeroCuentaBN;
+            htmx.trigger('#form-auditoria-eee-bn', 'submit');
+        }
+
+        function restablecerFiltrosAuditoriaEEEBN() {
+            const pageInput = document.getElementById('input-page-eee-bn');
+            const selMes = document.getElementById('eee-filtro-mes');
+            const selRubro = document.getElementById('eee-filtro-rubro');
+            const selCta = document.getElementById('eee-filtro-cuentabn');
+            const selSent = document.getElementById('eee-filtro-sentido');
+            const inpBusq = document.getElementById('eee-filtro-busqueda');
+            const selEst = document.getElementById('eee-filtro-estado');
+            const selAlcance = document.getElementById('eee-filtro-alcance');
+            if (pageInput) pageInput.value = '1';
+            if (selMes) selMes.value = '0';
+            if (selRubro) selRubro.value = '';
+            if (selCta) selCta.value = '';
+            if (selSent) selSent.value = '';
+            if (inpBusq) inpBusq.value = '';
+            if (selEst) selEst.value = 'DISCREPANCIAS';
+            if (selAlcance) selAlcance.value = 'AX';
+            htmx.trigger('#form-auditoria-eee-bn', 'submit');
         }
 
         function cambiarPaginaAuditoriaGiradosCUT(nuevaPagina) {
@@ -751,6 +1155,7 @@
             const inpExp = document.getElementById('gir-filtro-expediente');
             const selEstCUT = document.getElementById('gir-filtro-estadocut');
             const selEstado = document.getElementById('gir-filtro-estado');
+            const selAlcance = document.getElementById('gir-filtro-alcance');
             if (pageInput) pageInput.value = '1';
             if (selMes) selMes.value = '0';
             if (selRubro) selRubro.value = '';
@@ -759,6 +1164,7 @@
             if (inpExp) inpExp.value = '';
             if (selEstCUT) selEstCUT.value = '';
             if (selEstado) selEstado.value = 'DISCREPANCIAS';
+            if (selAlcance) selAlcance.value = 'AX';
             htmx.trigger('#form-auditoria-girados-cut', 'submit');
         }
     </script>

@@ -390,18 +390,29 @@ func ConstruirMatrizFlujo(
 		return alertas[i].TipoRecurso < alertas[j].TipoRecurso
 	})
 
+	alcanceEst := strings.ToLower(strings.TrimSpace(filtro.AlcanceEstado))
+	if alcanceEst != "solo_ax" {
+		alcanceEst = "todos"
+	}
+	alcanceDesc := "Prospectivo (A, X, V, F)"
+	if alcanceEst == "solo_ax" {
+		alcanceDesc = "Solo Aprobados (A y X)"
+	}
+
 	return &MatrizFlujoResponse{
-		AnoEje:            filtro.AnoEje,
-		MesLimite:         mesLimite,
-		FaseGasto:         filtro.FaseGasto,
-		FaseDescripcion:   faseDesc,
-		FuenteIngreso:     fuenteIng,
-		FuenteDescripcion: fuenteDesc,
-		LiquidezInicial:   totalLiquidezInicial,
-		Ingresos:          bloqueIng,
-		Gastos:            bloqueGas,
-		Saldos:            bloqueSal,
-		FlujoAcumulado:    bloqueFlu,
-		Alertas:           alertas,
+		AnoEje:             filtro.AnoEje,
+		MesLimite:          mesLimite,
+		FaseGasto:          filtro.FaseGasto,
+		FaseDescripcion:    faseDesc,
+		FuenteIngreso:      fuenteIng,
+		FuenteDescripcion:  fuenteDesc,
+		AlcanceEstado:      alcanceEst,
+		AlcanceDescripcion: alcanceDesc,
+		LiquidezInicial:    totalLiquidezInicial,
+		Ingresos:           bloqueIng,
+		Gastos:             bloqueGas,
+		Saldos:             bloqueSal,
+		FlujoAcumulado:     bloqueFlu,
+		Alertas:            alertas,
 	}
 }

@@ -374,6 +374,31 @@ func (r *Repository) ObtenerOpcionesFiltrosPresupuesto(ctx context.Context, anoE
 	return op, nil
 }
 
+// ObtenerRelacionesCadenaPresupuesto retorna las combinaciones únicas (Programa, Prod/Proy, Act/Obra, SecFunc)
+// desde presupuesto_gastos para permitir el filtrado en cascada de los selectores en la interfaz.
+func (r *Repository) ObtenerRelacionesCadenaPresupuesto(ctx context.Context, anoEje string) ([]presupuesto.RelacionCadenaProgramatica, error) {
+	ano := strings.TrimSpace(anoEje)
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT DISTINCT cod_programa, cod_prod_proy, cod_act_obra, sec_func
+		FROM presupuesto_gastos
+		WHERE (? = '' OR ano_eje = ?)
+		ORDER BY cod_programa ASC, cod_prod_proy ASC, cod_act_obra ASC, CAST(sec_func AS INTEGER) ASC
+	`, ano, ano)
+	if err != nil {
+		return nil, fmt.Errorf("error al consultar relaciones de cadena programática: %w", err)
+	}
+	defer rows.Close()
+
+	var res []presupuesto.RelacionCadenaProgramatica
+	for rows.Next() {
+		var item presupuesto.RelacionCadenaProgramatica
+		if err := rows.Scan(&item.CodPrograma, &item.CodProdProy, &item.CodActObra, &item.SecFunc); err == nil {
+			res = append(res, item)
+		}
+	}
+	return res, nil
+}
+
 func construirWherePresupuesto(f presupuesto.FiltroPresupuesto) (string, []interface{}) {
 	var conds []string
 	var args []interface{}

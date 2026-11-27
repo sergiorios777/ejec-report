@@ -41,7 +41,7 @@
                 <td style="position: sticky; left: 0; background: white; font-weight: 800;">
                     <button type="button" 
                             class="btn-link-expediente"
-                            hx-get="/certificados/detalle?certificado={{.Certificado}}&ano={{.AnoEje}}" 
+                            hx-get="/certificados/detalle?certificado={{.Certificado}}&ano={{.AnoEje}}&alcanceEstado={{$.Filtro.AlcanceEstado}}" 
                             hx-target="#modal-detalle-contenido"
                             onclick="document.getElementById('modal-detalle-cert').showModal()">
                         # {{.Certificado}}
@@ -74,7 +74,7 @@
                     <div style="display: inline-flex; gap: 0.35rem; align-items: center; justify-content: center;">
                         <button type="button" 
                                 class="btn-drilldown"
-                                hx-get="/certificados/detalle?certificado={{.Certificado}}&ano={{.AnoEje}}" 
+                                hx-get="/certificados/detalle?certificado={{.Certificado}}&ano={{.AnoEje}}&alcanceEstado={{$.Filtro.AlcanceEstado}}" 
                                 hx-target="#modal-detalle-contenido"
                                 onclick="document.getElementById('modal-detalle-cert').showModal()"
                                 title="Ver desglose por Clasificador y Meta">
@@ -124,7 +124,7 @@
             {{if .Resultado.Paginacion.TienePrev}}
             <button type="button" 
                     class="btn-pagination"
-                    hx-get="/certificados/tabla?pagina={{.Resultado.Paginacion.PrevPagina}}&ano={{.Filtro.AnoEje}}&rubro={{.Filtro.Rubro}}&secFunc={{.Filtro.SecFunc}}&generica={{.Filtro.Generica}}&busqueda={{.Filtro.Busqueda}}&saldo={{.Filtro.Saldo}}&porPagina={{.Filtro.PorPagina}}"
+                    hx-get="/certificados/tabla?pagina={{.Resultado.Paginacion.PrevPagina}}&ano={{.Filtro.AnoEje}}&rubro={{.Filtro.Rubro}}&secFunc={{.Filtro.SecFunc}}&generica={{.Filtro.Generica}}&busqueda={{.Filtro.Busqueda}}&saldo={{.Filtro.Saldo}}&alcanceEstado={{.Filtro.AlcanceEstado}}&porPagina={{.Filtro.PorPagina}}"
                     hx-target="#contenedor-tabla-certificados">
                 ← Anterior
             </button>
@@ -135,7 +135,7 @@
             {{if .Resultado.Paginacion.TieneNext}}
             <button type="button" 
                     class="btn-pagination"
-                    hx-get="/certificados/tabla?pagina={{.Resultado.Paginacion.NextPagina}}&ano={{.Filtro.AnoEje}}&rubro={{.Filtro.Rubro}}&secFunc={{.Filtro.SecFunc}}&generica={{.Filtro.Generica}}&busqueda={{.Filtro.Busqueda}}&saldo={{.Filtro.Saldo}}&porPagina={{.Filtro.PorPagina}}"
+                    hx-get="/certificados/tabla?pagina={{.Resultado.Paginacion.NextPagina}}&ano={{.Filtro.AnoEje}}&rubro={{.Filtro.Rubro}}&secFunc={{.Filtro.SecFunc}}&generica={{.Filtro.Generica}}&busqueda={{.Filtro.Busqueda}}&saldo={{.Filtro.Saldo}}&alcanceEstado={{.Filtro.AlcanceEstado}}&porPagina={{.Filtro.PorPagina}}"
                     hx-target="#contenedor-tabla-certificados">
                 Siguiente →
             </button>

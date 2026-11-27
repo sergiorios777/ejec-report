@@ -7,8 +7,17 @@
                 <strong>{{.TotalLineas}}</strong> combinaciones presupuestales | <strong>{{.TotalExpedientes}}</strong> expedientes analizados
             </span>
         </div>
-        <div class="resumen-toolbar-actions">
-            <a href="/resumen/exportar/excel" class="btn-resumen-export btn-export-excel" title="Descargar Resumen Ejecutivo en formato Excel (.xlsx)">
+        <div class="resumen-toolbar-actions" style="align-items: center;">
+            <select id="resumen-alcance-siaf"
+                    aria-label="Estado SIAF Resumen Ejecutivo"
+                    style="margin: 0; height: 2.15rem; padding: 0.2rem 0.65rem; font-size: 0.82rem; font-weight: 600; width: auto;"
+                    hx-get="/resumen/ejecutivo"
+                    hx-target="#vista-resumen-ejecutivo"
+                    name="estadoEnvio">
+                <option value="todos" {{if ne .EstadoEnvio "solo_ax"}}selected{{end}}>Prospectivo (A, X, V, F)</option>
+                <option value="solo_ax" {{if eq .EstadoEnvio "solo_ax"}}selected{{end}}>✔ Solo Aprobados (A y X)</option>
+            </select>
+            <a href="/resumen/exportar/excel?estadoEnvio={{.EstadoEnvio}}" class="btn-resumen-export btn-export-excel" title="Descargar Resumen Ejecutivo en formato Excel (.xlsx)">
                 📊 Exportar a Excel
             </a>
             <button type="button" class="btn-resumen-export btn-export-pdf" onclick="imprimirResumenEjecutivo()" title="Imprimir o guardar como PDF">

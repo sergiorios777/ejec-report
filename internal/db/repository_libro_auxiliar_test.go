@@ -150,7 +150,7 @@ func TestRepositorioLibroAuxiliar(t *testing.T) {
 	f.SetCellValue(sheet, "AV9", "A")
 	f.SetCellValue(sheet, "BN9", "A")
 
-	// Fila 10: Fase G con 0.0.0.0.0.0 y YG en Enero (12/01/2026, Monto 500.00, Est Registro R)
+	// Fila 10: Fase G con 0.0.0.0.0.0 y YG en Enero (12/01/2026, Monto 500.00, Est Registro B pre-aprobado)
 	f.SetCellValue(sheet, "A10", "0007")
 	f.SetCellValue(sheet, "B10", "2026")
 	f.SetCellValue(sheet, "G10", "YG")
@@ -169,7 +169,7 @@ func TestRepositorioLibroAuxiliar(t *testing.T) {
 	f.SetCellValue(sheet, "AM10", "DIRECCION GENERAL DEL TESORO PUBLICO")
 	f.SetCellValue(sheet, "AN10", "12/01/2026")
 	f.SetCellValue(sheet, "AR10", "500.00")
-	f.SetCellValue(sheet, "AV10", "R")
+	f.SetCellValue(sheet, "AV10", "B")
 	f.SetCellValue(sheet, "BN10", "A")
 
 	// Fila 11: Fase G en Febrero (18/02/2026, Monto 150.00)
@@ -193,6 +193,28 @@ func TestRepositorioLibroAuxiliar(t *testing.T) {
 	f.SetCellValue(sheet, "AR11", "150.00")
 	f.SetCellValue(sheet, "AV11", "A")
 	f.SetCellValue(sheet, "BN11", "A")
+
+	// Fila 12: Fase G con Est Registro R (Rechazado) -> debe ser descartado en ingesta
+	f.SetCellValue(sheet, "A12", "0099")
+	f.SetCellValue(sheet, "B12", "2026")
+	f.SetCellValue(sheet, "G12", "N")
+	f.SetCellValue(sheet, "L12", "G")
+	f.SetCellValue(sheet, "R12", "08")
+	f.SetCellValue(sheet, "Y12", "7")
+	f.SetCellValue(sheet, "AA12", "2010")
+	f.SetCellValue(sheet, "AB12", "001")
+	f.SetCellValue(sheet, "AC12", "43")
+	f.SetCellValue(sheet, "AE12", "20999999999")
+	f.SetCellValue(sheet, "AH12", "2.3.2.9.1.1")
+	f.SetCellValue(sheet, "AI12", "0018")
+	f.SetCellValue(sheet, "AJ12", "N")
+	f.SetCellValue(sheet, "AK12", "081")
+	f.SetCellValue(sheet, "AL12", "99999999")
+	f.SetCellValue(sheet, "AM12", "PROVEEDOR RECHAZADO")
+	f.SetCellValue(sheet, "AN12", "14/01/2026")
+	f.SetCellValue(sheet, "AR12", "8888.00")
+	f.SetCellValue(sheet, "AV12", "R")
+	f.SetCellValue(sheet, "BN12", "A")
 
 	var bufFA bytes.Buffer
 	if err := f.Write(&bufFA); err != nil {
@@ -778,6 +800,220 @@ func TestAuditoriaTotalGiradosCUT(t *testing.T) {
 	if repPag2.Items[0].NumeroOrden != 101 || repPag2.Items[4].NumeroOrden != 105 {
 		t.Errorf("Numeración en página 2 esperaba 101..105, obtuvo %d..%d",
 			repPag2.Items[0].NumeroOrden, repPag2.Items[4].NumeroOrden)
+	}
+}
+
+func TestAuditoriaEEEBNyPuenteYG(t *testing.T) {
+	tmpDir := t.TempDir()
+	dbPath := filepath.Join(tmpDir, "test_auditoria_eee.db")
+	database, err := Conectar(dbPath)
+	if err != nil {
+		t.Fatalf("Conectar falló: %v", err)
+	}
+	defer database.Close()
+
+	repo := NewRepository(database)
+	ctx := context.Background()
+
+	// 1. Insertar movimientos simulados SIAF (RB 08 y RB 09 con TR original conservado)
+	_, err = repo.GuardarMovimientosLibroFormatoB(ctx, []*libroauxiliar.MovimientoSIAF{
+		// Recaudo BN RB 08 TR 0 (coincide 1-a-1 con EEE 05/01/2026 S/. 32.80)
+		{
+			Fuente: "formato_b", TipoMovimiento: "I", AnoEje: "2026", Mes: 1, FechaDocB: "2026-01-05",
+			Expediente: "0000000001", Fase: "R", TipoOperacion: "Y", Rubro: "08", TipoRecurso: "0",
+			Clasificador: "1.1.2.1.1.2", Bnc: "001", CuentaSIAF: "2010-001-043",
+			CodDocB: "066", NumDocB: "001", Monto: 32.80, EstRegistro: "A",
+		},
+		// Ingreso YG en CUT 2013-999-999 (Exp 8, S/. 27,800.00 -> cuadra con Salida BN y con Techo CUT)
+		{
+			Fuente: "formato_b", TipoMovimiento: "I", AnoEje: "2026", Mes: 1, FechaDocB: "2026-01-12",
+			Expediente: "0000000008", Fase: "R", TipoOperacion: "YG", Rubro: "08", TipoRecurso: "7",
+			Clasificador: "0.0.0.0.0.0", EsSinClasificador: true, Bnc: "999", CuentaSIAF: "2013-999-999",
+			CodDocB: "066", NumDocB: "11", Monto: 27800.00, EstRegistro: "A",
+		},
+		// Interés CUT en subcuenta 2021-001-066 (RB 08 TR 7 -> coincide con Techo CUT INTERESES)
+		{
+			Fuente: "formato_b", TipoMovimiento: "I", AnoEje: "2026", Mes: 1, FechaDocB: "2026-01-30",
+			Expediente: "0000000388", Fase: "R", TipoOperacion: "Y", Rubro: "08", TipoRecurso: "7",
+			Clasificador: "1.5.1.1.1.1", Bnc: "001", CuentaSIAF: "2021-001-066",
+			Monto: 334.19, EstRegistro: "A",
+		},
+		// Anulación asimétrica YG (Exp 379: ingreso sigue vigente pero gasto fue anulado)
+		{
+			Fuente: "formato_b", TipoMovimiento: "I", AnoEje: "2026", Mes: 2, FechaDocB: "2026-02-02",
+			Expediente: "0000000379", Fase: "R", TipoOperacion: "YG", Rubro: "08", TipoRecurso: "7",
+			Clasificador: "0.0.0.0.0.0", EsSinClasificador: true, Bnc: "999", CuentaSIAF: "2013-999-999",
+			CodDocB: "066", NumDocB: "088", Monto: 27700.00, EstRegistro: "A",
+		},
+		// Cruce de rubro YG (Exp 4026: gasto en RB 08, ingreso en RB 09)
+		{
+			Fuente: "formato_b", TipoMovimiento: "I", AnoEje: "2026", Mes: 9, FechaDocB: "2026-09-09",
+			Expediente: "0000004026", Fase: "R", TipoOperacion: "YG", Rubro: "09", TipoRecurso: "7",
+			Clasificador: "0.0.0.0.0.0", EsSinClasificador: true, Bnc: "999", CuentaSIAF: "2013-999-999",
+			CodDocB: "066", NumDocB: "491", Monto: 5300.00, EstRegistro: "A",
+		},
+	}, "reemplazar")
+	if err != nil {
+		t.Fatalf("GuardarMovimientosLibroFormatoB falló: %v", err)
+	}
+
+	_, err = repo.GuardarMovimientosLibroFormatoA(ctx, []*libroauxiliar.MovimientoSIAF{
+		// Salida YG BN Exp 8 (Ch. 807637939 -> coincide con EEE Ch. 80763793)
+		{
+			Fuente: "formato_a", TipoMovimiento: "G", AnoEje: "2026", Mes: 1, FechaDocB: "2026-01-12",
+			Expediente: "0000000008", Fase: "G", TipoOperacion: "YG", Rubro: "08", TipoRecurso: "0",
+			Clasificador: "0.0.0.0.0.0", EsSinClasificador: true, Bnc: "001", CuentaSIAF: "2010-001-043",
+			CodDocB: "065", NumDocB: "807637939", Monto: 27800.00, EstRegistro: "A",
+		},
+		// Exp 379 anulado en Formato A (+27,700 y -27,700)
+		{
+			Fuente: "formato_a", TipoMovimiento: "G", AnoEje: "2026", Mes: 2, FechaDocB: "2026-02-02",
+			Expediente: "0000000379", Fase: "G", TipoOperacion: "YG", Rubro: "08", TipoRecurso: "0",
+			Clasificador: "0.0.0.0.0.0", EsSinClasificador: true, Bnc: "001", CuentaSIAF: "2010-001-043",
+			CodDocB: "065", NumDocB: "80763798", Monto: 27700.00, EstRegistro: "A",
+		},
+		{
+			Fuente: "formato_a", TipoMovimiento: "G", AnoEje: "2026", Mes: 2, FechaDocB: "2026-02-02",
+			Expediente: "0000000379", Fase: "G", TipoOperacion: "YG", Rubro: "08", TipoRecurso: "0",
+			Clasificador: "0.0.0.0.0.0", EsSinClasificador: true, Bnc: "001", CuentaSIAF: "2010-001-043",
+			Monto: -27700.00, EstRegistro: "A",
+		},
+		// Exp 4026 salida en RB 08
+		{
+			Fuente: "formato_a", TipoMovimiento: "G", AnoEje: "2026", Mes: 9, FechaDocB: "2026-09-09",
+			Expediente: "0000004026", Fase: "G", TipoOperacion: "YG", Rubro: "08", TipoRecurso: "0",
+			Clasificador: "0.0.0.0.0.0", EsSinClasificador: true, Bnc: "001", CuentaSIAF: "2010-001-043",
+			CodDocB: "065", NumDocB: "807638549", Monto: 5300.00, EstRegistro: "A",
+		},
+		// Exp 3325 cheque IM imputado erróneamente a cuenta 2010-001-045
+		{
+			Fuente: "formato_a", TipoMovimiento: "G", AnoEje: "2026", Mes: 8, FechaDocB: "2026-08-03",
+			Expediente: "0000003325", Fase: "G", TipoOperacion: "YG", Rubro: "08", TipoRecurso: "0",
+			Clasificador: "0.0.0.0.0.0", EsSinClasificador: true, Bnc: "001", CuentaSIAF: "2010-001-045",
+			CodDocB: "065", NumDocB: "807638374", Monto: 53520.00, EstRegistro: "A",
+		},
+	})
+	if err != nil {
+		t.Fatalf("GuardarMovimientosLibroFormatoA falló: %v", err)
+	}
+
+	// 2. Guardar Techos CUT para RB 08 TR 7 (ASIGNACION 27,800 + INTERESES 334.19) y verificar integración con YG + 2021-001-066
+	resTechos := &libroauxiliar.ResultadoParseoTechoCUT{
+		NombreArchivo:     "techos_08_ene.xls",
+		NombreRubro:       "IMPUESTOS MUNICIPALES",
+		NombreTipoRecurso: "SUB CUENTA - IMPUESTOS MUNICIPALES",
+		AnoEje:            "2026",
+		MesesDetectados:   []int{1},
+		Items: []*libroauxiliar.RegistroTechoCUT{
+			{AnoEje: "2026", Mes: 1, Dia: 14, Fecha: "2026-01-14", Concepto: "ASIGNACION", Monto: 27800.00, NombreArchivo: "techos_08_ene.xls"},
+			{AnoEje: "2026", Mes: 1, Dia: 30, Fecha: "2026-01-30", Concepto: "INTERESES", Monto: 334.19, NombreArchivo: "techos_08_ene.xls"},
+		},
+	}
+	if _, err := repo.GuardarTechosFinancierosCUT(ctx, resTechos, "08", "7"); err != nil {
+		t.Fatalf("GuardarTechosFinancierosCUT RB 08 falló: %v", err)
+	}
+	repTech08, err := repo.AuditarTechosFinancierosCUT(ctx, libroauxiliar.FiltroAuditoriaLibroAuxiliar{
+		AnoEje: "2026", Mes: 1, Rubro: "08", TipoRecurso: "7",
+	})
+	if err != nil {
+		t.Fatalf("AuditarTechosFinancierosCUT RB 08 falló: %v", err)
+	}
+	// INTERESES (334.19) debe ser COINCIDENTE, ASIGNACION (27,800 con desfase 12/01 vs 14/01) debe ser DESAJUSTE DE FECHA,
+	// y el recaudo BN TR=0 de 32.80 NO debe aparecer como Faltante en CUT!
+	if repTech08.CountCoincidentes != 1 || repTech08.CountDesajustes != 1 || repTech08.CountFaltantesCUT != 0 || repTech08.CountFaltantesSIAF != 0 {
+		t.Errorf("Techos CUT RB 08 TR 7 inesperado: Coinc=%d Desaj=%d FaltSIAF=%d FaltCUT=%d",
+			repTech08.CountCoincidentes, repTech08.CountDesajustes, repTech08.CountFaltantesSIAF, repTech08.CountFaltantesCUT)
+	}
+
+	// 3. Cargar archivo real EEE_IM_0521_042133.xls dos veces para probar idempotencia por rango de fechas
+	fIM, err := os.Open("../../apuntes/EEE_IM_0521_042133.xls")
+	if err != nil {
+		t.Skipf("EEE_IM_0521_042133.xls no encontrado, omitiendo parte real: %v", err)
+	}
+	resIM, err := libroauxiliar.ProcesarArchivoEEEBN(fIM, "EEE_IM_0521_042133.xls")
+	fIM.Close()
+	if err != nil {
+		t.Fatalf("ProcesarArchivoEEEBN falló: %v", err)
+	}
+	n1, err := repo.GuardarMovimientosEEEBN(ctx, resIM, "", "")
+	if err != nil || n1 != 430 || resIM.Rubro != "08" || resIM.CuentaSIAF != "2010-001-043" {
+		t.Fatalf("GuardarMovimientosEEEBN #1 inesperado: n=%d rb=%q cta=%q err=%v", n1, resIM.Rubro, resIM.CuentaSIAF, err)
+	}
+	// Segunda subida del mismo rango: no debe duplicar registros
+	if _, err := repo.GuardarMovimientosEEEBN(ctx, resIM, "", ""); err != nil {
+		t.Fatalf("GuardarMovimientosEEEBN #2 falló: %v", err)
+	}
+	resumenCtas, err := repo.ObtenerResumenCuentasEEECargadas(ctx, "2026")
+	if err != nil || len(resumenCtas) != 1 || resumenCtas[0].TotalMovs != 430 {
+		t.Fatalf("Idempotencia EEE BN falló: %+v, err=%v", resumenCtas, err)
+	}
+
+	// 4. Auditar EEE BN + Puente YG
+	repEEE, err := repo.AuditarEEEBNPaginado(ctx, libroauxiliar.FiltroAuditoriaEEEBN{
+		AnoEje:          "2026",
+		Rubro:           "08",
+		EstadoAuditoria: "",
+		Pagina:          1,
+		PorPagina:       100,
+	})
+	if err != nil {
+		t.Fatalf("AuditarEEEBNPaginado falló: %v", err)
+	}
+	// Deben coincidir el abono de 32.80 (05/01) y el cheque 80763793 (27,800.00), y observarse el cheque 80763837 (cuenta errónea 2010-001-045)
+	if repEEE.CountCoincidentes < 2 || repEEE.CountDesajustes < 1 {
+		t.Errorf("Conciliación EEE BN esperaba >=2 coincidentes y >=1 desajuste (cta errónea), obtuvo Coinc=%d Desaj=%d",
+			repEEE.CountCoincidentes, repEEE.CountDesajustes)
+	}
+	// En Puente YG deben detectarse: Exp 8 COINCIDENTE (con EEE y Techo CUT), Exp 379 ANULACIÓN ASIMÉTRICA, Exp 4026 CRUCE DE RUBRO, Exp 3325 FALTANTE INGRESO CUT
+	if repEEE.CountYGCoincidentes != 1 || repEEE.CountYGDiscrepancias != 3 {
+		t.Errorf("Puente YG esperaba 1 coincidente y 3 discrepancias, obtuvo Coinc=%d Disc=%d",
+			repEEE.CountYGCoincidentes, repEEE.CountYGDiscrepancias)
+	}
+	foundExp8 := false
+	for _, yg := range repEEE.ItemsYG {
+		if yg.Expediente == "0000000008" {
+			foundExp8 = true
+			if !yg.EsCoincidente || !yg.TieneChequeEEE || !yg.TieneTechoCUT {
+				t.Errorf("Exp 8 debía confirmar Cheque EEE y Techo CUT: %+v", yg)
+			}
+		}
+	}
+	if !foundExp8 {
+		t.Errorf("No se encontró Exp 0000000008 en ItemsYG")
+	}
+
+	// 5. Verificar ResumenMensualBN (Abonos EEE vs Formato B en Cuenta BN)
+	if len(repEEE.ResumenMensualBN) != 1 {
+		t.Fatalf("Esperaba 1 cuenta en ResumenMensualBN para RB 08, obtuvo %d", len(repEEE.ResumenMensualBN))
+	}
+	rm08 := repEEE.ResumenMensualBN[0]
+	if math.Abs(rm08.TotalAbonosEEE-3012139.55) > 0.01 || math.Abs(rm08.TotalIngresosSIAF-32.80) > 0.01 {
+		t.Errorf("ResumenMensualBN RB 08 inesperado: EEE=%.2f SIAF=%.2f", rm08.TotalAbonosEEE, rm08.TotalIngresosSIAF)
+	}
+
+	// 6. Verificar Flujo Integrado BN <-> YG <-> CUT incluyendo Saldos de Balance 1.9 (sin duplicar YG)
+	_, _ = repo.GuardarMovimientosLibroFormatoB(ctx, []*libroauxiliar.MovimientoSIAF{
+		{
+			Fuente: "formato_b", TipoMovimiento: "I", AnoEje: "2026", Mes: 3, FechaDocB: "2026-03-10",
+			Expediente: "0000000900", Fase: "R", TipoOperacion: "Y", Rubro: "08", TipoRecurso: "0",
+			Clasificador: "1.9.1.1.1.1", Generica: "1.9", EsSaldoBalance: true, Bnc: "000", CuentaSIAF: "2004-000-001",
+			Monto: 24071.04, EstRegistro: "A",
+		},
+	}, "acumular")
+
+	repFlujo, err := repo.ObtenerFlujoIntegradoBNCUT(ctx, libroauxiliar.FiltroFlujoIntegradoBNCUT{
+		AnoEje: "2026", Rubro: "08",
+	})
+	if err != nil || len(repFlujo.Rubros) != 1 {
+		t.Fatalf("ObtenerFlujoIntegradoBNCUT falló: %v", err)
+	}
+	rf08 := repFlujo.Rubros[0]
+	if math.Abs(rf08.SaldoBalanceBN-24071.04) > 0.01 {
+		t.Errorf("SaldoBalanceBN esperaba 24071.04, obtuvo %.2f", rf08.SaldoBalanceBN)
+	}
+	// RecaudacionNeta = IngresosBN (32.80) + InteresesCUT (334.19) = 366.99 (NO duplica los traslados YG!)
+	if math.Abs(rf08.TotalRecaudacionNeta-366.99) > 0.01 || math.Abs(rf08.TotalRecursosConSaldoBal-(24071.04+366.99)) > 0.01 {
+		t.Errorf("RecaudacionNeta sin duplicar YG inesperada: Neta=%.2f ConSB=%.2f", rf08.TotalRecaudacionNeta, rf08.TotalRecursosConSaldoBal)
 	}
 }
 

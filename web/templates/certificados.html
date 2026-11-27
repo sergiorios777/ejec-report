@@ -642,6 +642,17 @@
 
                                     <div>
                                         <label
+                                            style="font-size: 0.8rem; font-weight: 700; color: #059669; margin-bottom: 0.25rem;">Estado
+                                            SIAF (Fmt. A)</label>
+                                        <select name="alcanceEstado" id="filtro-alcance-cert" onchange="cambiarAlcanceCertificados()"
+                                            style="margin: 0; font-weight: 600;">
+                                            <option value="todos" selected>Prospectivo (A, X, V, F)</option>
+                                            <option value="solo_ax">✔ Solo Aprobados (A y X)</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label
                                             style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">N°
                                             Certificado</label>
                                         <input type="text" name="busqueda" id="filtro-busqueda"
@@ -881,7 +892,8 @@
         function verCompromisosCertificado(cert) {
             cambiarPestana('compromisos');
             const ano = document.getElementById('filtro-ano') ? document.getElementById('filtro-ano').value.trim() : '';
-            htmx.ajax('GET', `/certificados/compromisos?certificado=${encodeURIComponent(cert)}&ano=${encodeURIComponent(ano)}`, {
+            const alcance = document.getElementById('filtro-alcance-cert') ? document.getElementById('filtro-alcance-cert').value : 'todos';
+            htmx.ajax('GET', `/certificados/compromisos?certificado=${encodeURIComponent(cert)}&ano=${encodeURIComponent(ano)}&alcanceEstado=${encodeURIComponent(alcance)}`, {
                 target: '#contenido-tab-compromisos',
                 swap: 'innerHTML'
             });
@@ -895,7 +907,8 @@
         function verExpedientesCertificado(cert, caSec) {
             cambiarPestana('expedientes');
             const ano = document.getElementById('filtro-ano') ? document.getElementById('filtro-ano').value.trim() : '';
-            let url = `/certificados/expedientes?certificado=${encodeURIComponent(cert)}&ano=${encodeURIComponent(ano)}`;
+            const alcance = document.getElementById('filtro-alcance-cert') ? document.getElementById('filtro-alcance-cert').value : 'todos';
+            let url = `/certificados/expedientes?certificado=${encodeURIComponent(cert)}&ano=${encodeURIComponent(ano)}&alcanceEstado=${encodeURIComponent(alcance)}`;
             if (caSec) {
                 url += `&ca=${encodeURIComponent(caSec)}`;
             }
@@ -907,6 +920,18 @@
             if (tabs) {
                 tabs.scrollIntoView({ behavior: 'smooth' });
             }
+        }
+
+        function cambiarAlcanceCertificados() {
+            resetPaginaCert();
+            const ano = document.getElementById('filtro-ano') ? document.getElementById('filtro-ano').value.trim() : '';
+            const alcance = document.getElementById('filtro-alcance-cert') ? document.getElementById('filtro-alcance-cert').value : 'todos';
+            htmx.ajax('GET', `/certificados/matriz?ano=${encodeURIComponent(ano)}&alcanceEstado=${encodeURIComponent(alcance)}`, {
+                target: '#contenedor-matriz-certificados',
+                swap: 'innerHTML'
+            });
+            actualizarGraficoCertificados();
+            htmx.trigger('#form-filtros-certificados', 'submit');
         }
 
         // Filtros
@@ -922,6 +947,8 @@
             document.getElementById('filtro-busqueda').value = '';
             const saldoSel = document.getElementById('filtro-saldo');
             if (saldoSel) saldoSel.value = '';
+            const alcanceSel = document.getElementById('filtro-alcance-cert');
+            if (alcanceSel) alcanceSel.value = 'todos';
 
             const proveedor = document.getElementById('filtro-cert-proveedor');
             if (proveedor) proveedor.value = '';
@@ -978,6 +1005,8 @@
             if (fechaHasta) params.append('fechaHasta', fechaHasta);
             if (expedientes) params.append('expedientes', expedientes);
             if (glosa) params.append('glosa', glosa);
+            const alcance = document.getElementById('filtro-alcance-cert') ? document.getElementById('filtro-alcance-cert').value : 'todos';
+            if (alcance) params.append('alcanceEstado', alcance);
 
             window.location.href = '/certificados/exportar/pdf?' + params.toString();
         }
@@ -1068,8 +1097,9 @@
             const rubro = rubroSelect ? rubroSelect.value : '07';
             const generica = genericaSelect ? genericaSelect.value : '2.3';
             const ano = anoInput ? anoInput.value : '';
+            const alcance = document.getElementById('filtro-alcance-cert') ? document.getElementById('filtro-alcance-cert').value : 'todos';
 
-            fetch(`/certificados/grafico/datos?ano=${encodeURIComponent(ano)}&rubro=${encodeURIComponent(rubro)}&generica=${encodeURIComponent(generica)}`)
+            fetch(`/certificados/grafico/datos?ano=${encodeURIComponent(ano)}&rubro=${encodeURIComponent(rubro)}&generica=${encodeURIComponent(generica)}&alcanceEstado=${encodeURIComponent(alcance)}`)
                 .then(r => r.json())
                 .then(data => {
                     inicializarGraficoCert(data.rubro, data.generica, data.ce, data.ca, data.c, data.d, data.g);

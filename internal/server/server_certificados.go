@@ -165,6 +165,7 @@ func (s *Server) handleCertificadosUpload(w http.ResponseWriter, r *http.Request
 
 func (s *Server) handleCertificadosMatriz(w http.ResponseWriter, r *http.Request) {
 	anoEje := r.URL.Query().Get("ano")
+	alcance := strings.TrimSpace(r.URL.Query().Get("alcanceEstado"))
 	ctx := r.Context()
 	if anoEje == "" && s.repo != nil {
 		_, a, _ := s.repo.TieneDatosCertificados(ctx)
@@ -174,7 +175,7 @@ func (s *Server) handleCertificadosMatriz(w http.ResponseWriter, r *http.Request
 	var matriz []*certificados.FilaMatrizRubroGenerica
 	if s.repo != nil {
 		var err error
-		matriz, err = s.repo.ObtenerResumenAnualRubroGenerica(ctx, anoEje)
+		matriz, err = s.repo.ObtenerResumenAnualRubroGenerica(ctx, anoEje, alcance)
 		if err != nil {
 			log.Printf("[SERVER ERROR] Error obteniendo matriz anual: %v", err)
 		}
@@ -199,6 +200,7 @@ func (s *Server) handleCertificadosGraficoDatos(w http.ResponseWriter, r *http.R
 	anoEje := r.URL.Query().Get("ano")
 	rubro := r.URL.Query().Get("rubro")
 	generica := r.URL.Query().Get("generica")
+	alcance := strings.TrimSpace(r.URL.Query().Get("alcanceEstado"))
 
 	if rubro == "" {
 		rubro = "07" // Rubro 07 Foncomun por defecto
@@ -211,7 +213,7 @@ func (s *Server) handleCertificadosGraficoDatos(w http.ResponseWriter, r *http.R
 	var ce, ca, c, d, g float64
 	if s.repo != nil {
 		var err error
-		ce, ca, c, d, g, err = s.repo.ObtenerDatosGraficoCertificados(ctx, anoEje, rubro, generica)
+		ce, ca, c, d, g, err = s.repo.ObtenerDatosGraficoCertificados(ctx, anoEje, rubro, generica, alcance)
 		if err != nil {
 			log.Printf("[SERVER ERROR] Error al consultar datos de gráfico: %v", err)
 		}
@@ -260,11 +262,14 @@ func parseFiltroCertificados(query url.Values) certificados.FiltroCertificados {
 		Proveedor:     strings.TrimSpace(query.Get("proveedor")),
 		Clasificador:  strings.TrimSpace(query.Get("clasificador")),
 		TipoOperacion: strings.TrimSpace(query.Get("tipoOperacion")),
+		Programa:      strings.TrimSpace(query.Get("programa")),
 		ProdPry:       strings.TrimSpace(query.Get("prodPry")),
+		ActObra:       strings.TrimSpace(query.Get("actObra")),
 		FechaDesde:    strings.TrimSpace(query.Get("fechaDesde")),
 		FechaHasta:    strings.TrimSpace(query.Get("fechaHasta")),
 		Expedientes:   strings.TrimSpace(query.Get("expedientes")),
 		Glosa:         strings.TrimSpace(query.Get("glosa")),
+		AlcanceEstado: strings.TrimSpace(query.Get("alcanceEstado")),
 		Pagina:        pagina,
 		PorPagina:     porPagina,
 	}
@@ -299,6 +304,7 @@ func (s *Server) handleCertificadosTabla(w http.ResponseWriter, r *http.Request)
 
 func (s *Server) handleCertificadosDetalle(w http.ResponseWriter, r *http.Request) {
 	anoEje := r.URL.Query().Get("ano")
+	alcance := strings.TrimSpace(r.URL.Query().Get("alcanceEstado"))
 	certNum, _ := strconv.Atoi(r.URL.Query().Get("certificado"))
 	if certNum <= 0 {
 		http.Error(w, "Número de certificado inválido", http.StatusBadRequest)
@@ -309,7 +315,7 @@ func (s *Server) handleCertificadosDetalle(w http.ResponseWriter, r *http.Reques
 	var res *certificados.CertificadoDetalleModalResponse
 	if s.repo != nil {
 		var err error
-		res, err = s.repo.ObtenerDetalleCertificado(ctx, anoEje, certNum)
+		res, err = s.repo.ObtenerDetalleCertificado(ctx, anoEje, certNum, alcance)
 		if err != nil {
 			log.Printf("[SERVER ERROR] Error obteniendo detalle de certificado: %v", err)
 		}
@@ -323,13 +329,14 @@ func (s *Server) handleCertificadosDetalle(w http.ResponseWriter, r *http.Reques
 
 func (s *Server) handleCertificadosCompromisosAnuales(w http.ResponseWriter, r *http.Request) {
 	anoEje := r.URL.Query().Get("ano")
+	alcance := strings.TrimSpace(r.URL.Query().Get("alcanceEstado"))
 	certNum, _ := strconv.Atoi(r.URL.Query().Get("certificado"))
 
 	ctx := r.Context()
 	var res *certificados.CompromisosAnualesResponse
 	if s.repo != nil && certNum > 0 {
 		var err error
-		res, err = s.repo.ObtenerCompromisosAnualesPorCertificado(ctx, anoEje, certNum)
+		res, err = s.repo.ObtenerCompromisosAnualesPorCertificado(ctx, anoEje, certNum, alcance)
 		if err != nil {
 			log.Printf("[SERVER ERROR] Error obteniendo compromisos anuales por certificado: %v", err)
 		}
@@ -351,6 +358,7 @@ func (s *Server) handleCertificadosCompromisosAnuales(w http.ResponseWriter, r *
 
 func (s *Server) handleCertificadosExpedientes(w http.ResponseWriter, r *http.Request) {
 	anoEje := r.URL.Query().Get("ano")
+	alcance := strings.TrimSpace(r.URL.Query().Get("alcanceEstado"))
 	certNum, _ := strconv.Atoi(r.URL.Query().Get("certificado"))
 	caSec, _ := strconv.Atoi(r.URL.Query().Get("ca"))
 
@@ -358,7 +366,7 @@ func (s *Server) handleCertificadosExpedientes(w http.ResponseWriter, r *http.Re
 	var res *certificados.CertificadoExpedientesResponse
 	if s.repo != nil && certNum > 0 {
 		var err error
-		res, err = s.repo.ObtenerExpedientesPorCertificado(ctx, anoEje, certNum, caSec)
+		res, err = s.repo.ObtenerExpedientesPorCertificado(ctx, anoEje, certNum, caSec, alcance)
 		if err != nil {
 			log.Printf("[SERVER ERROR] Error obteniendo expedientes por certificado: %v", err)
 		}
@@ -440,14 +448,25 @@ func (s *Server) handleCertificadosExportarPDF(w http.ResponseWriter, r *http.Re
 	if filtro.TipoOperacion != "" {
 		partesFiltro = append(partesFiltro, fmt.Sprintf("Tipo Op: %s", filtro.TipoOperacion))
 	}
+	if filtro.Programa != "" {
+		partesFiltro = append(partesFiltro, fmt.Sprintf("Programa: %s", filtro.Programa))
+	}
 	if filtro.ProdPry != "" {
-		partesFiltro = append(partesFiltro, fmt.Sprintf("Proyecto: %s", filtro.ProdPry))
+		partesFiltro = append(partesFiltro, fmt.Sprintf("Prod/Proy: %s", filtro.ProdPry))
+	}
+	if filtro.ActObra != "" {
+		partesFiltro = append(partesFiltro, fmt.Sprintf("Act/Obra: %s", filtro.ActObra))
 	}
 	if filtro.FechaDesde != "" || filtro.FechaHasta != "" {
 		partesFiltro = append(partesFiltro, fmt.Sprintf("Fechas: %s a %s", filtro.FechaDesde, filtro.FechaHasta))
 	}
 	if filtro.Expedientes != "" {
 		partesFiltro = append(partesFiltro, fmt.Sprintf("Expedientes: %s", filtro.Expedientes))
+	}
+	if strings.EqualFold(filtro.AlcanceEstado, "solo_ax") {
+		partesFiltro = append(partesFiltro, "Estado SIAF: Solo Aprobados (A y X)")
+	} else {
+		partesFiltro = append(partesFiltro, "Estado SIAF: Prospectivo (A, X, V, F)")
 	}
 	if filtro.Glosa != "" {
 		partesFiltro = append(partesFiltro, fmt.Sprintf("Glosa: '%s'", filtro.Glosa))

@@ -487,4 +487,184 @@ func TestExportarAuditoriaGiradosExcelYPDF(t *testing.T) {
 	}
 }
 
+func TestProcesarArchivoEEEBNReales(t *testing.T) {
+	if got := NormalizarChequeBN("065-807637939"); got != "80763793" {
+		t.Errorf("NormalizarChequeBN('065-807637939') = %q; esperaba '80763793'", got)
+	}
+	if got := NormalizarChequeBN("80763793"); got != "80763793" {
+		t.Errorf("NormalizarChequeBN('80763793') = %q; esperaba '80763793'", got)
+	}
+
+	// 1. EEE Impuestos Municipales (RB 08)
+	fIM, err := os.Open("../../apuntes/EEE_IM_0521_042133.xls")
+	if err != nil {
+		t.Skipf("EEE_IM_0521_042133.xls no encontrado, omitiendo: %v", err)
+	}
+	defer fIM.Close()
+
+	resIM, err := ProcesarArchivoEEEBN(fIM, "EEE_IM_0521_042133.xls")
+	if err != nil {
+		t.Fatalf("ProcesarArchivoEEEBN IM falló: %v", err)
+	}
+	if resIM.NumeroCuentaBN != "00521042133" || resIM.CodigoEntidad != "301429" {
+		t.Errorf("Cabecera IM inesperada: Cta=%q EntCod=%q", resIM.NumeroCuentaBN, resIM.CodigoEntidad)
+	}
+	if resIM.PeriodoDesde != "2026-01-01" || resIM.PeriodoHasta != "2026-11-23" {
+		t.Errorf("Periodo IM inesperado: %s .. %s", resIM.PeriodoDesde, resIM.PeriodoHasta)
+	}
+	if resIM.TotalMovimientos != 430 || !resIM.CuadraControl ||
+		math.Abs(resIM.SaldoInicial-28747.10) > 0.01 ||
+		math.Abs(resIM.TotalCargosCalc-3039771.65) > 0.01 ||
+		math.Abs(resIM.TotalAbonosCalc-3012139.55) > 0.01 ||
+		math.Abs(resIM.SaldoFinalCalc-1115.00) > 0.01 {
+		t.Errorf("Totales IM inesperados: movs=%d cuadra=%v ini=%.2f car=%.2f abo=%.2f fin=%.2f",
+			resIM.TotalMovimientos, resIM.CuadraControl, resIM.SaldoInicial, resIM.TotalCargosCalc, resIM.TotalAbonosCalc, resIM.SaldoFinalCalc)
+	}
+
+	// 2. EEE RDR (RB 09)
+	fRDR, err := os.Open("../../apuntes/EEE_RDR_0521_049537.xls")
+	if err != nil {
+		t.Skipf("EEE_RDR_0521_049537.xls no encontrado, omitiendo: %v", err)
+	}
+	defer fRDR.Close()
+
+	resRDR, err := ProcesarArchivoEEEBN(fRDR, "EEE_RDR_0521_049537.xls")
+	if err != nil {
+		t.Fatalf("ProcesarArchivoEEEBN RDR falló: %v", err)
+	}
+	if resRDR.NumeroCuentaBN != "00521049537" || resRDR.TotalMovimientos != 306 || !resRDR.CuadraControl ||
+		math.Abs(resRDR.SaldoInicial-23241.49) > 0.01 ||
+		math.Abs(resRDR.TotalCargosCalc-1710266.80) > 0.01 ||
+		math.Abs(resRDR.TotalAbonosCalc-1687025.89) > 0.01 ||
+		math.Abs(resRDR.SaldoFinalCalc-0.58) > 0.01 {
+		t.Errorf("Totales RDR inesperados: cta=%q movs=%d cuadra=%v ini=%.2f car=%.2f abo=%.2f fin=%.2f",
+			resRDR.NumeroCuentaBN, resRDR.TotalMovimientos, resRDR.CuadraControl, resRDR.SaldoInicial, resRDR.TotalCargosCalc, resRDR.TotalAbonosCalc, resRDR.SaldoFinalCalc)
+	}
+}
+
+func TestExportarAuditoriaEEEExcelYPDF(t *testing.T) {
+	data := &ReporteAuditoriaEEEData{
+		AnoEje:                  "2026",
+		Mes:                     0,
+		NombreMes:               "Todos",
+		TotalAbonosEEEGlobal:    3012139.55,
+		TotalIngresosSIAFGlobal: 2970044.01,
+		DifAbonosGlobal:         42095.54,
+		TotalCargosEEEGlobal:    3039771.65,
+		TotalSalidasSIAFGlobal:  2719124.65,
+		DifCargosGlobal:         320647.00,
+		CountCoincidentes:       1,
+		CountDesajustes:         1,
+		TotalYGGastoBN:          27800.00,
+		TotalYGIngresoCUT:       55500.00,
+		DiferenciaYGGlobal:      27700.00,
+		CountYGCoincidentes:     1,
+		CountYGDiscrepancias:    1,
+		Items: []*ItemAuditoriaEEEBN{
+			{
+				NumeroOrden:     1,
+				Estado:          EstadoAuditoriaObservadoEstado,
+				EtiquetaEstado:  "OBSERVADO (CUENTA SIAF ERRÓNEA)",
+				EsDiscrepancia:  true,
+				Sentido:         "CARGO",
+				Rubro:           "08",
+				NumeroCuentaBN:  "00521042133",
+				CuentaSIAF:      "2010-001-043",
+				TieneEEE:        true,
+				FechaEEE:        "03/08/2026",
+				TransaccionEEE:  "CHEQUES PAGADORES",
+				CodificacionEEE: "80763837",
+				MontoEEE:        53520.00,
+				TieneSIAF:       true,
+				FechaSIAF:       "03/08/2026",
+				ExpedienteSIAF:  "0000003325",
+				TipoOpSIAF:      "YG",
+				DocumentoBSIAF:  "065-807638374",
+				MontoSIAF:       53520.00,
+				Observacion:     "Cheque 80763837 cobrado en BN 00521042133 (2010-001-043), pero registrado en SIAF Exp. 0000003325 bajo cuenta 2010-001-045",
+			},
+		},
+		ItemsYG: []*ItemAuditoriaPuenteYG{
+			{
+				NumeroOrden:     1,
+				Estado:          EstadoAuditoriaDesajusteMonto,
+				EtiquetaEstado:  "ANULACIÓN ASIMÉTRICA",
+				EsDiscrepancia:  true,
+				FechaVisual:     "02/02/2026",
+				Expediente:      "0000000379",
+				RubroGasto:      "08",
+				CuentaGasto:     "2010-001-043",
+				ChequeSIAF:      "065-80763798",
+				MontoGastoBN:    0.00,
+				RubroIngreso:    "08",
+				CuentaIngreso:   "2013-999-999",
+				DocBIngreso:     "066-088",
+				MontoIngresoCUT: 27700.00,
+				DiferenciaSIAF:  27700.00,
+				Observacion:     "Gasto YG en Formato A fue anulado (neto S/. 0.00), pero el ingreso YG en CUT (2013-999-999) sigue vigente por S/. 27700.00",
+			},
+		},
+	}
+
+	var bufXls bytes.Buffer
+	if err := ExportarAuditoriaEEEExcel(data, &bufXls); err != nil {
+		t.Fatalf("ExportarAuditoriaEEEExcel falló: %v", err)
+	}
+	if bufXls.Len() == 0 {
+		t.Fatalf("Excel EEE generado vacío")
+	}
+
+	pdfBytes, err := GenerarAuditoriaEEEPDF(data)
+	if err != nil {
+		t.Fatalf("GenerarAuditoriaEEEPDF falló: %v", err)
+	}
+	if len(pdfBytes) < 100 || !strings.HasPrefix(string(pdfBytes[:5]), "%PDF-") {
+		t.Fatalf("PDF EEE inválido")
+	}
+
+	// Verificar exportadores Excel y PDF del Flujo Integrado BN <-> YG <-> CUT
+	meses := make([]*FilaMesFlujoIntegradoBNCUT, 12)
+	for i := 0; i < 12; i++ {
+		meses[i] = &FilaMesFlujoIntegradoBNCUT{Mes: i + 1, NombreMes: NombreMesEspanol(i + 1)}
+	}
+	meses[0].IngresosBN = 67220.17
+	meses[0].SalidaTrasladoYGBN = 50400.00
+	meses[0].EntradaTrasladoYGCUT = 50400.00
+	meses[0].InteresesAjustesCUT = 334.19
+	meses[0].RecaudacionNetaMes = 67554.36
+	meses[0].TieneActividad = true
+
+	flujoData := &ReporteFlujoIntegradoBNCUTData{
+		AnoEje: "2026",
+		Rubros: []*RubroFlujoIntegradoBNCUT{
+			{
+				AnoEje:                   "2026",
+				Rubro:                    "08",
+				NombreRubro:              "IMPUESTOS MUNICIPALES",
+				NumeroCuentaBN:           "00521042133",
+				CuentaSIAFBN:             "2010-001-043",
+				CuentaSIAFCUT:            "2021-001-066",
+				SaldoBalanceBN:           24071.04,
+				SaldoBalanceTotal:        24071.04,
+				TotalIngresosBN:          67220.17,
+				TotalSalidaTrasladoYGBN:  50400.00,
+				TotalEntradaTrasladoYGCUT: 50400.00,
+				TotalInteresesAjustesCUT: 334.19,
+				TotalRecaudacionNeta:     67554.36,
+				TotalRecursosConSaldoBal: 91625.40,
+				Meses:                    meses,
+			},
+		},
+	}
+
+	var bufFlujoXls bytes.Buffer
+	if err := ExportarFlujoIntegradoBNCUTExcel(flujoData, &bufFlujoXls); err != nil || bufFlujoXls.Len() == 0 {
+		t.Fatalf("ExportarFlujoIntegradoBNCUTExcel falló: %v", err)
+	}
+	pdfFlujo, err := GenerarFlujoIntegradoBNCUTPDF(flujoData)
+	if err != nil || len(pdfFlujo) < 100 || !strings.HasPrefix(string(pdfFlujo[:5]), "%PDF-") {
+		t.Fatalf("GenerarFlujoIntegradoBNCUTPDF falló: %v", err)
+	}
+}
+
 

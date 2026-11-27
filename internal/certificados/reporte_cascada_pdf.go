@@ -10,6 +10,43 @@ import (
 	"github.com/go-pdf/fpdf"
 )
 
+// ajustarTextoUnaLineaPDF ajusta un texto de una sola línea al ancho útil real de la celda
+// según las métricas de la fuente actualmente activa en pdf. Si cabe completo lo devuelve tal cual;
+// si excede el borde derecho, lo recorta al máximo que quepa con sufijo "...".
+func ajustarTextoUnaLineaPDF(pdf *fpdf.Fpdf, tr func(string) string, texto string, anchoCelda float64) string {
+	texto = strings.ReplaceAll(texto, "\r\n", " ")
+	texto = strings.ReplaceAll(texto, "\n", " ")
+	texto = strings.ReplaceAll(texto, "\r", " ")
+
+	anchoUtil := anchoCelda - 2*pdf.GetCellMargin()
+	if anchoUtil <= 0 {
+		return ""
+	}
+	if pdf.GetStringWidth(tr(texto)) <= anchoUtil {
+		return texto
+	}
+
+	const sufijo = "..."
+	if pdf.GetStringWidth(tr(sufijo)) > anchoUtil {
+		return ""
+	}
+
+	runes := []rune(texto)
+	lo, hi := 0, len(runes)
+	best := 0
+	for lo <= hi {
+		mid := lo + (hi-lo)/2
+		candidato := strings.TrimRight(string(runes[:mid]), " ") + sufijo
+		if pdf.GetStringWidth(tr(candidato)) <= anchoUtil {
+			best = mid
+			lo = mid + 1
+		} else {
+			hi = mid - 1
+		}
+	}
+	return strings.TrimRight(string(runes[:best]), " ") + sufijo
+}
+
 // GenerarReporteCascadaPDF construye el documento PDF A4 horizontal con el detalle en cascada
 func GenerarReporteCascadaPDF(data *ReporteCascadaData) ([]byte, error) {
 	// A4 Landscape: 297 mm x 210 mm
@@ -326,12 +363,13 @@ func GenerarReporteCascadaPDF(data *ReporteCascadaData) ([]byte, error) {
 				glosaCA = "-"
 			}
 			partesLinea2CA = append(partesLinea2CA, "GLOSA: "+glosaCA)
-			linea2CA := "  " + trunc(strings.Join(partesLinea2CA, " | "), 180)
 
-			pdf.SetFont("Arial", "B", 6)
+			// Configurar fuente regular antes de medir el ancho real disponible hasta el borde derecho
+			pdf.SetFont("Arial", "", 6)
 			pdf.SetFillColor(241, 245, 249) // #F1F5F9
 			pdf.SetTextColor(30, 41, 59)
 			pdf.SetDrawColor(226, 232, 240)
+			linea2CA := ajustarTextoUnaLineaPDF(pdf, tr, "  "+strings.Join(partesLinea2CA, " | "), anchoTotal)
 			pdf.CellFormat(anchoTotal, rowHeight, tr(linea2CA), "1", 0, "L", true, 0, "")
 			pdf.Ln(-1)
 

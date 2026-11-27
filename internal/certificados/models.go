@@ -38,6 +38,7 @@ type CertificadoResumen struct {
 	Certificado      int     `json:"certificado"`
 	Rubro            string  `json:"rubro"`
 	NombreRubro      string  `json:"nombreRubro"`
+	Glosa            string  `json:"glosa"`
 	Generica         string  `json:"generica"`
 	MontoCertificado float64 `json:"montoCertificado"` // CE
 	CompromisoAnual  float64 `json:"compromisoAnual"`  // CA
@@ -155,11 +156,14 @@ type FiltroCertificados struct {
 	Proveedor     string `json:"proveedor"` // RUC o nombre
 	Clasificador  string `json:"clasificador"`
 	TipoOperacion string `json:"tipoOperacion"`
+	Programa      string `json:"programa"`
 	ProdPry       string `json:"prodPry"`
+	ActObra       string `json:"actObra"`
 	FechaDesde    string `json:"fechaDesde"`
 	FechaHasta    string `json:"fechaHasta"`
-	Expedientes   string `json:"expedientes"` // números separados por comas
+	Expedientes   string `json:"expedientes"`   // números separados por comas
 	Glosa         string `json:"glosa"`
+	AlcanceEstado string `json:"alcanceEstado"` // "todos" (Prospectivo A,X,V,F) o "solo_ax" (Solo Aprobados A y X)
 	Pagina        int    `json:"pagina"`
 	PorPagina     int    `json:"porPagina"`
 }

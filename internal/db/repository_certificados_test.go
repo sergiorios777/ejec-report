@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"ejec-report/internal/certificados"
@@ -604,6 +605,235 @@ func TestReporteCascada_FiltroNivel3Expedientes(t *testing.T) {
 	expListDG := repDG.Items[0].Compromisos[0].Expedientes
 	if len(expListDG) != 2 {
 		t.Errorf("repDG debía retornar 2 expedientes, obtenido: %d items", len(expListDG))
+	}
+}
+
+func TestObtenerTodosCertificados_GlosaCertificacion(t *testing.T) {
+	dbConn, err := Conectar(filepath.Join(t.TempDir(), "test_glosa_cert.db"))
+	if err != nil {
+		t.Fatalf("Conectar falló: %v", err)
+	}
+	defer dbConn.Close()
+
+	repo := NewRepository(dbConn)
+	ctx := context.Background()
+
+	registros := []*certificados.RegistroCertificadoMEF{
+		{
+			AnoEje:          "2026",
+			SecEjec:         "001",
+			Certificado:     401,
+			Secuencia:       1,
+			Correlativo:     1,
+			Rubro:           "07",
+			NombreRubro:     "FONCOMUN",
+			Clasificador:    "2.3.2.7.11.99",
+			Generica:        "2.3",
+			SecFunc:         "0001",
+			FechaProceso:    "2026-01-10",
+			Monto:           5000.00,
+			TipoCertificado: "Certificación",
+			Glosa:           "GLOSA OFICIAL DE LA CERTIFICACION 401 PARA MANTENIMIENTO GENERAL",
+		},
+		{
+			AnoEje:          "2026",
+			SecEjec:         "001",
+			Certificado:     401,
+			Secuencia:       2,
+			Correlativo:     1,
+			Rubro:           "07",
+			NombreRubro:     "FONCOMUN",
+			Clasificador:    "2.3.2.7.11.99",
+			Generica:        "2.3",
+			SecFunc:         "0001",
+			FechaProceso:    "2026-02-15",
+			Monto:           3000.00,
+			TipoCertificado: "Compromiso Anual",
+			Glosa:           "GLOSA SECUNDARIA DEL COMPROMISO ANUAL",
+		},
+	}
+	if err := repo.GuardarCertificadosMEF(ctx, "2026", registros); err != nil {
+		t.Fatalf("GuardarCertificadosMEF falló: %v", err)
+	}
+
+	// 1. Consulta general: debe traer la glosa de la Certificación (no la del CA)
+	items, _, err := repo.ObtenerTodosCertificados(ctx, certificados.FiltroCertificados{AnoEje: "2026"})
+	if err != nil {
+		t.Fatalf("ObtenerTodosCertificados falló: %v", err)
+	}
+	if len(items) != 1 {
+		t.Fatalf("se esperaba 1 ítem, obtenido %d", len(items))
+	}
+	esperada := "GLOSA OFICIAL DE LA CERTIFICACION 401 PARA MANTENIMIENTO GENERAL"
+	if items[0].Glosa != esperada {
+		t.Errorf("glosa incorrecta: esperado %q, obtenido %q", esperada, items[0].Glosa)
+	}
+
+	// 2. Consulta con filtro de fecha que solo alcanza al CA: el fallback debe recuperar igualmente la glosa de la Certificación
+	itemsFiltroFecha, _, err := repo.ObtenerTodosCertificados(ctx, certificados.FiltroCertificados{
+		AnoEje:     "2026",
+		FechaDesde: "2026-02-01",
+	})
+	if err != nil {
+		t.Fatalf("ObtenerTodosCertificados con fecha falló: %v", err)
+	}
+	if len(itemsFiltroFecha) != 1 {
+		t.Fatalf("se esperaba 1 ítem con filtro de fecha, obtenido %d", len(itemsFiltroFecha))
+	}
+	if itemsFiltroFecha[0].Glosa != esperada {
+		t.Errorf("fallback de glosa de certificación incorrecto: esperado %q, obtenido %q", esperada, itemsFiltroFecha[0].Glosa)
+	}
+}
+
+func TestReporteCascada_FiltroCadenaProgramaticaEstrictoOpcionB(t *testing.T) {
+	dbConn, err := Conectar(filepath.Join(t.TempDir(), "test_cascada_cadena.db"))
+	if err != nil {
+		t.Fatalf("Conectar falló: %v", err)
+	}
+	defer dbConn.Close()
+
+	repo := NewRepository(dbConn)
+	ctx := context.Background()
+
+	// 1. Sembrar presupuesto_gastos con 2 metas en distintos Programas / Prod-Proy / Act-Obra
+	_, err = dbConn.ExecContext(ctx, `
+		INSERT INTO presupuesto_gastos (
+			ano_eje, cod_programa, desc_programa, cod_prod_proy, desc_prod_proy,
+			cod_act_obra, desc_act_obra, sec_func, rubro, generica, clasificador
+		) VALUES
+			('2026', '0036', 'GESTION INTEGRAL DE RESIDUOS SOLIDOS', '3000848', 'RESIDUOS SOLIDOS MUNICIPALES', '5006159', 'RECOLECCION Y TRANSPORTE', '0001', '07', '2.3', '2.3.2.7.11.99'),
+			('2026', '9001', 'ACCIONES CENTRALES', '3999999', 'SIN PRODUCTO', '5000003', 'GESTION ADMINISTRATIVA', '0002', '07', '2.3', '2.3.2.7.11.99')
+	`)
+	if err != nil {
+		t.Fatalf("error insertando presupuesto_gastos: %v", err)
+	}
+
+	// 2. Sembrar Certificado 500 MULTIMETA (abarca Meta 0001 y Meta 0002)
+	// Meta 0001 (Prog 0036): CE=600, CA 500-001=500
+	// Meta 0002 (Prog 9001): CE=400, CA 500-002=400
+	certs := []*certificados.RegistroCertificadoMEF{
+		{
+			AnoEje: "2026", SecEjec: "001", Certificado: 500, Secuencia: 1, Correlativo: 1,
+			Rubro: "07", NombreRubro: "FONCOMUN", Clasificador: "2.3.2.7.11.99", Generica: "2.3",
+			SecFunc: "0001", FechaProceso: "2026-01-10", Monto: 600.00,
+			TipoCertificado: "Certificación", Glosa: "CERTIFICACION MULTIMETA 500",
+		},
+		{
+			AnoEje: "2026", SecEjec: "001", Certificado: 500, Secuencia: 1, Correlativo: 2,
+			Rubro: "07", NombreRubro: "FONCOMUN", Clasificador: "2.3.2.7.11.99", Generica: "2.3",
+			SecFunc: "0002", FechaProceso: "2026-01-10", Monto: 400.00,
+			TipoCertificado: "Certificación", Glosa: "CERTIFICACION MULTIMETA 500",
+		},
+		{
+			AnoEje: "2026", SecEjec: "001", Certificado: 500, Secuencia: 2, Correlativo: 1,
+			Rubro: "07", NombreRubro: "FONCOMUN", Clasificador: "2.3.2.7.11.99", Generica: "2.3",
+			SecFunc: "0001", FechaProceso: "2026-01-15", Monto: 500.00,
+			TipoCertificado: "Compromiso Anual", Glosa: "CA META 0001 RESIDUOS",
+		},
+		{
+			AnoEje: "2026", SecEjec: "001", Certificado: 500, Secuencia: 3, Correlativo: 1,
+			Rubro: "07", NombreRubro: "FONCOMUN", Clasificador: "2.3.2.7.11.99", Generica: "2.3",
+			SecFunc: "0002", FechaProceso: "2026-01-16", Monto: 400.00,
+			TipoCertificado: "Compromiso Anual", Glosa: "CA META 0002 ADMIN",
+		},
+	}
+	if err := repo.GuardarCertificadosMEF(ctx, "2026", certs); err != nil {
+		t.Fatalf("GuardarCertificadosMEF falló: %v", err)
+	}
+
+	// 3. Sembrar Expedientes SIAF: Exp 10 en Meta 0001 (CA sec 2: C=450, D=300, G=200) y Exp 20 en Meta 0002 (CA sec 3: C=400, D=400, G=350)
+	resSIAF := &parser.ResumenSIAF{
+		NombreArchivo: "formato_a_cadena.xlsx",
+		Detalles: []*parser.DetalleOperacionSIAF{
+			{
+				AnoEje: "2026", Expediente: "0000000010", Rubro: "07", TipoRecurso: "A", Generica: "2.3",
+				Clasificador: "2.3.2.7.11.99", SecFunc: "0001", Certificado: 500, SecuenciaCert: 2,
+				TipoOperacion: "N", ProdPry: "3000848", FechaAprobacion: "2026-01-20",
+				Compromiso: 450, Devengado: 300, Girado: 200,
+				CompromisoAX: 450, DevengadoAX: 300, GiradoAX: 200,
+			},
+			{
+				AnoEje: "2026", Expediente: "0000000020", Rubro: "07", TipoRecurso: "A", Generica: "2.3",
+				Clasificador: "2.3.2.7.11.99", SecFunc: "0002", Certificado: 500, SecuenciaCert: 3,
+				TipoOperacion: "N", ProdPry: "3999999", FechaAprobacion: "2026-01-21",
+				Compromiso: 400, Devengado: 400, Girado: 350,
+				CompromisoAX: 400, DevengadoAX: 400, GiradoAX: 350,
+			},
+		},
+	}
+	if err := repo.GuardarResumen(ctx, resSIAF); err != nil {
+		t.Fatalf("GuardarResumen falló: %v", err)
+	}
+
+	// 4. Filtrar por Programa = "0036" (Opción B estricta: solo montos de Meta 0001)
+	repProg, err := repo.ObtenerReporteCascada(ctx, certificados.FiltroCertificados{
+		AnoEje:   "2026",
+		Programa: "0036",
+	})
+	if err != nil {
+		t.Fatalf("ObtenerReporteCascada Programa 0036 falló: %v", err)
+	}
+	if len(repProg.Items) != 1 {
+		t.Fatalf("se esperaba 1 certificado, obtenido %d", len(repProg.Items))
+	}
+	c500 := repProg.Items[0]
+	if c500.MontoCE != 600.00 || c500.MontoCA != 500.00 || c500.Compromiso != 450.00 || c500.Devengado != 300.00 || c500.Girado != 200.00 {
+		t.Errorf("Opción B (Programa 0036) montos Nivel 1 incorrectos: CE=%.2f CA=%.2f C=%.2f D=%.2f G=%.2f",
+			c500.MontoCE, c500.MontoCA, c500.Compromiso, c500.Devengado, c500.Girado)
+	}
+	if c500.SaldoCE_CA != 100.00 || c500.SaldoCA_C != 50.00 || c500.SaldoC_D != 150.00 || c500.SaldoD_G != 100.00 {
+		t.Errorf("Opción B (Programa 0036) saldos Nivel 1 incorrectos: %+v", c500)
+	}
+	if len(c500.Compromisos) != 1 || c500.Compromisos[0].Secuencia != 2 {
+		t.Fatalf("se esperaba solo CA secuencia 2, obtenido: %+v", c500.Compromisos)
+	}
+	if len(c500.Compromisos[0].Expedientes) != 1 || c500.Compromisos[0].Expedientes[0].Expediente != "0000000010" {
+		t.Fatalf("se esperaba solo Expediente 10, obtenido: %+v", c500.Compromisos[0].Expedientes)
+	}
+	if !strings.Contains(repProg.FiltroDesc, "Programa: 0036") {
+		t.Errorf("FiltroDesc debe incluir Programa: 0036, obtenido %q", repProg.FiltroDesc)
+	}
+
+	// 5. Filtrar por ActObra = "5000003" (solo montos de Meta 0002)
+	repAct, err := repo.ObtenerReporteCascada(ctx, certificados.FiltroCertificados{
+		AnoEje:  "2026",
+		ActObra: "5000003",
+	})
+	if err != nil {
+		t.Fatalf("ObtenerReporteCascada ActObra 5000003 falló: %v", err)
+	}
+	if len(repAct.Items) != 1 {
+		t.Fatalf("se esperaba 1 certificado para ActObra 5000003, obtenido %d", len(repAct.Items))
+	}
+	c500Act := repAct.Items[0]
+	if c500Act.MontoCE != 400.00 || c500Act.MontoCA != 400.00 || c500Act.Compromiso != 400.00 || c500Act.Devengado != 400.00 || c500Act.Girado != 350.00 {
+		t.Errorf("Opción B (ActObra 5000003) montos incorrectos: CE=%.2f CA=%.2f C=%.2f D=%.2f G=%.2f",
+			c500Act.MontoCE, c500Act.MontoCA, c500Act.Compromiso, c500Act.Devengado, c500Act.Girado)
+	}
+	if len(c500Act.Compromisos) != 1 || c500Act.Compromisos[0].Secuencia != 3 {
+		t.Fatalf("se esperaba solo CA secuencia 3, obtenido: %+v", c500Act.Compromisos)
+	}
+
+	// 6. Filtrar por ProdPry = "3000848" + Programa = "9001" (combinación incompatible -> 0 resultados)
+	repVacio, err := repo.ObtenerReporteCascada(ctx, certificados.FiltroCertificados{
+		AnoEje:   "2026",
+		Programa: "9001",
+		ProdPry:  "3000848",
+	})
+	if err != nil {
+		t.Fatalf("ObtenerReporteCascada combinación incompatible falló: %v", err)
+	}
+	if len(repVacio.Items) != 0 {
+		t.Errorf("se esperaban 0 resultados para combinación incompatible, obtenido %d", len(repVacio.Items))
+	}
+
+	// 7. Verificar relaciones de cadena para UI
+	rels, err := repo.ObtenerRelacionesCadenaPresupuesto(ctx, "2026")
+	if err != nil {
+		t.Fatalf("ObtenerRelacionesCadenaPresupuesto falló: %v", err)
+	}
+	if len(rels) != 2 {
+		t.Errorf("se esperaban 2 relaciones de cadena, obtenido %d", len(rels))
 	}
 }
 

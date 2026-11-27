@@ -1,0 +1,202 @@
+{{range $rf := .Rubros}}
+<div class="content-card" style="margin-bottom: 1.5rem;">
+    <!-- Cabecera del Rubro y Explicación del Circuito YG -->
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #cbd5e1; padding-bottom: 0.75rem; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.75rem;">
+        <div>
+            <h4 style="margin: 0; font-size: 1rem; font-weight: 800; color: #0f172a;">
+                🔄 Rubro {{$rf.Rubro}} — {{$rf.NombreRubro}} (Año {{$rf.AnoEje}})
+            </h4>
+            <div style="font-size: 0.79rem; color: #334155; margin-top: 0.25rem;">
+                <strong>1. Cuenta BN (TR = 0):</strong> <code>{{$rf.NumeroCuentaBN}}</code> / SIAF <code>{{$rf.CuentaSIAFBN}}</code>
+                &nbsp;──<strong>[Operación YG: (−) BN → (+) CUT]</strong>──►&nbsp;
+                <strong>3. Subcuenta CUT (TR = 7):</strong> <code>2013-999-999</code> + <code>{{$rf.CuentaSIAFCUT}}</code>
+            </div>
+        </div>
+        <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0.4rem 0.75rem; font-size: 0.76rem; color: #0f172a;">
+            <strong>Saldos de Balance 1.9 (01/01/{{$rf.AnoEje}}):</strong>
+            BN = <strong>S/. {{formatoMoneda $rf.SaldoBalanceBN}}</strong> |
+            CUT = <strong>S/. {{formatoMoneda $rf.SaldoBalanceCUT}}</strong> |
+            Total Apertura = <strong>S/. {{formatoMoneda $rf.SaldoBalanceTotal}}</strong>
+        </div>
+    </div>
+
+    <!-- Tarjetas KPI del Flujo Integrado del Rubro -->
+    <div class="totals-filter-grid" style="margin-bottom: 1rem;">
+        <div class="total-box">
+            <div class="title">Recaudación Real del Ejercicio</div>
+            <div class="amount" style="color: #0f172a; font-weight: 800; font-size: 1.05rem;">S/. {{formatoMoneda $rf.TotalRecaudacionNeta}}</div>
+            <small style="color: #475569; font-size: 0.72rem;">
+                Sin duplicar YG | Con Saldo Bal. 1.9: <strong>S/. {{formatoMoneda $rf.TotalRecursosConSaldoBal}}</strong>
+            </small>
+        </div>
+
+        <div class="total-box">
+            <div class="title">Función Puente YG (Efecto Neutro)</div>
+            <div class="amount" style="color: #0f172a; font-weight: 800; font-size: 1.05rem;">Dif: S/. {{formatoMoneda $rf.TotalDiferenciaPuenteYG}}</div>
+            <small style="color: #475569; font-size: 0.72rem;">
+                (−) BN: <strong>{{formatoMoneda $rf.TotalSalidaTrasladoYGBN}}</strong> → (+) CUT: <strong>{{formatoMoneda $rf.TotalEntradaTrasladoYGCUT}}</strong>
+            </small>
+        </div>
+
+        <div class="total-box">
+            <div class="title">Total Acreditado en CUT (TR 7)</div>
+            <div class="amount" style="color: #0f172a; font-weight: 800; font-size: 1.05rem;">S/. {{formatoMoneda $rf.TotalIngresosCUTSIAF}}</div>
+            <small style="color: #475569; font-size: 0.72rem;">
+                Techos CUT: <strong>S/. {{formatoMoneda $rf.TotalRefTechosCUT}}</strong> | Dif: <strong>{{formatoMoneda $rf.TotalDiferenciaTechosCUT}}</strong>
+            </small>
+        </div>
+
+        <div class="total-box">
+            <div class="title">Saldo Final Consolidado (SIAF)</div>
+            <div class="amount" style="color: #166534; font-weight: 800; font-size: 1.05rem;">S/. {{formatoMoneda $rf.SaldoFinalConsolidado}}</div>
+            <small style="color: #475569; font-size: 0.72rem;">
+                En Cuenta BN: <strong>{{formatoMoneda $rf.SaldoFinalBN}}</strong> | En CUT: <strong>{{formatoMoneda $rf.SaldoFinalCUT}}</strong>
+            </small>
+        </div>
+    </div>
+
+    <!-- Matriz Mensual Unificada de 4 Bloques -->
+    <div style="overflow-x: auto;">
+        <table style="font-size: 0.75rem; margin: 0; border-collapse: collapse; width: 100%; color: #000000; border: 1px solid #cbd5e1;">
+            <thead>
+                <tr style="background: #e2e8f0; border-bottom: 1px solid #94a3b8;">
+                    <th rowspan="2" style="padding: 0.45rem 0.5rem; text-align: left; font-weight: 800; border-right: 2px solid #64748b;">Mes / Concepto</th>
+                    <th colspan="5" class="text-center" style="padding: 0.35rem 0.4rem; font-weight: 800; background: #eff6ff; border-right: 2px solid #64748b;">
+                        1. CUENTA RECAUDADORA BN ({{$rf.CuentaSIAFBN}} — TR 0)
+                    </th>
+                    <th class="text-center" style="padding: 0.35rem 0.4rem; font-weight: 800; background: #fef3c7; border-right: 2px solid #64748b;">
+                        2. PUENTE YG
+                    </th>
+                    <th colspan="7" class="text-center" style="padding: 0.35rem 0.4rem; font-weight: 800; background: #f0fdf4; border-right: 2px solid #64748b;">
+                        3. SUBCUENTA CUT (2013-999-999 + {{$rf.CuentaSIAFCUT}} — TR 7)
+                    </th>
+                    <th colspan="2" class="text-center" style="padding: 0.35rem 0.4rem; font-weight: 800; background: #f8fafc;">
+                        4. CONSOLIDADO (SIN YG)
+                    </th>
+                </tr>
+                <tr style="background: #f8fafc; border-bottom: 2px solid #000000;">
+                    <th class="text-right" style="padding: 0.38rem 0.4rem; font-weight: 800; color: #475569;" title="Abonos en Estado Bancario Electrónico BN">Ref. EEE BN</th>
+                    <th class="text-right" style="padding: 0.38rem 0.4rem; font-weight: 800;">(+) Ingresos BN</th>
+                    <th class="text-right" style="padding: 0.38rem 0.4rem; font-weight: 800;" title="Operación YG en Formato A: disminuye el saldo en Cuenta BN">(−) Salida YG</th>
+                    <th class="text-right" style="padding: 0.38rem 0.4rem; font-weight: 800;" title="Gastos directos girados en Cuenta BN (ej. OG)">(−) Otros BN</th>
+                    <th class="text-right" style="padding: 0.38rem 0.4rem; font-weight: 800; border-right: 2px solid #64748b; background: #f1f5f9;">(=) Saldo BN</th>
+
+                    <th class="text-right" style="padding: 0.38rem 0.4rem; font-weight: 800; border-right: 2px solid #64748b; background: #fffbeb;" title="(+Entrada YG CUT) - (Salida YG BN). Debe ser 0.00 cuando todo cheque trasladado ya ingresó a CUT">Tránsito YG</th>
+
+                    <th class="text-right" style="padding: 0.38rem 0.4rem; font-weight: 800;" title="Operación YG en Formato B (2013-999-999): ingresa el monto trasladado desde BN">(+) Entrada YG</th>
+                    <th class="text-right" style="padding: 0.38rem 0.4rem; font-weight: 800;" title="Recaudación depositada directamente en CUT 2013-999-999 (Op. Y)">(+) Dep. Dir. CUT</th>
+                    <th class="text-right" style="padding: 0.38rem 0.4rem; font-weight: 800;" title="Intereses CUT (1.5.1.1.1.1) y ajustes YT en subcuenta CUT">(+) Int. CUT</th>
+                    <th class="text-right" style="padding: 0.38rem 0.4rem; font-weight: 800; background: #f1f5f9;">(=) Ing. CUT SIAF</th>
+                    <th class="text-right" style="padding: 0.38rem 0.4rem; font-weight: 800; color: #475569;">Ref. Techos CUT</th>
+                    <th class="text-right" style="padding: 0.38rem 0.4rem; font-weight: 800;">(−) Girados CUT</th>
+                    <th class="text-right" style="padding: 0.38rem 0.4rem; font-weight: 800; border-right: 2px solid #64748b; background: #f1f5f9;">(=) Saldo CUT</th>
+
+                    <th class="text-right" style="padding: 0.38rem 0.4rem; font-weight: 800;" title="Ingresos BN + Depósitos Directos CUT + Intereses CUT (sin duplicar YG)">Recaud. Neta</th>
+                    <th class="text-right" style="padding: 0.38rem 0.4rem; font-weight: 800; background: #f1f5f9;">Saldo BN+CUT</th>
+                </tr>
+            </thead>
+            <tbody>
+                <!-- Fila de Apertura: Saldos de Balance 1.9 (01/01/<Año>) -->
+                <tr style="background: #f1f5f9; font-weight: 800; border-bottom: 2px solid #94a3b8;">
+                    <td style="padding: 0.42rem 0.5rem; border-right: 2px solid #64748b; white-space: nowrap;">
+                        Saldo de Balance 1.9 (01/01/{{$rf.AnoEje}})
+                    </td>
+                    <td class="text-right" style="padding: 0.42rem 0.4rem; color: #475569;">{{formatoMoneda $rf.SaldoInicialEEEBN}}</td>
+                    <td class="text-right" style="padding: 0.42rem 0.4rem;">{{formatoMoneda $rf.SaldoBalanceBN}}</td>
+                    <td class="text-right" style="padding: 0.42rem 0.4rem;">0.00</td>
+                    <td class="text-right" style="padding: 0.42rem 0.4rem;">0.00</td>
+                    <td class="text-right" style="padding: 0.42rem 0.4rem; border-right: 2px solid #64748b;">{{formatoMoneda $rf.SaldoBalanceBN}}</td>
+
+                    <td class="text-right" style="padding: 0.42rem 0.4rem; border-right: 2px solid #64748b;">0.00</td>
+
+                    <td class="text-right" style="padding: 0.42rem 0.4rem;">0.00</td>
+                    <td class="text-right" style="padding: 0.42rem 0.4rem;">0.00</td>
+                    <td class="text-right" style="padding: 0.42rem 0.4rem;">{{formatoMoneda $rf.SaldoBalanceCUT}}</td>
+                    <td class="text-right" style="padding: 0.42rem 0.4rem;">{{formatoMoneda $rf.SaldoBalanceCUT}}</td>
+                    <td class="text-right" style="padding: 0.42rem 0.4rem; color: #475569;">0.00</td>
+                    <td class="text-right" style="padding: 0.42rem 0.4rem;">0.00</td>
+                    <td class="text-right" style="padding: 0.42rem 0.4rem; border-right: 2px solid #64748b;">{{formatoMoneda $rf.SaldoBalanceCUT}}</td>
+
+                    <td class="text-right" style="padding: 0.42rem 0.4rem;">{{formatoMoneda $rf.SaldoBalanceTotal}}</td>
+                    <td class="text-right" style="padding: 0.42rem 0.4rem;">{{formatoMoneda $rf.SaldoBalanceTotal}}</td>
+                </tr>
+
+                <!-- Meses Enero..Diciembre -->
+                {{range $m := $rf.Meses}}
+                <tr style="border-bottom: 1px solid #e2e8f0; {{if not $m.TieneActividad}}color: #94a3b8;{{end}}">
+                    <td style="padding: 0.36rem 0.5rem; font-weight: 700; border-right: 2px solid #64748b; white-space: nowrap;">
+                        {{$m.Mes}} - {{$m.NombreMes}}
+                    </td>
+                    <td class="text-right" style="padding: 0.36rem 0.4rem; color: #64748b;">{{formatoMoneda $m.RefAbonosEEEBN}}</td>
+                    <td class="text-right" style="padding: 0.36rem 0.4rem;">{{formatoMoneda $m.IngresosBN}}</td>
+                    <td class="text-right" style="padding: 0.36rem 0.4rem; color: #991b1b;">{{if gt $m.SalidaTrasladoYGBN 0.0}}-{{end}}{{formatoMoneda $m.SalidaTrasladoYGBN}}</td>
+                    <td class="text-right" style="padding: 0.36rem 0.4rem;">{{if gt $m.OtrosGastosDirectosBN 0.0}}-{{end}}{{formatoMoneda $m.OtrosGastosDirectosBN}}</td>
+                    <td class="text-right" style="padding: 0.36rem 0.4rem; font-weight: 700; border-right: 2px solid #64748b; background: #fafafa;">{{formatoMoneda $m.SaldoAcumuladoBN}}</td>
+
+                    <td class="text-right" style="padding: 0.36rem 0.4rem; font-weight: 700; border-right: 2px solid #64748b; background: #fffdf5; {{if not $m.CuadraPuenteYG}}color: #991b1b;{{else}}color: #166534;{{end}}">
+                        {{formatoMoneda $m.DiferenciaPuenteYG}}
+                    </td>
+
+                    <td class="text-right" style="padding: 0.36rem 0.4rem; color: #166534;">{{formatoMoneda $m.EntradaTrasladoYGCUT}}</td>
+                    <td class="text-right" style="padding: 0.36rem 0.4rem;">{{formatoMoneda $m.DepositosDirectosCUT}}</td>
+                    <td class="text-right" style="padding: 0.36rem 0.4rem;">{{formatoMoneda $m.InteresesAjustesCUT}}</td>
+                    <td class="text-right" style="padding: 0.36rem 0.4rem; font-weight: 700; background: #fafafa;">{{formatoMoneda $m.TotalIngresosCUTSIAF}}</td>
+                    <td class="text-right" style="padding: 0.36rem 0.4rem; color: #64748b;">{{formatoMoneda $m.RefTechosCUT}}</td>
+                    <td class="text-right" style="padding: 0.36rem 0.4rem;">{{if gt $m.GastosGiradosCUT 0.0}}-{{end}}{{formatoMoneda $m.GastosGiradosCUT}}</td>
+                    <td class="text-right" style="padding: 0.36rem 0.4rem; font-weight: 700; border-right: 2px solid #64748b; background: #fafafa;">{{formatoMoneda $m.SaldoAcumuladoCUT}}</td>
+
+                    <td class="text-right" style="padding: 0.36rem 0.4rem; font-weight: 700;">{{formatoMoneda $m.RecaudacionNetaMes}}</td>
+                    <td class="text-right" style="padding: 0.36rem 0.4rem; font-weight: 700; background: #fafafa;">{{formatoMoneda $m.SaldoTotalConsolidado}}</td>
+                </tr>
+                {{end}}
+            </tbody>
+            <tfoot>
+                <!-- Total del Ejercicio (sin Saldo de Balance en flujos) -->
+                <tr style="background: #f8fafc; font-weight: 800; color: #000000; border-top: 2px solid #000000;">
+                    <td style="padding: 0.45rem 0.5rem; border-right: 2px solid #64748b; white-space: nowrap;">TOTAL EJERCICIO (SIN S.B.)</td>
+                    <td class="text-right" style="padding: 0.45rem 0.4rem;">{{formatoMoneda $rf.TotalRefAbonosEEEBN}}</td>
+                    <td class="text-right" style="padding: 0.45rem 0.4rem;">{{formatoMoneda $rf.TotalIngresosBN}}</td>
+                    <td class="text-right" style="padding: 0.45rem 0.4rem; color: #991b1b;">-{{formatoMoneda $rf.TotalSalidaTrasladoYGBN}}</td>
+                    <td class="text-right" style="padding: 0.45rem 0.4rem;">-{{formatoMoneda $rf.TotalOtrosGastosDirectosBN}}</td>
+                    <td class="text-right" style="padding: 0.45rem 0.4rem; border-right: 2px solid #64748b;">{{formatoMoneda $rf.SaldoFinalBN}}</td>
+
+                    <td class="text-right" style="padding: 0.45rem 0.4rem; border-right: 2px solid #64748b;">{{formatoMoneda $rf.TotalDiferenciaPuenteYG}}</td>
+
+                    <td class="text-right" style="padding: 0.45rem 0.4rem; color: #166534;">{{formatoMoneda $rf.TotalEntradaTrasladoYGCUT}}</td>
+                    <td class="text-right" style="padding: 0.45rem 0.4rem;">{{formatoMoneda $rf.TotalDepositosDirectosCUT}}</td>
+                    <td class="text-right" style="padding: 0.45rem 0.4rem;">{{formatoMoneda $rf.TotalInteresesAjustesCUT}}</td>
+                    <td class="text-right" style="padding: 0.45rem 0.4rem;">{{formatoMoneda $rf.TotalIngresosCUTSIAF}}</td>
+                    <td class="text-right" style="padding: 0.45rem 0.4rem;">{{formatoMoneda $rf.TotalRefTechosCUT}}</td>
+                    <td class="text-right" style="padding: 0.45rem 0.4rem;">-{{formatoMoneda $rf.TotalGastosGiradosCUT}}</td>
+                    <td class="text-right" style="padding: 0.45rem 0.4rem; border-right: 2px solid #64748b;">{{formatoMoneda $rf.SaldoFinalCUT}}</td>
+
+                    <td class="text-right" style="padding: 0.45rem 0.4rem;">{{formatoMoneda $rf.TotalRecaudacionNeta}}</td>
+                    <td class="text-right" style="padding: 0.45rem 0.4rem;">{{formatoMoneda $rf.SaldoFinalConsolidado}}</td>
+                </tr>
+                <!-- Total Acumulado con Saldo de Balance 1.9 -->
+                <tr style="background: #f1f5f9; font-weight: 800; color: #000000; border-top: 1px solid #64748b; border-bottom: 3px double #000000;">
+                    <td style="padding: 0.45rem 0.5rem; border-right: 2px solid #64748b; white-space: nowrap;">TOTAL CON SALDO BALANCE 1.9</td>
+                    <td class="text-right" style="padding: 0.45rem 0.4rem;">—</td>
+                    <td class="text-right" style="padding: 0.45rem 0.4rem;">—</td>
+                    <td class="text-right" style="padding: 0.45rem 0.4rem;">—</td>
+                    <td class="text-right" style="padding: 0.45rem 0.4rem;">—</td>
+                    <td class="text-right" style="padding: 0.45rem 0.4rem; border-right: 2px solid #64748b;">{{formatoMoneda $rf.SaldoFinalBN}}</td>
+
+                    <td class="text-right" style="padding: 0.45rem 0.4rem; border-right: 2px solid #64748b;">{{formatoMoneda $rf.TotalDiferenciaPuenteYG}}</td>
+
+                    <td class="text-right" style="padding: 0.45rem 0.4rem;">—</td>
+                    <td class="text-right" style="padding: 0.45rem 0.4rem;">—</td>
+                    <td class="text-right" style="padding: 0.45rem 0.4rem;">—</td>
+                    <td class="text-right" style="padding: 0.45rem 0.4rem;">—</td>
+                    <td class="text-right" style="padding: 0.45rem 0.4rem;">—</td>
+                    <td class="text-right" style="padding: 0.45rem 0.4rem;">—</td>
+                    <td class="text-right" style="padding: 0.45rem 0.4rem; border-right: 2px solid #64748b;">{{formatoMoneda $rf.SaldoFinalCUT}}</td>
+
+                    <td class="text-right" style="padding: 0.45rem 0.4rem;">{{formatoMoneda $rf.TotalRecursosConSaldoBal}}</td>
+                    <td class="text-right" style="padding: 0.45rem 0.4rem;">{{formatoMoneda $rf.SaldoFinalConsolidado}}</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</div>
+{{end}}

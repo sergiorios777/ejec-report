@@ -245,8 +245,9 @@ func (s *Server) handleIngresosMatriz(w http.ResponseWriter, r *http.Request) {
 	}
 	rubro := r.URL.Query().Get("rubro")
 	fuente := s.resolverFuenteIngresos(r)
+	alcance := strings.TrimSpace(r.URL.Query().Get("alcanceEstado"))
 
-	matriz, err := s.repo.ConsultarMatrizIngresos(r.Context(), ano, rubro, fuente)
+	matriz, err := s.repo.ConsultarMatrizIngresos(r.Context(), ano, rubro, fuente, alcance)
 	if err != nil {
 		log.Printf("[SERVER ERROR] Error consultando matriz de ingresos: %v", err)
 		http.Error(w, "Error consultando matriz: "+err.Error(), http.StatusInternalServerError)
@@ -272,8 +273,9 @@ func (s *Server) handleIngresosGraficoDatos(w http.ResponseWriter, r *http.Reque
 	rubro := r.URL.Query().Get("rubro")
 	tr := r.URL.Query().Get("tr")
 	fuente := s.resolverFuenteIngresos(r)
+	alcance := strings.TrimSpace(r.URL.Query().Get("alcanceEstado"))
 
-	datos, err := s.repo.ConsultarDatosGrafico(r.Context(), ano, rubro, tr, fuente)
+	datos, err := s.repo.ConsultarDatosGrafico(r.Context(), ano, rubro, tr, fuente, alcance)
 	if err != nil {
 		log.Printf("[SERVER ERROR] Error consultando datos para gráfico: %v", err)
 		http.Error(w, "Error consultando gráfico: "+err.Error(), http.StatusInternalServerError)
@@ -309,6 +311,7 @@ func (s *Server) handleIngresosTabla(w http.ResponseWriter, r *http.Request) {
 		TipoIngreso:   q.Get("tipoIngreso"),
 		Origen:        q.Get("origen"),
 		Fuente:        fuente,
+		AlcanceEstado: q.Get("alcanceEstado"),
 		EstaEmbargado: q.Get("estaEmbargado"),
 		EsProyectado:  q.Get("esProyectado"),
 		Busqueda:      q.Get("busqueda"),
@@ -699,6 +702,7 @@ func (s *Server) handleIngresosExportar(w http.ResponseWriter, r *http.Request) 
 		TipoIngreso:   q.Get("tipoIngreso"),
 		Origen:        q.Get("origen"),
 		Fuente:        fuente,
+		AlcanceEstado: q.Get("alcanceEstado"),
 		EstaEmbargado: q.Get("estaEmbargado"),
 		EsProyectado:  q.Get("esProyectado"),
 		Busqueda:      q.Get("busqueda"),
@@ -721,4 +725,93 @@ func (s *Server) handleIngresosExportar(w http.ResponseWriter, r *http.Request) 
 	if err := ingresos.ExportarIngresosExcel(items, anoEje, w); err != nil {
 		log.Printf("[SERVER ERROR] Error exportando archivo Excel de ingresos: %v", err)
 	}
+}
+
+func (s *Server) handleIngresosMigrarBNCUT(w http.ResponseWriter, r *http.Request) {
+	if s.repo == nil {
+		http.Error(w, "Repositorio no inicializado", http.StatusInternalServerError)
+		return
+	}
+
+	ctx := r.Context()
+
+	if r.Method == http.MethodGet {
+		q := r.URL.Query()
+		anoEje := strings.TrimSpace(q.Get("anoEje"))
+		if anoEje == "" {
+			anoEje = strings.TrimSpace(q.Get("ano"))
+		}
+		modo := ingresos.NormalizarModoMigracionBNCUT(strings.TrimSpace(q.Get("modoMigracion")))
+		rawCeros := strings.ToLower(strings.TrimSpace(q.Get("incluirCeros")))
+		// Por defecto se generan las 4 filas (BN-A, BN-I, CUT-A, CUT-I) cuando tienen monto != 0,
+		// salvo que el usuario marque explícitamente incluir también las filas en S/. 0.00.
+		incluirCeros := rawCeros == "1" || rawCeros == "true" || rawCeros == "on"
+
+		preview, err := s.repo.PrevisualizarMigracionIngresosBNCUT(ctx, anoEje, modo, incluirCeros)
+		if err != nil {
+			log.Printf("[SERVER ERROR] Error previsualizando migración BN/CUT: %v", err)
+			http.Error(w, "Error generando vista previa de migración: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if err := s.tmpl.ExecuteTemplate(w, "ingresos_migrar_bncut_modal.html", preview); err != nil {
+			log.Printf("[RENDER ERROR] Error renderizando ingresos_migrar_bncut_modal.html: %v", err)
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+		return
+	}
+
+	if r.Method == http.MethodPost {
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "Formulario inválido", http.StatusBadRequest)
+			return
+		}
+		anoEje := strings.TrimSpace(r.FormValue("anoEje"))
+		modo := ingresos.NormalizarModoMigracionBNCUT(strings.TrimSpace(r.FormValue("modoMigracion")))
+		rawCeros := strings.ToLower(strings.TrimSpace(r.FormValue("incluirCeros")))
+		incluirCeros := rawCeros == "1" || rawCeros == "true" || rawCeros == "on"
+
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+
+		res, err := s.repo.EjecutarMigracionIngresosBNCUT(ctx, anoEje, modo, incluirCeros)
+		if err != nil {
+			log.Printf("[DB ERROR] Error ejecutando migración BN/CUT: %v", err)
+			fmt.Fprintf(w, `<div style="background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; font-size: 0.88rem;">
+				<span>❌ <strong>No se pudo completar la migración:</strong> %s</span>
+				<button type="button" onclick="this.parentElement.remove()" style="background:transparent; border:none; color:#991b1b; font-weight:700; cursor:pointer; padding:0 0.25rem;">✕</button>
+			</div>`, template.HTMLEscapeString(err.Error()))
+			return
+		}
+
+		_ = s.repo.RegistrarCarga(ctx, "ingresos_migracion_bncut", fmt.Sprintf("EEE_BN_y_Techos_CUT_%s", res.Preview.AnoEje), res.RegistrosInsertados, "OK", "")
+
+		w.Header().Set("HX-Trigger", "migracionBNCUTCompletada")
+		fmt.Fprintf(w, `<div style="background: #f0fdf4; border: 1px solid #86efac; color: #166534; padding: 0.85rem 1rem; border-radius: 8px; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; font-size: 0.86rem;">
+			<div>
+				<strong>✅ Migración consolidada BN / CUT completada (Año %s · Fuente: Propia · TR 7)</strong>
+				<div style="margin-top: 0.2rem; color: #14532d;">
+					Se insertaron <strong>%d</strong> registro(s) mensuales para RB <strong>08</strong> (%d meses) y RB <strong>09</strong> (%d meses), reemplazando <strong>%d</strong> registro(s) previos (tipos A/I).
+					Total acreditado migrado: <strong>S/. %s</strong> (BN Otros: S/. %s · BN Int.: S/. %s · CUT Otros: S/. %s · CUT Int.: S/. %s).
+					Saldos de balance (S) preservados: <strong>%d</strong>.
+				</div>
+			</div>
+			<button type="button" onclick="this.parentElement.remove()" style="background:transparent; border:none; color:#166534; font-weight:700; cursor:pointer; padding:0 0.25rem;">✕</button>
+		</div>`,
+			template.HTMLEscapeString(res.Preview.AnoEje),
+			res.RegistrosInsertados,
+			res.Preview.MesesConDatos08,
+			res.Preview.MesesConDatos09,
+			res.RegistrosEliminados,
+			FormatoMoneda(res.Preview.TotalGeneralTR7),
+			FormatoMoneda(res.Preview.TotalBNAsignacion),
+			FormatoMoneda(res.Preview.TotalBNInteres),
+			FormatoMoneda(res.Preview.TotalCUTAsignacion),
+			FormatoMoneda(res.Preview.TotalCUTInteres),
+			res.Preview.SaldosBalancePreservados,
+		)
+		return
+	}
+
+	http.Error(w, "Método no permitido", http.StatusMethodNotAllowed)
 }

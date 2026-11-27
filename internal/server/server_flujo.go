@@ -50,6 +50,11 @@ func parseFiltroFlujo(r *http.Request) flujo.FiltroFlujo {
 		fuente = "" // Se resolverá según disponibilidad o 'propia'
 	}
 
+	alcance := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("alcanceEstado")))
+	if alcance != "solo_ax" {
+		alcance = "todos"
+	}
+
 	return flujo.FiltroFlujo{
 		AnoEje:        ano,
 		MesLimite:     mesLim,
@@ -58,6 +63,7 @@ func parseFiltroFlujo(r *http.Request) flujo.FiltroFlujo {
 		Categoria:     cat,
 		FaseGasto:     fase,
 		FuenteIngreso: fuente,
+		AlcanceEstado: alcance,
 	}
 }
 
@@ -68,17 +74,23 @@ func (s *Server) obtenerMatrizFlujo(r *http.Request, f *flujo.FiltroFlujo) (*flu
 		f.FuenteIngreso = s.repo.ObtenerFuentePredeterminadaIngresos(ctx)
 	}
 
-	ingresos, err := s.repo.ConsultarIngresosParaFlujo(ctx, f.AnoEje, f.Rubro, f.TipoRecurso, f.Categoria, f.FuenteIngreso)
+	ingresos, err := s.repo.ConsultarIngresosParaFlujo(ctx, f.AnoEje, f.Rubro, f.TipoRecurso, f.Categoria, f.FuenteIngreso, f.AlcanceEstado)
 	if err != nil {
 		return nil, fmt.Errorf("error obteniendo ingresos para flujo: %w", err)
 	}
 
-	gastos, err := s.repo.ConsultarGastosParaFlujo(ctx, f.AnoEje, f.Rubro, f.TipoRecurso, f.Categoria, f.FaseGasto)
+	gastos, err := s.repo.ConsultarGastosParaFlujo(ctx, f.AnoEje, f.Rubro, f.TipoRecurso, f.Categoria, f.FaseGasto, f.AlcanceEstado)
 	if err != nil {
 		return nil, fmt.Errorf("error obteniendo gastos para flujo: %w", err)
 	}
 
 	matriz := flujo.ConstruirMatrizFlujo(ingresos, gastos, *f)
+	matriz.AlcanceEstado = f.AlcanceEstado
+	if f.AlcanceEstado == "solo_ax" {
+		matriz.AlcanceDescripcion = "Solo Aprobados (A y X)"
+	} else {
+		matriz.AlcanceDescripcion = "Prospectivo (A, X, V, F)"
+	}
 	return matriz, nil
 }
 

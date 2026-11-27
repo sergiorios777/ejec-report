@@ -43,7 +43,7 @@
         <div class="stat-card">
             <div class="label">Expedientes con Estado V / F</div>
             <div class="value" style="color: #2563eb;">{{.Resumen.ConEstadoV}}</div>
-            <small style="color: #64748b;">Descartes D/R omitidos: {{.Resumen.FilasDescartadasDR}}</small>
+            <small style="color: #64748b;">Descartes D/R/I/P/B omitidos: {{.Resumen.FilasDescartadasDR}}</small>
         </div>
     </div>
 
@@ -91,11 +91,12 @@
                 </div>
 
                 <div class="filter-item">
-                    <label for="filtro-envio">Estado Envío / Registro</label>
+                    <label for="filtro-envio">Estado SIAF (Est. Registro)</label>
                     <select id="filtro-envio" name="estadoEnvio" onchange="actualizarUrlExportacion(true)">
-                        <option value="todos" selected>Todos los estados</option>
-                        <option value="con_v">Solo con Estado 'V' / 'F'</option>
-                        <option value="sin_v">Sin Estado 'V' / 'F'</option>
+                        <option value="todos" selected>Prospectivo (A, X, V, F)</option>
+                        <option value="solo_ax">✔ Solo Aprobados (A y X)</option>
+                        <option value="con_v">Solo con trámite ('V' / 'F')</option>
+                        <option value="sin_v">Excluir expedientes con 'V' / 'F'</option>
                     </select>
                 </div>
 

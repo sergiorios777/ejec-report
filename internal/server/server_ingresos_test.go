@@ -424,3 +424,98 @@ func TestServerGuardarMultiplesIngresosMismoRubroTR(t *testing.T) {
 		t.Errorf("la tabla filtrada no muestra ambos ingresos y su suma total (72,993.55):\n%s", body)
 	}
 }
+
+func TestServerIngresosMigrarBNCUT(t *testing.T) {
+	tempDB := filepath.Join(t.TempDir(), "test_server_migrar_bncut.db")
+	database, err := db.Conectar(tempDB)
+	if err != nil {
+		t.Fatalf("db.Conectar error: %v", err)
+	}
+	defer database.Close()
+	repo := db.NewRepository(database)
+
+	// Sembrar datos mínimos de EEE BN y Techos CUT para 2026
+	_, err = database.Exec(`
+		INSERT INTO eee_movimientos_bn (
+			ano_eje, mes, dia, fecha, numero_cuenta_bn, rubro, tipo_recurso, transaccion, codificacion, cargo, abono, saldo, es_saldo_inicial
+		) VALUES
+		('2026', 3, 10, '2026-03-10', '00521042133', '08', '0', 'ENTREGA EFECTIVO', 'EE 0529', 0, 25000.00, 25000.00, 0),
+		('2026', 3, 12, '2026-03-12', '00521042133', '08', '0', 'CHEQUES PAGADORES', '80763900', 20000.00, 0, 5000.00, 0);
+
+		INSERT INTO cut_techos_financieros (
+			ano_eje, mes, dia, fecha, rubro, tipo_recurso, concepto, monto
+		) VALUES
+		('2026', 3, 13, '2026-03-13', '08', '7', 'ASIGNACION', 20000.00),
+		('2026', 3, 25, '2026-03-25', '08', '7', 'ASIGNACION', 4200.00),
+		('2026', 3, 31, '2026-03-31', '08', '7', 'INTERESES', 180.50);
+	`)
+	if err != nil {
+		t.Fatalf("error sembrando datos BN/CUT: %v", err)
+	}
+
+	shutdownChan := make(chan struct{}, 1)
+	srv, err := NewServer(repo, shutdownChan)
+	if err != nil {
+		t.Fatalf("NewServer error: %v", err)
+	}
+	mux := http.NewServeMux()
+	if err := srv.RegistrarRutas(mux); err != nil {
+		t.Fatalf("RegistrarRutas error: %v", err)
+	}
+
+	// 1. Verificar que GET /ingresos incluye el bloque compacto de botones y el botón de migración
+	reqIdx := httptest.NewRequest(http.MethodGet, "/ingresos", nil)
+	recIdx := httptest.NewRecorder()
+	mux.ServeHTTP(recIdx, reqIdx)
+	if recIdx.Code != http.StatusOK {
+		t.Fatalf("GET /ingresos status %d; esperaba 200", recIdx.Code)
+	}
+	if !strings.Contains(recIdx.Body.String(), "ingresos-actions-bar") || !strings.Contains(recIdx.Body.String(), "btn-migrar-bncut") {
+		t.Errorf("GET /ingresos no contiene la barra compacta de botones o el botón btn-migrar-bncut")
+	}
+
+	// 2. GET /ingresos/migrar-bn-cut?anoEje=2026 (vista previa modal)
+	reqPrev := httptest.NewRequest(http.MethodGet, "/ingresos/migrar-bn-cut?anoEje=2026", nil)
+	recPrev := httptest.NewRecorder()
+	mux.ServeHTTP(recPrev, reqPrev)
+	if recPrev.Code != http.StatusOK {
+		t.Fatalf("GET /ingresos/migrar-bn-cut status %d; esperaba 200", recPrev.Code)
+	}
+	prevBody := recPrev.Body.String()
+	// Total esperado: 25,000 (BN) + 4,200 (CUT directo) + 180.50 (CUT int) = 29,380.50; YG excluido = 20,000.00
+	if !strings.Contains(prevBody, "29,380.50") || !strings.Contains(prevBody, "-20,000.00") {
+		t.Errorf("vista previa de migración no muestra los montos consolidados esperados:\n%s", prevBody)
+	}
+
+	// 3. POST /ingresos/migrar-bn-cut (ejecución de migración)
+	formMig := url.Values{
+		"anoEje":        {"2026"},
+		"modoMigracion": {"consolidado_sin_yg"},
+		"incluirCeros":  {"0"},
+	}
+	reqPost := httptest.NewRequest(http.MethodPost, "/ingresos/migrar-bn-cut", strings.NewReader(formMig.Encode()))
+	reqPost.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	recPost := httptest.NewRecorder()
+	mux.ServeHTTP(recPost, reqPost)
+	if recPost.Code != http.StatusOK {
+		t.Fatalf("POST /ingresos/migrar-bn-cut status %d; esperaba 200", recPost.Code)
+	}
+	if recPost.Header().Get("HX-Trigger") != "migracionBNCUTCompletada" {
+		t.Errorf("HX-Trigger = %q; esperaba 'migracionBNCUTCompletada'", recPost.Header().Get("HX-Trigger"))
+	}
+	if !strings.Contains(recPost.Body.String(), "29,380.50") {
+		t.Errorf("respuesta POST /ingresos/migrar-bn-cut no muestra total migrado:\n%s", recPost.Body.String())
+	}
+
+	// 4. Verificar registros persistidos en GET /ingresos/tabla?anoEje=2026&fuente=propia&rubro=08&tipoRecurso=7
+	reqTab := httptest.NewRequest(http.MethodGet, "/ingresos/tabla?anoEje=2026&fuente=propia&rubro=08&tipoRecurso=7", nil)
+	recTab := httptest.NewRecorder()
+	mux.ServeHTTP(recTab, reqTab)
+	if recTab.Code != http.StatusOK {
+		t.Fatalf("GET /ingresos/tabla status %d; esperaba 200", recTab.Code)
+	}
+	tabBody := recTab.Body.String()
+	if !strings.Contains(tabBody, "25,000.00") || !strings.Contains(tabBody, "4,200.00") || !strings.Contains(tabBody, "180.50") || !strings.Contains(tabBody, "29,380.50") {
+		t.Errorf("la tabla de ingresos propia en TR 7 no refleja los registros migrados:\n%s", tabBody)
+	}
+}

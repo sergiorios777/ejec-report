@@ -231,3 +231,65 @@ func TestCheckIndexHTML(t *testing.T) {
 		t.Errorf("No se encontró función exportarPDFCertificados en certificados.html")
 	}
 }
+
+func TestReportesCascada_FiltrosCadenaProgramatica(t *testing.T) {
+	tempDir := t.TempDir()
+	database, err := db.Conectar(tempDir + "/test_cascada_srv.db")
+	if err != nil {
+		t.Fatalf("Conectar falló: %v", err)
+	}
+	defer database.Close()
+
+	_, err = database.Exec(`
+		INSERT INTO presupuesto_gastos (
+			ano_eje, cod_programa, desc_programa, cod_prod_proy, desc_prod_proy,
+			cod_act_obra, desc_act_obra, sec_func, rubro, generica, clasificador
+		) VALUES (
+			'2026', '0036', 'RESIDUOS SOLIDOS', '3000848', 'GESTION DE RESIDUOS',
+			'5006159', 'RECOLECCION', '0001', '07', '2.3', '2.3.2.7.11.99'
+		)
+	`)
+	if err != nil {
+		t.Fatalf("error insertando presupuesto_gastos: %v", err)
+	}
+
+	repo := db.NewRepository(database)
+	srv, err := NewServer(repo, make(chan struct{}))
+	if err != nil {
+		t.Fatalf("NewServer falló: %v", err)
+	}
+	mux := http.NewServeMux()
+	_ = srv.RegistrarRutas(mux)
+
+	// 1. Vista /reportes/cascada?ano=2026 debe renderizar los 3 selectores poblados
+	reqVista := httptest.NewRequest(http.MethodGet, "/reportes/cascada?ano=2026", nil)
+	rrVista := httptest.NewRecorder()
+	mux.ServeHTTP(rrVista, reqVista)
+	if rrVista.Code != http.StatusOK {
+		t.Fatalf("GET /reportes/cascada status esperado 200, obtenido %d", rrVista.Code)
+	}
+	body := rrVista.Body.String()
+	for _, esperado := range []string{
+		`id="filtro-cascada-programa"`,
+		`id="filtro-cascada-prodpry"`,
+		`id="filtro-cascada-actobra"`,
+		`0036. RESIDUOS SOLIDOS`,
+		`3000848. GESTION DE RESIDUOS`,
+		`5006159. RECOLECCION`,
+	} {
+		if !strings.Contains(body, esperado) {
+			t.Errorf("la vista /reportes/cascada no contiene %q", esperado)
+		}
+	}
+
+	// 2. Endpoint PDF con los 3 filtros aplicados debe responder 200 con PDF válido
+	reqPDF := httptest.NewRequest(http.MethodGet, "/reportes/cascada/pdf?ano=2026&programa=0036&prodPry=3000848&actObra=5006159", nil)
+	rrPDF := httptest.NewRecorder()
+	mux.ServeHTTP(rrPDF, reqPDF)
+	if rrPDF.Code != http.StatusOK {
+		t.Fatalf("GET /reportes/cascada/pdf status esperado 200, obtenido %d", rrPDF.Code)
+	}
+	if !bytes.HasPrefix(rrPDF.Body.Bytes(), []byte("%PDF-")) {
+		t.Errorf("la respuesta de /reportes/cascada/pdf no es un PDF válido")
+	}
+}

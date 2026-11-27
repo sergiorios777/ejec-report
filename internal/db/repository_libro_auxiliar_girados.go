@@ -324,6 +324,9 @@ func (r *Repository) AuditarTotalGiradosCUT(
 	if ano == "" {
 		ano = "2026"
 	}
+	if strings.TrimSpace(f.AlcanceSIAF) == "" {
+		f.AlcanceSIAF = "AX"
+	}
 
 	matriz, err := r.ObtenerMatrizCoberturaGiradosCUT(ctx, ano)
 	if err != nil {
@@ -441,6 +444,9 @@ func (r *Repository) AuditarTotalGiradosCUT(
 		var argsSIAF []interface{}
 
 		condsSIAF = append(condsSIAF, "fuente = 'formato_a'")
+		if condEst := condicionAlcanceAuditoriaSIAF(f.AlcanceSIAF); condEst != "" {
+			condsSIAF = append(condsSIAF, condEst)
+		}
 		if ano != "" && !strings.EqualFold(ano, "todos") {
 			condsSIAF = append(condsSIAF, "ano_eje = ?")
 			argsSIAF = append(argsSIAF, ano)
@@ -1095,6 +1101,11 @@ func construirDescripcionFiltroAuditoriaGirados(f libroauxiliar.FiltroAuditoriaG
 	}
 	if f.EstadoAuditoria != "" && f.EstadoAuditoria != "todos" {
 		partes = append(partes, "Conciliación: "+strings.ToUpper(f.EstadoAuditoria))
+	}
+	if strings.EqualFold(strings.TrimSpace(f.AlcanceSIAF), "TODOS") {
+		partes = append(partes, "SIAF: Incluir en trámite (A, X, V, F, B)")
+	} else {
+		partes = append(partes, "SIAF: Solo Aprobados (A y X)")
 	}
 	return strings.Join(partes, " | ")
 }

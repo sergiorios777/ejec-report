@@ -83,7 +83,7 @@
 
                             <div>
                                 <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Secuencia Funcional (Meta):</label>
-                                <select name="secFunc" style="font-size: 0.85rem; margin: 0;">
+                                <select name="secFunc" id="filtro-cascada-secfunc" style="font-size: 0.85rem; margin: 0;">
                                     <option value="">-- Todas las Metas --</option>
                                     {{range .SecFuncs}}
                                         <option value="{{.}}">Meta {{.}}</option>
@@ -101,6 +101,59 @@
                                     <option value="d_g">Saldo D - G (Pendiente Giro)</option>
                                     <option value="con_saldo">Cualquier Saldo Pendiente</option>
                                 </select>
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #059669; margin-bottom: 0.25rem;">Estado SIAF (Formato A):</label>
+                                <select name="alcanceEstado" id="filtro-alcance-cascada" style="font-size: 0.85rem; font-weight: 600; margin: 0;">
+                                    <option value="todos" selected>Prospectivo (A, X, V, F)</option>
+                                    <option value="solo_ax">✔ Solo Aprobados (A y X)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Cadena Programática (vinculada por Secuencia Funcional desde Presupuesto) -->
+                        <div style="margin-top: 1rem; padding: 0.85rem 1rem; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.65rem;">
+                                <span style="font-size: 0.78rem; font-weight: 700; color: #334155; text-transform: uppercase; letter-spacing: 0.03em;">
+                                    🏛️ Cadena Programática (filtrado estricto de montos por Meta)
+                                </span>
+                                {{if not .TienePresupuesto}}
+                                <span style="font-size: 0.75rem; color: #b45309; background: #fef3c7; border: 1px solid #fde68a; padding: 0.15rem 0.5rem; border-radius: 4px;">
+                                    Sin datos de Presupuesto para este ejercicio (cargue ReporteGasto para habilitar)
+                                </span>
+                                {{end}}
+                            </div>
+                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem;">
+                                <div>
+                                    <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Programa Presupuestal:</label>
+                                    <select name="programa" id="filtro-cascada-programa" style="font-size: 0.82rem; margin: 0;" {{if not .TienePresupuesto}}disabled{{end}}>
+                                        <option value="">-- Todos los Programas --</option>
+                                        {{range .Programas}}
+                                            <option value="{{.Codigo}}">{{.Codigo}}. {{.Descripcion}}</option>
+                                        {{end}}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Producto / Proyecto:</label>
+                                    <select name="prodPry" id="filtro-cascada-prodpry" style="font-size: 0.82rem; margin: 0;" {{if not .TienePresupuesto}}disabled{{end}}>
+                                        <option value="">-- Todos los Productos / Proyectos --</option>
+                                        {{range .ProductosProyectos}}
+                                            <option value="{{.Codigo}}">{{.Codigo}}. {{.Descripcion}}</option>
+                                        {{end}}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Actividad / Obra / Acción de Inversión:</label>
+                                    <select name="actObra" id="filtro-cascada-actobra" style="font-size: 0.82rem; margin: 0;" {{if not .TienePresupuesto}}disabled{{end}}>
+                                        <option value="">-- Todas las Actividades / Obras --</option>
+                                        {{range .ActividadesObras}}
+                                            <option value="{{.Codigo}}">{{.Codigo}}. {{.Descripcion}}</option>
+                                        {{end}}
+                                    </select>
+                                </div>
                             </div>
                         </div>
 
@@ -175,5 +228,68 @@
             </main>
         </div>
     </div>
+
+    <script>
+        (function () {
+            const relaciones = {{.RelacionesCadena}};
+            if (!Array.isArray(relaciones) || relaciones.length === 0) return;
+
+            const selProg = document.getElementById('filtro-cascada-programa');
+            const selProd = document.getElementById('filtro-cascada-prodpry');
+            const selAct = document.getElementById('filtro-cascada-actobra');
+            const selSec = document.getElementById('filtro-cascada-secfunc');
+            if (!selProg || !selProd || !selAct || !selSec) return;
+
+            const snapOpciones = (sel) => Array.from(sel.options).map(o => ({ value: o.value, text: o.textContent }));
+            const origProd = snapOpciones(selProd);
+            const origAct = snapOpciones(selAct);
+            const origSec = snapOpciones(selSec);
+
+            const normSec = (v) => {
+                const s = (v || '').trim();
+                const n = parseInt(s, 10);
+                if (!isNaN(n) && n > 0 && /^\d+$/.test(s)) return String(n).padStart(4, '0');
+                return s;
+            };
+
+            function aplicarOpciones(sel, originales, permitidos) {
+                const actual = sel.value;
+                sel.innerHTML = '';
+                let actualValido = false;
+                for (const opt of originales) {
+                    if (opt.value === '' || !permitidos || permitidos.has(opt.value) || permitidos.has(normSec(opt.value))) {
+                        const el = document.createElement('option');
+                        el.value = opt.value;
+                        el.textContent = opt.text;
+                        sel.appendChild(el);
+                        if (opt.value === actual) actualValido = true;
+                    }
+                }
+                sel.value = actualValido ? actual : '';
+            }
+
+            function actualizarCascada() {
+                const prog = selProg.value;
+
+                // 1. Filtrar Productos/Proyectos según Programa
+                const relProd = relaciones.filter(r => !prog || r.programa === prog);
+                aplicarOpciones(selProd, origProd, prog ? new Set(relProd.map(r => r.prodProy)) : null);
+                const prod = selProd.value;
+
+                // 2. Filtrar Actividades/Obras según Programa + Producto/Proyecto
+                const relAct = relProd.filter(r => !prod || r.prodProy === prod);
+                aplicarOpciones(selAct, origAct, (prog || prod) ? new Set(relAct.map(r => r.actObra)) : null);
+                const act = selAct.value;
+
+                // 3. Filtrar Secuencias Funcionales según Programa + Producto/Proyecto + Actividad/Obra
+                const relSec = relAct.filter(r => !act || r.actObra === act);
+                aplicarOpciones(selSec, origSec, (prog || prod || act) ? new Set(relSec.map(r => normSec(r.secFunc))) : null);
+            }
+
+            selProg.addEventListener('change', actualizarCascada);
+            selProd.addEventListener('change', actualizarCascada);
+            selAct.addEventListener('change', actualizarCascada);
+        })();
+    </script>
 </body>
 </html>

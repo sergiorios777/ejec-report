@@ -292,6 +292,37 @@
                         </div>
                         <div id="status-cut-girados-carga" style="margin-top: 1rem;"></div>
                     </div>
+
+                    <!-- Tarjeta 8: Auditoría BN - Estados Bancarios Electrónicos (SIAFMIB - RB 08/09) -->
+                    <div class="upload-card">
+                        <div>
+                            <div class="upload-card-header">
+                                <div class="upload-card-title">
+                                    <h3>🏦 Estados Bancarios Electrónicos (BN)</h3>
+                                    <small>SIAFMIB Banco de la Nación — Rubros 08 y 09 (.xls, .xlsx)</small>
+                                </div>
+                                <span class="badge badge-info">Auditoría Libro Auxiliar</span>
+                            </div>
+
+                            <form id="form-upload-eee-bn-carga" hx-post="/libro-auxiliar/auditoria/eee-bn/upload" hx-target="#status-eee-bn-carga" hx-encoding="multipart/form-data" hx-indicator="#loading-eee-bn-carga">
+                                <div class="drop-zone" onclick="document.getElementById('input-eee-bn-carga').click();">
+                                    <div class="drop-zone-icon">🏦</div>
+                                    <p style="margin-bottom: 0.25rem; font-weight: 600;">Haz clic o selecciona 1 o varios Estados Bancarios BN</p>
+                                    <small style="color: #64748b;">Formatos: .xls, .xlsx (identifica Cuenta BN, Rubro 08/09, Cuenta SIAF y reemplaza solo el rango del archivo)</small>
+                                    <input type="file" id="input-eee-bn-carga" name="archivo" accept=".xls,.xlsx" multiple style="display:none;" onchange="this.form.requestSubmit();">
+                                </div>
+                            </form>
+                            <div id="loading-eee-bn-carga" class="htmx-indicator" style="text-align: center; margin-top: 0.75rem; color: #0284c7;">
+                                <small>⏳ Procesando Estados Bancarios Electrónicos BN... por favor espera.</small>
+                            </div>
+                            <div style="margin-top: 0.65rem; text-align: right;">
+                                <a href="/libro-auxiliar?tab=auditoria&subtab=eee" style="font-size: 0.78rem; font-weight: 700; color: #0284c7; text-decoration: none;">
+                                    Ver Conciliación EEE BN y Puente YG (08/09) →
+                                </a>
+                            </div>
+                        </div>
+                        <div id="status-eee-bn-carga" style="margin-top: 1rem;"></div>
+                    </div>
                 </div>
             </main>
         </div>
