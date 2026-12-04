@@ -48,6 +48,7 @@ type HeaderMap struct {
 	ColMesProceso           int
 	ColDiaProceso           int
 	ColProdPry              int
+	ColActObra              int
 	ColFechaAprobacion      int
 }
 
@@ -222,6 +223,7 @@ func detectarEncabezados(cols []string) (*HeaderMap, bool) {
 		ColMesProceso:           -1,
 		ColDiaProceso:           -1,
 		ColProdPry:              -1,
+		ColActObra:              -1,
 		ColFechaAprobacion:      -1,
 	}
 
@@ -355,6 +357,10 @@ func detectarEncabezados(cols []string) (*HeaderMap, bool) {
 			if hm.ColProdPry == -1 {
 				hm.ColProdPry = i
 			}
+		case strings.Contains(norm, "ACT AI OBRA") || strings.Contains(norm, "ACT/OBRA") || strings.Contains(norm, "ACT OBRA") || strings.Contains(norm, "ACTIVIDAD"):
+			if hm.ColActObra == -1 {
+				hm.ColActObra = i
+			}
 		case strings.Contains(norm, "FECHA APROB") || strings.Contains(norm, "FECHA APROBACION") || strings.Contains(norm, "FECHA APROBACIÓN"):
 			if hm.ColFechaAprobacion == -1 {
 				hm.ColFechaAprobacion = i
@@ -442,6 +448,9 @@ func detectarEncabezados(cols []string) (*HeaderMap, bool) {
 		}
 		if hm.ColProdPry == -1 && len(cols) > 53 {
 			hm.ColProdPry = 53
+		}
+		if hm.ColActObra == -1 && len(cols) > 54 {
+			hm.ColActObra = 54
 		}
 		if hm.ColAnoProceso == -1 && len(cols) > 61 {
 			hm.ColAnoProceso = 61
@@ -556,6 +565,7 @@ func ProcesarFormatoA(r io.Reader, nombreArchivo string) (*ResumenSIAF, error) {
 	acumulador := make(map[string]*OperacionSIAF)
 	acumuladorDetalle := make(map[string]*DetalleOperacionSIAF)
 	gastosMensualesAcum := make(map[string]*GastoMensualItem)
+	ejecMensualDetAcum := make(map[string]*EjecucionMensualDetalleItem)
 	var movimientosLibro []*libroauxiliar.MovimientoSIAF
 	rubrosSet := make(map[string]bool)
 	trSet := make(map[string]bool)
@@ -955,6 +965,62 @@ func ProcesarFormatoA(r io.Reader, nombreArchivo string) (*ResumenSIAF, error) {
 				}
 			}
 		}
+		// 4. Acumulador mensual detallado por RB, TR, SecFunc y Clasificador (Fases C, D y G)
+		mesDetalle := 0
+		if len(fechaAprobacion) >= 7 {
+			mesDetalle, _ = strconv.Atoi(fechaAprobacion[5:7])
+		}
+		if mesDetalle < 1 || mesDetalle > 12 {
+			mesDetalle = mesNum
+		}
+		if mesDetalle >= 1 && mesDetalle <= 12 {
+			faseDet := ""
+			switch {
+			case strings.HasPrefix(fase, "C"):
+				faseDet = "C"
+			case strings.HasPrefix(fase, "D"):
+				faseDet = "D"
+			case strings.HasPrefix(fase, "G"):
+				faseDet = "G"
+			}
+			if faseDet != "" {
+				rbNorm := strings.TrimSpace(rubro)
+				if len(rbNorm) == 1 && rbNorm[0] >= '0' && rbNorm[0] <= '9' {
+					rbNorm = "0" + rbNorm
+				}
+				trNorm := strings.ToUpper(strings.TrimSpace(tipoRecurso))
+				actObra := strings.TrimSpace(getCol(hm.ColActObra))
+				grupoEstDet := "AX"
+				if esVF {
+					grupoEstDet = "VF"
+				}
+				emdKey := fmt.Sprintf("%s|%d|%s|%s|%s|%s|%s|%s", anoEje, mesDetalle, rbNorm, trNorm, secFunc, clasifNorm, faseDet, grupoEstDet)
+				if emd, ok := ejecMensualDetAcum[emdKey]; ok {
+					emd.Monto += monto
+					if emd.ProdPry == "" && prodPry != "" {
+						emd.ProdPry = prodPry
+					}
+					if emd.ActObra == "" && actObra != "" {
+						emd.ActObra = actObra
+					}
+				} else {
+					ejecMensualDetAcum[emdKey] = &EjecucionMensualDetalleItem{
+						AnoEje:       anoEje,
+						Mes:          mesDetalle,
+						Rubro:        rbNorm,
+						TipoRecurso:  trNorm,
+						SecFunc:      secFunc,
+						Clasificador: clasifNorm,
+						Generica:     generica,
+						ProdPry:      prodPry,
+						ActObra:      actObra,
+						Fase:         faseDet,
+						Monto:        monto,
+						GrupoEstado:  grupoEstDet,
+					}
+				}
+			}
+		}
 	}
 
 	if hm == nil {
@@ -962,19 +1028,27 @@ func ProcesarFormatoA(r io.Reader, nombreArchivo string) (*ResumenSIAF, error) {
 	}
 
 	resumen := &ResumenSIAF{
-		NombreArchivo:      nombreArchivo,
-		TotalFilasLeidas:   filasLeidas,
-		FilasDescartadasDR: filasDescartadasDR,
-		ConEstadoV:         len(expedientesEstadosVF),
-		Items:              make([]*OperacionSIAF, 0, len(acumulador)),
-		Detalles:           make([]*DetalleOperacionSIAF, 0, len(acumuladorDetalle)),
-		GastosMensuales:    make([]*GastoMensualItem, 0, len(gastosMensualesAcum)),
-		MovimientosLibro:   movimientosLibro,
+		NombreArchivo:           nombreArchivo,
+		TotalFilasLeidas:        filasLeidas,
+		FilasDescartadasDR:      filasDescartadasDR,
+		ConEstadoV:              len(expedientesEstadosVF),
+		Items:                   make([]*OperacionSIAF, 0, len(acumulador)),
+		Detalles:                make([]*DetalleOperacionSIAF, 0, len(acumuladorDetalle)),
+		GastosMensuales:         make([]*GastoMensualItem, 0, len(gastosMensualesAcum)),
+		EjecucionMensualDetalle: make([]*EjecucionMensualDetalleItem, 0, len(ejecMensualDetAcum)),
+		MovimientosLibro:        movimientosLibro,
 	}
 
 	for _, gm := range gastosMensualesAcum {
 		gm.Monto = redondear(gm.Monto)
 		resumen.GastosMensuales = append(resumen.GastosMensuales, gm)
+	}
+
+	for _, emd := range ejecMensualDetAcum {
+		emd.Monto = redondear(emd.Monto)
+		if math.Abs(emd.Monto) > 0.0001 {
+			resumen.EjecucionMensualDetalle = append(resumen.EjecucionMensualDetalle, emd)
+		}
 	}
 
 	for _, item := range acumulador {

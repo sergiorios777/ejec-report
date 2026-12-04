@@ -207,6 +207,25 @@ func (db *DB) migrar() error {
 
 	CREATE INDEX IF NOT EXISTS idx_gm_lookup ON gastos_mensuales(ano_eje, mes, rubro, tipo_recurso, categoria, fase);
 
+	CREATE TABLE IF NOT EXISTS ejecucion_mensual_detalle (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		ano_eje TEXT NOT NULL,
+		mes INTEGER NOT NULL CHECK (mes BETWEEN 1 AND 12),
+		rubro TEXT NOT NULL,
+		tipo_recurso TEXT NOT NULL,
+		sec_func TEXT NOT NULL,
+		clasificador TEXT NOT NULL,
+		generica TEXT NOT NULL DEFAULT '',
+		prod_pry TEXT NOT NULL DEFAULT '',
+		act_obra TEXT NOT NULL DEFAULT '',
+		fase TEXT NOT NULL CHECK (fase IN ('C', 'D', 'G')),
+		monto REAL NOT NULL DEFAULT 0.0,
+		grupo_estado TEXT NOT NULL DEFAULT 'AX'
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_emd_lookup ON ejecucion_mensual_detalle(ano_eje, fase, grupo_estado, sec_func);
+	CREATE INDEX IF NOT EXISTS idx_emd_rb_sf_cl ON ejecucion_mensual_detalle(ano_eje, rubro, sec_func, clasificador);
+
 	CREATE TABLE IF NOT EXISTS certificados_mef (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		ano_eje TEXT NOT NULL,
@@ -557,6 +576,11 @@ func (db *DB) migrar() error {
 	_, _ = db.Exec("UPDATE operaciones_detalle SET sec_func = printf('%04d', CAST(sec_func AS INTEGER)) WHERE sec_func != '' AND CAST(sec_func AS INTEGER) > 0 AND length(sec_func) < 4")
 	_, _ = db.Exec("UPDATE libro_auxiliar_movimientos SET detalle = REPLACE(detalle, ' | ', char(10)) WHERE detalle LIKE '% | %'")
 
+	// Backfill inicial de ejecucion_mensual_detalle desde operaciones_detalle si aún no se ha recargado el Formato A
+	if err := db.backfillEjecucionMensualDetalle(); err != nil {
+		log.Printf("[DB] Aviso en backfill de ejecucion_mensual_detalle: %v", err)
+	}
+
 	// Sembrado de catálogo oficial de Recursos MEF vs TR SIAF
 	seedCat := `
 	INSERT OR IGNORE INTO catalogo_recursos_mef (rubro, nombre_rubro, recurso_mef, nombre_recurso_mef, tipo_recurso) VALUES
@@ -758,6 +782,98 @@ func (db *DB) migrarClaveUnicaIngresos() error {
 
 	if _, err := tx.Exec(migSQL); err != nil {
 		return err
+	}
+
+	return tx.Commit()
+}
+
+func (db *DB) backfillEjecucionMensualDetalle() error {
+	var countEMD, countOD int
+	_ = db.QueryRow("SELECT COUNT(*) FROM ejecucion_mensual_detalle").Scan(&countEMD)
+	if countEMD > 0 {
+		return nil
+	}
+	_ = db.QueryRow("SELECT COUNT(*) FROM operaciones_detalle").Scan(&countOD)
+	if countOD == 0 {
+		return nil
+	}
+
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	fases := []struct {
+		letra   string
+		colTot  string
+		colAX   string
+		colFech string
+	}{
+		{"C", "compromiso", "compromiso_ax", "fecha_c"},
+		{"D", "devengado", "devengado_ax", "fecha_d"},
+		{"G", "girado", "girado_ax", "fecha_g"},
+	}
+
+	for _, f := range fases {
+		mesExpr := fmt.Sprintf("CAST(SUBSTR(COALESCE(NULLIF(%s, ''), fecha_aprobacion), 6, 2) AS INTEGER)", f.colFech)
+		rbExpr := "CASE WHEN LENGTH(TRIM(rubro)) = 1 AND TRIM(rubro) GLOB '[0-9]' THEN '0' || TRIM(rubro) ELSE TRIM(rubro) END"
+		sfExpr := "CASE WHEN TRIM(sec_func) != '' AND CAST(sec_func AS INTEGER) > 0 THEN PRINTF('%04d', CAST(sec_func AS INTEGER)) ELSE TRIM(sec_func) END"
+		clExpr := "REPLACE(TRIM(clasificador), ' ', '')"
+
+		// Aprobados (AX)
+		qAX := fmt.Sprintf(`
+			INSERT INTO ejecucion_mensual_detalle (
+				ano_eje, mes, rubro, tipo_recurso, sec_func, clasificador, generica, prod_pry, act_obra, fase, monto, grupo_estado
+			)
+			SELECT
+				ano_eje,
+				%s AS mes,
+				%s AS rb,
+				UPPER(TRIM(tipo_recurso)) AS tr,
+				%s AS sf,
+				%s AS cl,
+				MAX(generica),
+				MAX(prod_pry),
+				'',
+				'%s',
+				ROUND(SUM(%s), 2),
+				'AX'
+			FROM operaciones_detalle
+			WHERE %s BETWEEN 1 AND 12
+			GROUP BY ano_eje, mes, rb, tr, sf, cl
+			HAVING ABS(ROUND(SUM(%s), 2)) > 0.0001
+		`, mesExpr, rbExpr, sfExpr, clExpr, f.letra, f.colAX, mesExpr, f.colAX)
+		if _, err := tx.Exec(qAX); err != nil {
+			return err
+		}
+
+		// En trámite (VF = total - AX)
+		qVF := fmt.Sprintf(`
+			INSERT INTO ejecucion_mensual_detalle (
+				ano_eje, mes, rubro, tipo_recurso, sec_func, clasificador, generica, prod_pry, act_obra, fase, monto, grupo_estado
+			)
+			SELECT
+				ano_eje,
+				%s AS mes,
+				%s AS rb,
+				UPPER(TRIM(tipo_recurso)) AS tr,
+				%s AS sf,
+				%s AS cl,
+				MAX(generica),
+				MAX(prod_pry),
+				'',
+				'%s',
+				ROUND(SUM(%s - %s), 2),
+				'VF'
+			FROM operaciones_detalle
+			WHERE %s BETWEEN 1 AND 12
+			GROUP BY ano_eje, mes, rb, tr, sf, cl
+			HAVING ABS(ROUND(SUM(%s - %s), 2)) > 0.0001
+		`, mesExpr, rbExpr, sfExpr, clExpr, f.letra, f.colTot, f.colAX, mesExpr, f.colTot, f.colAX)
+		if _, err := tx.Exec(qVF); err != nil {
+			return err
+		}
 	}
 
 	return tx.Commit()

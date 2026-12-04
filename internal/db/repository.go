@@ -43,6 +43,9 @@ func (r *Repository) GuardarResumen(ctx context.Context, resumen *parser.Resumen
 	if _, err := tx.ExecContext(ctx, "DELETE FROM gastos_mensuales"); err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM ejecucion_mensual_detalle"); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM libro_auxiliar_movimientos WHERE fuente = 'formato_a'"); err != nil {
 		return err
 	}
@@ -196,6 +199,33 @@ func (r *Repository) GuardarResumen(ctx context.Context, resumen *parser.Resumen
 		}
 	}
 
+	// Inserción de ejecución mensual detallada por SecFunc, Clasificador y TR
+	if len(resumen.EjecucionMensualDetalle) > 0 {
+		stmtEMD, err := tx.PrepareContext(ctx, `
+			INSERT INTO ejecucion_mensual_detalle (
+				ano_eje, mes, rubro, tipo_recurso, sec_func, clasificador, generica, prod_pry, act_obra, fase, monto, grupo_estado
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`)
+		if err != nil {
+			return fmt.Errorf("error preparando sentencia de ejecución mensual detalle: %w", err)
+		}
+		defer stmtEMD.Close()
+
+		for _, emd := range resumen.EjecucionMensualDetalle {
+			grupoEst := strings.ToUpper(strings.TrimSpace(emd.GrupoEstado))
+			if grupoEst != "VF" {
+				grupoEst = "AX"
+			}
+			_, err := stmtEMD.ExecContext(ctx,
+				emd.AnoEje, emd.Mes, emd.Rubro, emd.TipoRecurso, emd.SecFunc, emd.Clasificador,
+				emd.Generica, emd.ProdPry, emd.ActObra, emd.Fase, emd.Monto, grupoEst,
+			)
+			if err != nil {
+				return fmt.Errorf("error insertando ejecución mensual detalle (mes %d, sf %s, cl %s): %w", emd.Mes, emd.SecFunc, emd.Clasificador, err)
+			}
+		}
+	}
+
 	// Inserción de movimientos de giro (Fase G) para el Libro Auxiliar SIAF
 	if len(resumen.MovimientosLibro) > 0 {
 		if err := insertarMovimientosLibroTx(ctx, tx, resumen.MovimientosLibro); err != nil {
@@ -229,6 +259,9 @@ func (r *Repository) LimpiarBD(ctx context.Context) error {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM gastos_mensuales"); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM ejecucion_mensual_detalle"); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM libro_auxiliar_movimientos WHERE fuente = 'formato_a'"); err != nil {

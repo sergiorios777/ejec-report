@@ -185,10 +185,11 @@ type OpcionCatalogo struct {
 
 // RelacionCadenaProgramatica representa una tupla única de cadena programática vinculada a una Secuencia Funcional
 type RelacionCadenaProgramatica struct {
-	CodPrograma string `json:"programa"`
-	CodProdProy string `json:"prodProy"`
-	CodActObra  string `json:"actObra"`
-	SecFunc     string `json:"secFunc"`
+	CodPrograma  string `json:"programa"`
+	CodProdProy  string `json:"prodProy"`
+	CodActObra   string `json:"actObra"`
+	CodFinalidad string `json:"finalidad"`
+	SecFunc      string `json:"secFunc"`
 }
 
 // OpcionesFiltrosPresupuesto contiene las listas disponibles para los filtros en cascada

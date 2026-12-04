@@ -196,6 +196,9 @@ func (s *Server) RegistrarRutas(mux *http.ServeMux) error {
 	mux.HandleFunc("/reportes/libro-auxiliar", s.handleReportesLibroAuxiliarIndex)
 	mux.HandleFunc("/reportes/libro-auxiliar/excel", s.handleReportesLibroAuxiliarExcel)
 	mux.HandleFunc("/reportes/libro-auxiliar/pdf", s.handleReportesLibroAuxiliarPDF)
+	mux.HandleFunc("/reportes/ejecucion-mensual", s.handleReportesEjecucionMensualIndex)
+	mux.HandleFunc("/reportes/ejecucion-mensual/excel", s.handleReportesEjecucionMensualExcel)
+	mux.HandleFunc("/reportes/ejecucion-mensual/pdf", s.handleReportesEjecucionMensualPDF)
 
 	return nil
 }

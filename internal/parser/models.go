@@ -124,7 +124,24 @@ type ResumenSIAF struct {
 	Items                   []*OperacionSIAF                `json:"items"`
 	Detalles                []*DetalleOperacionSIAF         `json:"detalles"`
 	GastosMensuales         []*GastoMensualItem             `json:"gastosMensuales"`
+	EjecucionMensualDetalle []*EjecucionMensualDetalleItem  `json:"ejecucionMensualDetalle"`
 	MovimientosLibro        []*libroauxiliar.MovimientoSIAF `json:"movimientosLibro"`
+}
+
+// EjecucionMensualDetalleItem almacena la ejecución mensualizada por Rubro, TR, Meta (Sec. Func.) y Clasificador
+type EjecucionMensualDetalleItem struct {
+	AnoEje       string  `json:"anoEje"`
+	Mes          int     `json:"mes"`
+	Rubro        string  `json:"rubro"`
+	TipoRecurso  string  `json:"tipoRecurso"`
+	SecFunc      string  `json:"secFunc"`
+	Clasificador string  `json:"clasificador"`
+	Generica     string  `json:"generica"`
+	ProdPry      string  `json:"prodPry"`
+	ActObra      string  `json:"actObra"`
+	Fase         string  `json:"fase"`        // "C", "D", "G"
+	Monto        float64 `json:"monto"`
+	GrupoEstado  string  `json:"grupoEstado"` // "AX" (Aprobado A/X) o "VF" (En trámite V/F)
 }
 
 // GastoMensualItem almacena la ejecución mensualizada agrupada para el flujo de caja

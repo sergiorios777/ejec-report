@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SIAF - Ejecución Mensual por Tipo de Recurso</title>
+    <link rel="stylesheet" href="/static/css/pico.min.css">
+    <link rel="stylesheet" href="/static/css/app.css">
+    <script src="/static/js/htmx.min.js"></script>
+</head>
+
+<body>
+    <div class="app-wrapper">
+        {{template "topbar" .}}
+
+        <div class="app-container">
+            {{template "sidebar" .}}
+
+            <main class="app-content">
+                <div style="margin-bottom: 1rem;">
+                    <a href="/reportes" style="text-decoration: none; color: #0284c7; font-weight: 600; font-size: 0.85rem;">
+                        ← Volver al Catálogo de Reportes
+                    </a>
+                </div>
+
+                <div class="page-header-box">
+                    <h2>📊 Reporte: Ejecución Mensual por Tipo de Recurso</h2>
+                    <p>Genera cuadros agrupados por Producto / Proyecto detallando Rubro, Tipo de Recurso (TR), Secuencia Funcional, Clasificador, Certificado, Compromiso Anual y la ejecución mensual (Ene–Dic) del Compromiso, Devengado o Girado.</p>
+                </div>
+
+                <!-- Banner Informativo -->
+                <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 0.85rem 1.25rem; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 0.75rem; color: #166534; font-size: 0.85rem;">
+                    <span style="font-size: 1.25rem;">ℹ️</span>
+                    <div>
+                        <strong>Exportación Directa:</strong> Configura la fase de ejecución y los filtros programáticos abajo para generar directamente el archivo en formato Excel o PDF listo para análisis y conciliación.
+                    </div>
+                </div>
+
+                <form id="form-ejecucion-mensual" method="GET">
+                    <!-- Sección 1: Filtros de Selección -->
+                    <div class="content-card">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.75rem;">
+                            <h3 style="margin: 0; font-size: 1.1rem; font-weight: 700; color: #0f172a;">
+                                🔍 Filtros de Selección
+                            </h3>
+                            <button type="button" onclick="window.location.href='/reportes/ejecucion-mensual';" style="background: none; border: none; color: #64748b; font-size: 0.8rem; cursor: pointer; text-decoration: underline;">
+                                Restablecer filtros
+                            </button>
+                        </div>
+
+                        <!-- Fila 1: Año, Fase de Ejecución, Meta (Sec. Func.), Estado SIAF -->
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Año de Ejecución:</label>
+                                <select name="ano" id="filtro-em-ano" onchange="window.location.href='/reportes/ejecucion-mensual?ano=' + this.value" style="font-size: 0.85rem; margin: 0;">
+                                    <option value="">-- Todos los Años --</option>
+                                    {{range .Anos}}
+                                        <option value="{{.}}" {{if eq . $.AnoSeleccionado}}selected{{end}}>Año {{.}}</option>
+                                    {{end}}
+                                </select>
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #4f46e5; margin-bottom: 0.25rem;">Fase de Ejecución Mensual:</label>
+                                <select name="fase" id="filtro-em-fase" style="font-size: 0.85rem; font-weight: 600; margin: 0;">
+                                    <option value="D" selected>Devengado (D)</option>
+                                    <option value="C">Compromiso Mensual (C)</option>
+                                    <option value="G">Girado (G)</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Meta (Sec. Func.):</label>
+                                <select name="secFunc" id="filtro-em-secfunc" style="font-size: 0.85rem; margin: 0;">
+                                    <option value="">-- Todas las Metas --</option>
+                                    {{range .Metas}}
+                                        <option value="{{.Codigo}}">
+                                            Meta {{.Codigo}}{{if .Descripcion}} - {{.Descripcion}}{{end}}
+                                        </option>
+                                    {{end}}
+                                </select>
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #059669; margin-bottom: 0.25rem;">Estado SIAF (Formato A):</label>
+                                <select name="alcanceEstado" id="filtro-em-alcance" style="font-size: 0.85rem; font-weight: 600; margin: 0;">
+                                    <option value="todos" selected>Prospectivo (A, X, V, F)</option>
+                                    <option value="solo_ax">✔ Solo Aprobados (A y X)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Bloque Cadena Programática y Finalidad -->
+                        <div style="margin-top: 1rem; padding: 0.85rem 1rem; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.65rem;">
+                                <span style="font-size: 0.78rem; font-weight: 700; color: #334155; text-transform: uppercase; letter-spacing: 0.03em;">
+                                    🏛️ Cadena Programática y Finalidad (vinculados en cascada)
+                                </span>
+                                {{if not .TienePresupuesto}}
+                                <span style="font-size: 0.75rem; color: #b45309; background: #fef3c7; border: 1px solid #fde68a; padding: 0.15rem 0.5rem; border-radius: 4px;">
+                                    Sin ReporteGasto para este ejercicio (cargue Presupuesto MEF para ver descripciones y Finalidad)
+                                </span>
+                                {{end}}
+                            </div>
+
+                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem;">
+                                <div>
+                                    <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Producto / Proyecto:</label>
+                                    <select name="prodPry" id="filtro-em-prodpry" style="font-size: 0.82rem; margin: 0;">
+                                        <option value="">-- Todos los Productos / Proyectos --</option>
+                                        {{range .ProductosProyectos}}
+                                            <option value="{{.Codigo}}">{{.Codigo}}. {{.Descripcion}}</option>
+                                        {{end}}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Actividad / Obra / Acción de Inversión:</label>
+                                    <select name="actObra" id="filtro-em-actobra" style="font-size: 0.82rem; margin: 0;">
+                                        <option value="">-- Todas las Actividades / Obras --</option>
+                                        {{range .ActividadesObras}}
+                                            <option value="{{.Codigo}}">{{.Codigo}}. {{.Descripcion}}</option>
+                                        {{end}}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Finalidad:</label>
+                                    <select name="finalidad" id="filtro-em-finalidad" style="font-size: 0.82rem; margin: 0;" {{if not .TienePresupuesto}}disabled{{end}}>
+                                        <option value="">-- Todas las Finalidades --</option>
+                                        {{range .Finalidades}}
+                                            <option value="{{.Codigo}}">{{.Codigo}}. {{.Descripcion}}</option>
+                                        {{end}}
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Filtros Complementarios Opcionales -->
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-top: 1rem;">
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Rubro (Opcional):</label>
+                                <select name="rubro" style="font-size: 0.85rem; margin: 0;">
+                                    <option value="">-- Todos los Rubros --</option>
+                                    {{range .Rubros}}
+                                        <option value="{{.}}">Rubro {{.}}</option>
+                                    {{end}}
+                                </select>
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Tipo de Recurso - TR (Opcional):</label>
+                                <select name="tipoRecurso" style="font-size: 0.85rem; margin: 0;">
+                                    <option value="">-- Todos los TR --</option>
+                                    {{range .TiposRecurso}}
+                                        <option value="{{.}}">TR {{.}}</option>
+                                    {{end}}
+                                </select>
+                            </div>
+
+                            <div>
+                                <label style="font-size: 0.8rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Clasificador de Gasto (Opcional):</label>
+                                <input type="text" name="clasificador" placeholder="Ej. 2.6.2.3 o 2.6.8.1.4.3" style="font-size: 0.85rem; margin: 0;">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Sección 2: Botones de Exportación -->
+                    <div class="content-card" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; background: #f8fafc;">
+                        <div>
+                            <h4 style="margin: 0 0 0.25rem 0; font-size: 1rem; color: #0f172a;">Formato de Salida</h4>
+                            <small style="color: #64748b;">Exporta los cuadros agrupados por Producto / Proyecto con los criterios configurados arriba.</small>
+                        </div>
+
+                        <div style="display: flex; gap: 1rem; align-items: center;">
+                            <!-- Botón Excel -->
+                            <button type="submit" formaction="/reportes/ejecucion-mensual/excel" class="btn-export-excel">
+                                <span style="font-size: 1.15rem;">📗</span>
+                                <span>Exportar a Excel (.xlsx)</span>
+                            </button>
+
+                            <!-- Botón PDF con target="_blank" -->
+                            <button type="submit" formaction="/reportes/ejecucion-mensual/pdf" formtarget="_blank" class="btn-export-pdf">
+                                <span style="font-size: 1.15rem;">📕</span>
+                                <span>Exportar a PDF (.pdf)</span>
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </main>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            const relaciones = {{.RelacionesCadena}};
+            if (!Array.isArray(relaciones) || relaciones.length === 0) return;
+
+            const selProd = document.getElementById('filtro-em-prodpry');
+            const selAct = document.getElementById('filtro-em-actobra');
+            const selFin = document.getElementById('filtro-em-finalidad');
+            const selSec = document.getElementById('filtro-em-secfunc');
+            if (!selProd || !selAct || !selFin || !selSec) return;
+
+            const snapOpciones = (sel) => Array.from(sel.options).map(o => ({ value: o.value, text: o.textContent }));
+            const origAct = snapOpciones(selAct);
+            const origFin = snapOpciones(selFin);
+            const origSec = snapOpciones(selSec);
+
+            const normSec = (v) => {
+                const s = (v || '').trim();
+                const n = parseInt(s, 10);
+                if (!isNaN(n) && n > 0 && /^\d+$/.test(s)) return String(n).padStart(4, '0');
+                return s;
+            };
+
+            function aplicarOpciones(sel, originales, permitidos) {
+                const actual = sel.value;
+                sel.innerHTML = '';
+                let actualValido = false;
+                for (const opt of originales) {
+                    if (opt.value === '' || !permitidos || permitidos.has(opt.value) || permitidos.has(normSec(opt.value))) {
+                        const el = document.createElement('option');
+                        el.value = opt.value;
+                        el.textContent = opt.text;
+                        sel.appendChild(el);
+                        if (opt.value === actual) actualValido = true;
+                    }
+                }
+                sel.value = actualValido ? actual : '';
+            }
+
+            function actualizarCascada() {
+                const prod = selProd.value;
+
+                // 1. Filtrar Actividades/Obras según Producto/Proyecto
+                const relAct = relaciones.filter(r => !prod || r.prodProy === prod);
+                aplicarOpciones(selAct, origAct, prod ? new Set(relAct.map(r => r.actObra).filter(Boolean)) : null);
+                const act = selAct.value;
+
+                // 2. Filtrar Finalidades según Producto/Proyecto + Actividad/Obra
+                const relFin = relAct.filter(r => !act || r.actObra === act);
+                if (!selFin.disabled) {
+                    aplicarOpciones(selFin, origFin, (prod || act) ? new Set(relFin.map(r => r.finalidad).filter(Boolean)) : null);
+                }
+                const fin = selFin.value;
+
+                // 3. Filtrar Metas (Sec. Func.) según Producto/Proyecto + Actividad/Obra + Finalidad
+                const relSec = relFin.filter(r => !fin || r.finalidad === fin);
+                aplicarOpciones(selSec, origSec, (prod || act || fin) ? new Set(relSec.map(r => normSec(r.secFunc)).filter(Boolean)) : null);
+            }
+
+            selProd.addEventListener('change', actualizarCascada);
+            selAct.addEventListener('change', actualizarCascada);
+            selFin.addEventListener('change', actualizarCascada);
+        })();
+    </script>
+</body>
+
+</html>
