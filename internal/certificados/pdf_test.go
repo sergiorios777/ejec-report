@@ -190,6 +190,20 @@ func TestGenerarReporteCascadaPDF(t *testing.T) {
 								SaldoC_D:         3800.00,
 								SaldoD_G:         0.00,
 							},
+							{
+								Expediente:       "0000000269",
+								Rubro:            "00",
+								TipoRecurso:      "0",
+								DocFaseC:         "032-013",
+								DocFaseD:         "001-451",
+								FechaAprobacion:  "17/01/2026",
+								FechaMasReciente: "21/01/2026",
+								Compromiso:       1000.00,
+								Devengado:        1000.00,
+								Girado:           1000.00,
+								SaldoC_D:         0.00,
+								SaldoD_G:         0.00,
+							},
 						},
 					},
 				},
@@ -220,6 +234,10 @@ func TestGenerarReporteCascadaPDF(t *testing.T) {
 	}
 	if !bytes.HasPrefix(pdfBytes, []byte("%PDF-")) {
 		t.Errorf("los bytes no comienzan con el prefijo mágico '%%PDF-'")
+	}
+	streamCascada := extraerStreamsPDF(t, pdfBytes)
+	if !strings.Contains(streamCascada, "Exp. 0000000269") {
+		t.Errorf("el PDF en cascada no debe ocultar expedientes con saldo 0.00 recibidos desde el repositorio")
 	}
 }
 

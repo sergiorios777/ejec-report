@@ -1701,17 +1701,20 @@ func (r *Repository) ObtenerReporteCascada(ctx context.Context, filtro certifica
 			saldoCD := redondear2(comp - dev)
 			saldoDG := redondear2(dev - gir)
 
-			tieneSaldoExp := false
+			incluirExp := true
 			switch strings.ToLower(strings.TrimSpace(filtro.Saldo)) {
 			case "c_d":
-				tieneSaldoExp = math.Abs(saldoCD) > 0.009
+				incluirExp = math.Abs(saldoCD) > 0.009
 			case "d_g":
-				tieneSaldoExp = math.Abs(saldoDG) > 0.009
+				incluirExp = math.Abs(saldoDG) > 0.009
+			case "con_saldo":
+				incluirExp = math.Abs(saldoCD) > 0.009 || math.Abs(saldoDG) > 0.009
 			default:
-				tieneSaldoExp = math.Abs(saldoCD) > 0.009 || math.Abs(saldoDG) > 0.009
+				// "", "todos", "ce_ca", "ca_c": incluir todos los expedientes (incluso saldo 0.00)
+				incluirExp = true
 			}
 
-			if !tieneSaldoExp {
+			if !incluirExp {
 				continue
 			}
 

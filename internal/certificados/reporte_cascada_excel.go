@@ -3,7 +3,6 @@ package certificados
 import (
 	"fmt"
 	"io"
-	"math"
 	"strings"
 	"time"
 
@@ -169,10 +168,6 @@ func ExportarReporteCascadaExcel(data *ReporteCascadaData, w io.Writer) error {
 			row++
 
 			for _, exp := range ca.Expedientes {
-				if math.Abs(exp.SaldoC_D) <= 0.009 && math.Abs(exp.SaldoD_G) <= 0.009 {
-					continue
-				}
-
 				// Fila Nivel 3: Expediente SIAF
 				docExp := ""
 				if exp.DocFaseC != "" {

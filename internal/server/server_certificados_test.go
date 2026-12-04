@@ -273,6 +273,7 @@ func TestReportesCascada_FiltrosCadenaProgramatica(t *testing.T) {
 		`id="filtro-cascada-programa"`,
 		`id="filtro-cascada-prodpry"`,
 		`id="filtro-cascada-actobra"`,
+		`<option value="con_saldo" selected>Cualquier Saldo Pendiente</option>`,
 		`0036. RESIDUOS SOLIDOS`,
 		`3000848. GESTION DE RESIDUOS`,
 		`5006159. RECOLECCION`,

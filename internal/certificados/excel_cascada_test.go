@@ -65,6 +65,20 @@ func TestExportarReporteCascadaExcel(t *testing.T) {
 								SaldoC_D:         3800.00,
 								SaldoD_G:         0.00,
 							},
+							{
+								Expediente:       "0000000269",
+								Rubro:            "00",
+								TipoRecurso:      "0",
+								DocFaseC:         "032-013",
+								DocFaseD:         "001-451",
+								FechaAprobacion:  "17/01/2026",
+								FechaMasReciente: "21/01/2026",
+								Compromiso:       1000.00,
+								Devengado:        1000.00,
+								Girado:           1000.00,
+								SaldoC_D:         0.00,
+								SaldoD_G:         0.00,
+							},
 						},
 					},
 				},
@@ -148,5 +162,12 @@ func TestExportarReporteCascadaExcel(t *testing.T) {
 	}
 	if valE6 != "MANTENIMIENTO EQUIPOS" {
 		t.Errorf("E6 esperado 'MANTENIMIENTO EQUIPOS', obtenido '%s'", valE6)
+	}
+
+	// Verificar que ambos expedientes se escriben (incluyendo 0000000269 con saldo 0.00)
+	valA7, _ := f.GetCellValue(sheet, "A7")
+	valA8, _ := f.GetCellValue(sheet, "A8")
+	if valA7 != "    EXP. 0000000268" || valA8 != "    EXP. 0000000269" {
+		t.Errorf("los expedientes (incluido saldo 0.00) debieron exportarse sin ocultarse: A7=%q, A8=%q", valA7, valA8)
 	}
 }

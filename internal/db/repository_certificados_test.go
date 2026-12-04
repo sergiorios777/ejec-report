@@ -515,10 +515,8 @@ func TestReporteCascada_FiltroNivel3Expedientes(t *testing.T) {
 		t.Fatalf("GuardarResumen falló: %v", err)
 	}
 
-	// 3. Consulta Cascada General (sin filtro de saldo específico)
-	// Saldo CE-CA: 1000 - 800 = 200
-	// Saldo CA-C: 800 - (300 + 200 + 100) = 800 - 600 = 200 (¡El compromiso de Exp 10 debe ser contado para CA-C aunque Exp 10 esté oculto!)
-	// Expedientes mostrados: Exp 20 y Exp 30 (Exp 10 omitido porque C-D=0 y D-G=0)
+	// 3. Consulta Cascada "Todos los Saldos" (saldo=""):
+	// Debe incluir TODOS los expedientes del CA, incluyendo Exp 10 (con Saldo C-D=0 y D-G=0).
 	repGeneral, err := repo.ObtenerReporteCascada(ctx, certificados.FiltroCertificados{AnoEje: "2026"})
 	if err != nil {
 		t.Fatalf("ObtenerReporteCascada falló: %v", err)
@@ -543,12 +541,12 @@ func TestReporteCascada_FiltroNivel3Expedientes(t *testing.T) {
 		t.Errorf("CA Nivel 2 incorrecto: %+v", ca1)
 	}
 
-	// Nivel 3: Solo deben estar los expedientes con saldo (Exp 20 y Exp 30), NO el Exp 10
-	if len(ca1.Expedientes) != 2 {
-		t.Fatalf("se esperaban 2 expedientes con saldo en Nivel 3, obtenidos %d", len(ca1.Expedientes))
+	// Nivel 3 con "Todos los Saldos": deben aparecer los 3 expedientes (Exp 10, Exp 20 y Exp 30)
+	if len(ca1.Expedientes) != 3 {
+		t.Fatalf("se esperaban 3 expedientes en 'Todos los Saldos' (incluyendo Exp 10 saldado), obtenidos %d", len(ca1.Expedientes))
 	}
-	if ca1.Expedientes[0].Expediente != "20" || ca1.Expedientes[1].Expediente != "30" {
-		t.Errorf("expedientes incorrectos: %+v, %+v", ca1.Expedientes[0], ca1.Expedientes[1])
+	if ca1.Expedientes[0].Expediente != "10" || ca1.Expedientes[1].Expediente != "20" || ca1.Expedientes[2].Expediente != "30" {
+		t.Errorf("expedientes incorrectos en 'Todos los Saldos': %+v", ca1.Expedientes)
 	}
 
 	// Totales generales:
@@ -575,7 +573,43 @@ func TestReporteCascada_FiltroNivel3Expedientes(t *testing.T) {
 		t.Fatalf("ExportarReporteCascadaExcel falló: %v", err)
 	}
 
-	// 5. Probar con filtro Saldo = "c_d" (Solo debe retornar Exp 20 en Nivel 3)
+	// 5. Probar con filtro Saldo = "con_saldo" (Solo expedientes con C-D o D-G > 0: Exp 20 y Exp 30; omite Exp 10 pero mantiene C=600 en CA)
+	repConSaldo, err := repo.ObtenerReporteCascada(ctx, certificados.FiltroCertificados{
+		AnoEje: "2026",
+		Saldo:  "con_saldo",
+	})
+	if err != nil {
+		t.Fatalf("ObtenerReporteCascada con_saldo falló: %v", err)
+	}
+	if len(repConSaldo.Items) != 1 || len(repConSaldo.Items[0].Compromisos) != 1 {
+		t.Fatalf("repConSaldo estructura inesperada")
+	}
+	caConSaldo := repConSaldo.Items[0].Compromisos[0]
+	if caConSaldo.Compromiso != 600.00 || caConSaldo.SaldoCA_C != 200.00 {
+		t.Errorf("repConSaldo debió mantener Compromiso=600 y SaldoCA_C=200 aunque omita Exp 10, obtenido C=%.2f SaldoCA_C=%.2f", caConSaldo.Compromiso, caConSaldo.SaldoCA_C)
+	}
+	if len(caConSaldo.Expedientes) != 2 || caConSaldo.Expedientes[0].Expediente != "20" || caConSaldo.Expedientes[1].Expediente != "30" {
+		t.Errorf("repConSaldo debía retornar solo expedientes 20 y 30, obtenido: %+v", caConSaldo.Expedientes)
+	}
+
+	// 6. Probar con filtro Saldo = "ce_ca" y "ca_c" (Deben incluir los 3 expedientes para trazabilidad del CA)
+	for _, etapa := range []string{"ce_ca", "ca_c"} {
+		repEtapa, err := repo.ObtenerReporteCascada(ctx, certificados.FiltroCertificados{
+			AnoEje: "2026",
+			Saldo:  etapa,
+		})
+		if err != nil {
+			t.Fatalf("ObtenerReporteCascada %s falló: %v", etapa, err)
+		}
+		if len(repEtapa.Items) != 1 || len(repEtapa.Items[0].Compromisos) != 1 {
+			t.Fatalf("rep %s estructura inesperada", etapa)
+		}
+		if got := len(repEtapa.Items[0].Compromisos[0].Expedientes); got != 3 {
+			t.Errorf("rep %s debía retornar los 3 expedientes (incluyendo saldado Exp 10), obtenido %d", etapa, got)
+		}
+	}
+
+	// 7. Probar con filtro Saldo = "c_d" (Solo debe retornar Exp 20 en Nivel 3)
 	repCD, err := repo.ObtenerReporteCascada(ctx, certificados.FiltroCertificados{
 		AnoEje: "2026",
 		Saldo:  "c_d",
@@ -591,7 +625,7 @@ func TestReporteCascada_FiltroNivel3Expedientes(t *testing.T) {
 		t.Errorf("repCD debía retornar solo expediente 20, obtenido: %d items", len(expListCD))
 	}
 
-	// 6. Probar con filtro Saldo = "d_g" (Debe retornar Exp 20 y Exp 30 en Nivel 3)
+	// 8. Probar con filtro Saldo = "d_g" (Debe retornar Exp 20 y Exp 30 en Nivel 3)
 	repDG, err := repo.ObtenerReporteCascada(ctx, certificados.FiltroCertificados{
 		AnoEje: "2026",
 		Saldo:  "d_g",

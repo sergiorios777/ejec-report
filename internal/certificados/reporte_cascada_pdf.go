@@ -3,7 +3,6 @@ package certificados
 import (
 	"bytes"
 	"fmt"
-	"math"
 	"strings"
 	"time"
 
@@ -374,10 +373,6 @@ func GenerarReporteCascadaPDF(data *ReporteCascadaData) ([]byte, error) {
 			pdf.Ln(-1)
 
 			for idxExp, exp := range ca.Expedientes {
-				if math.Abs(exp.SaldoC_D) <= 0.009 && math.Abs(exp.SaldoD_G) <= 0.009 {
-					continue
-				}
-
 				if pdf.GetY()+rowHeight > 190 {
 					pdf.AddPage()
 					pdf.SetY(15)
