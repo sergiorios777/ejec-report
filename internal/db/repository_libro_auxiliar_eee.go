@@ -1825,9 +1825,22 @@ func (r *Repository) ObtenerFlujoIntegradoBNCUT(
 				COALESCE(SUM(CASE WHEN tipo_recurso = '7' THEN monto ELSE 0 END), 0)
 			FROM libro_auxiliar_movimientos
 			WHERE ano_eje = ? AND rubro = ? AND fuente = 'formato_b' AND es_saldo_balance = 1`+extraEstFlujo,
-			ano, rb).Scan(&rf.SaldoBalanceBN, &rf.SaldoBalanceCUT)
+			ano, rb).Scan(&rf.SaldoBalanceBN, &rf.SaldoBalanceCUTFmtB)
 		rf.SaldoBalanceBN = math.Round(rf.SaldoBalanceBN*100) / 100
-		rf.SaldoBalanceCUT = math.Round(rf.SaldoBalanceCUT*100) / 100
+		rf.SaldoBalanceCUTFmtB = math.Round(rf.SaldoBalanceCUTFmtB*100) / 100
+
+		// Aplicar cascada excluyente para apertura de Subcuenta CUT (TR = 7): Oficial CUT > Manual > Formato B
+		rf.SaldoBalanceCUT = rf.SaldoBalanceCUTFmtB
+		rf.FuenteSaldoCUT = libroauxiliar.FuenteSaldoInicialFormatoB
+		rf.EtiquetaFuenteSaldoCUT = libroauxiliar.EtiquetaFuenteSaldoInicial(rf.FuenteSaldoCUT)
+		if scCUT, errSC := r.ObtenerSaldoInicialCUTPorClave(ctx, ano, rb, "7"); errSC == nil && scCUT != nil {
+			if montoEf, fuenteEf, okDef := scCUT.SaldoEfectivoSiDefinido(); okDef {
+				rf.SaldoBalanceCUT = math.Round(montoEf*100) / 100
+				rf.FuenteSaldoCUT = fuenteEf
+				rf.EtiquetaFuenteSaldoCUT = libroauxiliar.EtiquetaFuenteSaldoInicial(fuenteEf)
+			}
+		}
+		rf.DifSaldoAperturaCUT = math.Round((rf.SaldoBalanceCUT-rf.SaldoBalanceCUTFmtB)*100) / 100
 		rf.SaldoBalanceTotal = math.Round((rf.SaldoBalanceBN+rf.SaldoBalanceCUT)*100) / 100
 
 		// 2. Abonos mensuales de referencia en EEE BN

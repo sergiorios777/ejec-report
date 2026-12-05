@@ -165,6 +165,8 @@ func (r *Repository) ObtenerFiltrosDisponiblesLibroAuxiliar(ctx context.Context,
 		SELECT DISTINCT ano_eje FROM operaciones WHERE ano_eje != ''
 		UNION
 		SELECT DISTINCT ano_eje FROM ingresos_municipales WHERE ano_eje != ''
+		UNION
+		SELECT DISTINCT ano_eje FROM cut_saldos_iniciales WHERE ano_eje != ''
 	`)
 	if err == nil {
 		defer rowsAnos.Close()
@@ -189,30 +191,82 @@ func (r *Repository) ObtenerFiltrosDisponiblesLibroAuxiliar(ctx context.Context,
 	}
 
 	// Rubros
-	var rubros []string
+	rubrosMap := make(map[string]bool)
 	rowsRB, err := r.db.QueryContext(ctx, "SELECT DISTINCT rubro FROM libro_auxiliar_movimientos WHERE rubro != ''"+whereAno+" ORDER BY rubro ASC", argsAno...)
 	if err == nil {
 		defer rowsRB.Close()
 		for rowsRB.Next() {
 			var rb string
-			if err := rowsRB.Scan(&rb); err == nil {
-				rubros = append(rubros, rb)
+			if err := rowsRB.Scan(&rb); err == nil && strings.TrimSpace(rb) != "" {
+				rubrosMap[strings.TrimSpace(rb)] = true
 			}
 		}
 	}
+	if anoEje != "" && anoEje != "todos" {
+		if rSC, errSC := r.db.QueryContext(ctx, "SELECT DISTINCT rubro FROM cut_saldos_iniciales WHERE rubro != '' AND ano_eje = ?", anoEje); errSC == nil {
+			for rSC.Next() {
+				var rb string
+				if err := rSC.Scan(&rb); err == nil && strings.TrimSpace(rb) != "" {
+					rubrosMap[strings.TrimSpace(rb)] = true
+				}
+			}
+			rSC.Close()
+		}
+	} else {
+		if rSC, errSC := r.db.QueryContext(ctx, "SELECT DISTINCT rubro FROM cut_saldos_iniciales WHERE rubro != ''"); errSC == nil {
+			for rSC.Next() {
+				var rb string
+				if err := rSC.Scan(&rb); err == nil && strings.TrimSpace(rb) != "" {
+					rubrosMap[strings.TrimSpace(rb)] = true
+				}
+			}
+			rSC.Close()
+		}
+	}
+	var rubros []string
+	for rb := range rubrosMap {
+		rubros = append(rubros, rb)
+	}
+	sort.Strings(rubros)
 
 	// Tipos de Recurso
-	var tiposRecurso []string
+	trMap := make(map[string]bool)
 	rowsTR, err := r.db.QueryContext(ctx, "SELECT DISTINCT tipo_recurso FROM libro_auxiliar_movimientos WHERE tipo_recurso != ''"+whereAno+" ORDER BY tipo_recurso ASC", argsAno...)
 	if err == nil {
 		defer rowsTR.Close()
 		for rowsTR.Next() {
 			var tr string
-			if err := rowsTR.Scan(&tr); err == nil {
-				tiposRecurso = append(tiposRecurso, tr)
+			if err := rowsTR.Scan(&tr); err == nil && strings.TrimSpace(tr) != "" {
+				trMap[strings.TrimSpace(tr)] = true
 			}
 		}
 	}
+	if anoEje != "" && anoEje != "todos" {
+		if rSC, errSC := r.db.QueryContext(ctx, "SELECT DISTINCT tipo_recurso FROM cut_saldos_iniciales WHERE tipo_recurso != '' AND ano_eje = ?", anoEje); errSC == nil {
+			for rSC.Next() {
+				var tr string
+				if err := rSC.Scan(&tr); err == nil && strings.TrimSpace(tr) != "" {
+					trMap[strings.TrimSpace(tr)] = true
+				}
+			}
+			rSC.Close()
+		}
+	} else {
+		if rSC, errSC := r.db.QueryContext(ctx, "SELECT DISTINCT tipo_recurso FROM cut_saldos_iniciales WHERE tipo_recurso != ''"); errSC == nil {
+			for rSC.Next() {
+				var tr string
+				if err := rSC.Scan(&tr); err == nil && strings.TrimSpace(tr) != "" {
+					trMap[strings.TrimSpace(tr)] = true
+				}
+			}
+			rSC.Close()
+		}
+	}
+	var tiposRecurso []string
+	for tr := range trMap {
+		tiposRecurso = append(tiposRecurso, tr)
+	}
+	sort.Strings(tiposRecurso)
 
 	// Cuentas SIAF (Año-Bnc-Cta)
 	cuentasMap := make(map[string]bool)
@@ -354,11 +408,85 @@ func (r *Repository) ObtenerReporteLibroAuxiliar(ctx context.Context, f libroaux
 		filtroPartes = append(filtroPartes, "Estado SIAF: Solo en trámite (V, F, B)")
 	}
 
-	// Regla contable del Libro Auxiliar:
-	// Los registros de Saldo de Balance (genérica 1.9, es_saldo_balance = 1) pertenecen siempre al inicio de Enero (Mes efectivo = 1),
-	// aunque su fecha de registro en el SIAF sea en días posteriores de enero o en otro mes.
-	// Cuando se consulta un mes M > 1, el Saldo Final Acumulado al cierre del mes M-1 (incluyendo los Saldos de Balance 1.9)
-	// constituye la primera línea del mes M.
+	// Regla contable del Libro Auxiliar con precedencia de Saldos Iniciales CUT:
+	// 1. Cascada excluyente por (Año, Rubro, TR): Saldo Oficial CUT > Saldo Manual > Saldo de Balance 1.9 (Formato B).
+	// 2. Los saldos de apertura (Oficial CUT, Manual o Balance 1.9) pertenecen siempre al inicio de Enero (Mes efectivo = 1).
+	// 3. Si un par (Rubro, TR) tiene Saldo Oficial CUT o Saldo Manual definido (incluso 0.00), sus filas es_saldo_balance = 1
+	//    del Formato B se excluyen tanto en Enero/Todos los meses como en el arrastre de Saldo Inicial de meses M > 1.
+	var saldosCUTAplicables []*libroauxiliar.SaldoInicialCUT
+	var excluirSBClauses []string
+	var excluirSBArgs []interface{}
+	var sumaSaldosCUTAplicables float64
+
+	alcanceUpper := strings.ToUpper(strings.TrimSpace(f.AlcanceEstado))
+	puedeAplicarSaldoCUT := ano != "" && !strings.EqualFold(ano, "todos") &&
+		strings.TrimSpace(f.Expediente) == "" &&
+		ci == "" && cg == "" &&
+		strings.TrimSpace(f.Detalle) == "" &&
+		alcanceUpper != "VFB" && alcanceUpper != "INMINENTES"
+
+	if puedeAplicarSaldoCUT {
+		_, listaSC, errSC := r.ObtenerSaldosInicialesCUTMapa(ctx, ano)
+		if errSC == nil && len(listaSC) > 0 {
+			rbFilt := normalizarRubroSaldoCUT(f.Rubro)
+			if strings.EqualFold(f.Rubro, "todos") {
+				rbFilt = ""
+			}
+			trFilt := normalizarTRSaldoCUT(f.TipoRecurso)
+			if strings.EqualFold(f.TipoRecurso, "TODOS") {
+				trFilt = ""
+			}
+			ctaFilt := strings.TrimSpace(f.CuentaSIAF)
+			ctaFiltNorm := ctaFilt
+			if ctaFilt != "" && !strings.EqualFold(ctaFilt, "todos") {
+				partes := strings.Split(ctaFilt, "-")
+				if len(partes) == 3 {
+					_, _, _, ctaFiltNorm = libroauxiliar.NormalizarCuentaSIAF(partes[0], partes[1], partes[2])
+				}
+			} else {
+				ctaFilt = ""
+				ctaFiltNorm = ""
+			}
+
+			for _, sc := range listaSC {
+				montoEf, _, okDef := sc.SaldoEfectivoSiDefinido()
+				if !okDef {
+					continue
+				}
+				if rbFilt != "" && sc.Rubro != rbFilt {
+					continue
+				}
+				if trFilt != "" {
+					if trFilt == "0" || trFilt == "7" {
+						if sc.TipoRecurso != trFilt && !((sc.Rubro == "08" || sc.Rubro == "09") && (sc.TipoRecurso == "0" || sc.TipoRecurso == "7")) {
+							continue
+						}
+					} else if sc.TipoRecurso != trFilt {
+						continue
+					}
+				}
+				if ctaFilt != "" {
+					if sc.CuentaSIAF == "" {
+						continue
+					}
+					if sc.CuentaSIAF != ctaFilt && sc.CuentaSIAF != ctaFiltNorm && !strings.Contains(sc.CuentaSIAF, ctaFilt) {
+						continue
+					}
+				}
+
+				saldosCUTAplicables = append(saldosCUTAplicables, sc)
+				sumaSaldosCUTAplicables = math.Round((sumaSaldosCUTAplicables+montoEf)*100) / 100
+				excluirSBClauses = append(excluirSBClauses, "(rubro = ? AND UPPER(tipo_recurso) = ?)")
+				excluirSBArgs = append(excluirSBArgs, sc.Rubro, sc.TipoRecurso)
+			}
+		}
+	}
+
+	if len(excluirSBClauses) > 0 {
+		baseWhereClauses = append(baseWhereClauses, "NOT (es_saldo_balance = 1 AND ("+strings.Join(excluirSBClauses, " OR ")+"))")
+		baseArgs = append(baseArgs, excluirSBArgs...)
+	}
+
 	tieneSaldoInicial := false
 	saldoInicial := 0.0
 	saldoOperativoPrev := 0.0
@@ -381,6 +509,10 @@ func (r *Repository) ObtenerReporteLibroAuxiliar(ctx context.Context, f libroaux
 		var ingPrev, salPrev, sbPrev float64
 		if err := r.db.QueryRowContext(ctx, prevQuery, prevArgs...).Scan(&ingPrev, &salPrev, &sbPrev); err != nil {
 			return nil, fmt.Errorf("error calculando saldo inicial acumulado del mes anterior: %w", err)
+		}
+		if len(saldosCUTAplicables) > 0 {
+			ingPrev = math.Round((ingPrev+sumaSaldosCUTAplicables)*100) / 100
+			sbPrev = math.Round((sbPrev+sumaSaldosCUTAplicables)*100) / 100
 		}
 		saldoInicial = math.Round((ingPrev-salPrev)*100) / 100
 		saldoOperativoPrev = math.Round(((ingPrev-sbPrev)-salPrev)*100) / 100
@@ -472,6 +604,69 @@ func (r *Repository) ObtenerReporteLibroAuxiliar(ctx context.Context, f libroaux
 			EstRegistro:    "A",
 			EsSaldoInicial: true,
 		})
+	} else if len(saldosCUTAplicables) > 0 && (f.Mes == 0 || f.Mes == 1) {
+		// En Enero (Mes=1) o Todos los meses (Mes=0), anteponer las filas de apertura Oficial CUT / Manual
+		for _, sc := range saldosCUTAplicables {
+			montoEf, fuenteEf, okDef := sc.SaldoEfectivoSiDefinido()
+			if !okDef {
+				continue
+			}
+			rbTR := fmt.Sprintf("%s / %s", sc.Rubro, sc.TipoRecurso)
+			clasif := "SALDO CUT"
+			var det string
+			if fuenteEf == libroauxiliar.FuenteSaldoInicialOficialCUT {
+				det = fmt.Sprintf("[SALDO OFICIAL CUT - Cierre Dic %s]", sc.AnoProceso)
+				var meta []string
+				if sc.NombreTipoRecurso != "" {
+					meta = append(meta, sc.NombreTipoRecurso)
+				}
+				if sc.NombreArchivo != "" {
+					meta = append(meta, "Archivo: "+sc.NombreArchivo)
+				}
+				if sc.FechaGeneracion != "" {
+					fg := sc.FechaGeneracion
+					if sc.HoraGeneracion != "" {
+						fg += " " + sc.HoraGeneracion
+					}
+					meta = append(meta, "Generado: "+fg)
+				}
+				if len(meta) > 0 {
+					det += "\n" + strings.Join(meta, " | ")
+				}
+			} else {
+				clasif = "SALDO MANUAL"
+				det = fmt.Sprintf("[SALDO MANUAL - Apertura %s]", anoVisual)
+				var meta []string
+				if sc.NombreTipoRecurso != "" {
+					meta = append(meta, sc.NombreTipoRecurso)
+				}
+				if sc.ObservacionManual != "" {
+					meta = append(meta, "Obs: "+sc.ObservacionManual)
+				}
+				if len(meta) > 0 {
+					det += "\n" + strings.Join(meta, " | ")
+				}
+			}
+
+			filas = append(filas, &libroauxiliar.FilaLibroAuxiliar{
+				Fecha:              fmt.Sprintf("01/01/%s", anoVisual),
+				FechaISO:           fmt.Sprintf("%s-01-01", anoVisual),
+				Expediente:         "-",
+				CuentaSIAF:         sc.CuentaSIAF,
+				Rubro:              sc.Rubro,
+				TipoRecurso:        sc.TipoRecurso,
+				RubroTR:            rbTR,
+				Clasificador:       clasif,
+				TipoGiro:           "SI",
+				Detalle:            det,
+				TipoMovimiento:     "I",
+				Ingreso:            montoEf,
+				Salida:             0.00,
+				EstRegistro:        "A",
+				EsSaldoBalance:     true,
+				FuenteSaldoInicial: fuenteEf,
+			})
+		}
 	}
 
 	resolverFechasMovimiento := func(m *libroauxiliar.MovimientoSIAF) (fechaMostrada, fechaISO, fechaSIAFOrig string) {
@@ -558,6 +753,12 @@ func (r *Repository) ObtenerReporteLibroAuxiliar(ctx context.Context, f libroaux
 						EsEstadoDistintoA:  m.EsEstadoDistintoA(),
 						EsSaldoBalance:     m.EsSaldoBalance,
 						EsSinClasificador:  m.EsSinClasificador,
+						FuenteSaldoInicial: func() string {
+							if m.EsSaldoBalance {
+								return libroauxiliar.FuenteSaldoInicialFormatoB
+							}
+							return ""
+						}(),
 					},
 					clasifSet: make(map[string]bool),
 				}
@@ -618,6 +819,12 @@ func (r *Repository) ObtenerReporteLibroAuxiliar(ctx context.Context, f libroaux
 				EsEstadoDistintoA:  m.EsEstadoDistintoA(),
 				EsSaldoBalance:     m.EsSaldoBalance,
 				EsSinClasificador:  m.EsSinClasificador,
+				FuenteSaldoInicial: func() string {
+					if m.EsSaldoBalance {
+						return libroauxiliar.FuenteSaldoInicialFormatoB
+					}
+					return ""
+				}(),
 			}
 			if m.TipoMovimiento == "I" {
 				fila.Ingreso = math.Round(m.Monto*100) / 100
@@ -641,6 +848,7 @@ func (r *Repository) ObtenerReporteLibroAuxiliar(ctx context.Context, f libroaux
 	}
 
 	saldoAcum := saldoInicial
+	fuentesSBSet := make(map[string]bool)
 	for i, fl := range filas {
 		fl.NumeroOrden = i + 1
 		if fl.EsSaldoInicial {
@@ -657,6 +865,11 @@ func (r *Repository) ObtenerReporteLibroAuxiliar(ctx context.Context, f libroaux
 		if fl.EsSaldoBalance {
 			res.TotalIngresosSaldoBalance = math.Round((res.TotalIngresosSaldoBalance+fl.Ingreso)*100) / 100
 			res.CountSaldoBalance++
+			if fl.FuenteSaldoInicial != "" {
+				fuentesSBSet[fl.FuenteSaldoInicial] = true
+			} else {
+				fuentesSBSet[libroauxiliar.FuenteSaldoInicialFormatoB] = true
+			}
 		} else if fl.Ingreso != 0 {
 			res.TotalIngresosOperativos = math.Round((res.TotalIngresosOperativos+fl.Ingreso)*100) / 100
 		}
@@ -668,6 +881,18 @@ func (r *Repository) ObtenerReporteLibroAuxiliar(ctx context.Context, f libroaux
 			res.CountSinClasificador++
 		}
 	}
+
+	var fuentesOrden []string
+	if fuentesSBSet[libroauxiliar.FuenteSaldoInicialOficialCUT] {
+		fuentesOrden = append(fuentesOrden, "Saldo Oficial CUT")
+	}
+	if fuentesSBSet[libroauxiliar.FuenteSaldoInicialManual] {
+		fuentesOrden = append(fuentesOrden, "Saldo Manual")
+	}
+	if fuentesSBSet[libroauxiliar.FuenteSaldoInicialFormatoB] {
+		fuentesOrden = append(fuentesOrden, "Formato B 1.9")
+	}
+	res.FuenteSaldoInicialDesc = strings.Join(fuentesOrden, " + ")
 
 	res.SaldoFinal = saldoAcum
 	res.SaldoOperativo = math.Round((saldoOperativoPrev+res.TotalIngresosOperativos-res.TotalSalidas)*100) / 100

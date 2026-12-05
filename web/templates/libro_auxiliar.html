@@ -220,6 +220,13 @@
                                 style="padding: 0.45rem 1rem; border-radius: 999px; font-size: 0.8rem; font-weight: 700; cursor: pointer; margin: 0; border: 1px solid #0f172a; {{if eq .SubTabAuditoria "flujo"}}background: #0f172a; color: #ffffff;{{else}}background: #ffffff; color: #0f172a;{{end}}">
                             4. Flujo Integrado BN ↔ YG ↔ CUT (RB 08 y 09)
                         </button>
+
+                        <button type="button"
+                                id="btn-subtab-saldos"
+                                onclick="cambiarSubTabAuditoria('saldos')"
+                                style="padding: 0.45rem 1rem; border-radius: 999px; font-size: 0.8rem; font-weight: 700; cursor: pointer; margin: 0; border: 1px solid #0f172a; {{if eq .SubTabAuditoria "saldos"}}background: #0f172a; color: #ffffff;{{else}}background: #ffffff; color: #0f172a;{{end}}">
+                            5. Saldos Iniciales CUT (Oficial / Manual vs. Balance 1.9)
+                        </button>
                     </div>
 
                     <!-- ===================================================== -->
@@ -828,7 +835,7 @@
                               hx-get="/libro-auxiliar/auditoria/flujo-bn-cut/tabla"
                               hx-target="#contenedor-flujo-integrado-bn-cut"
                               hx-indicator="#indicador-carga-libro"
-                              hx-trigger="change from:select, submit, recargarAuditoriaEEE from:body, recargarAuditoriaTechos from:body">
+                              hx-trigger="change from:select, submit, recargarAuditoriaEEE from:body, recargarAuditoriaTechos from:body, recargarAuditoriaSaldos from:body">
 
                             <div class="content-card" style="margin-bottom: 1.25rem; border-left: 4px solid #0f172a;">
                                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.75rem; flex-wrap: wrap; gap: 0.75rem;">
@@ -893,6 +900,237 @@
                         <div id="contenedor-flujo-integrado-bn-cut">
                             {{if .FlujoIntegradoBNCUT}}
                                 {{template "libro_auxiliar_flujo_integrado_contenido.html" .FlujoIntegradoBNCUT}}
+                            {{end}}
+                        </div>
+                    </div>
+
+                    <!-- ===================================================== -->
+                    <!-- SUB-PESTAÑA 2.5: SALDOS INICIALES CUT vs. BALANCE 1.9 -->
+                    <!-- ===================================================== -->
+                    <div id="subseccion-auditoria-saldos" style="{{if ne .SubTabAuditoria "saldos"}}display: none;{{end}}">
+                        <!-- Bloque A: Carga Multi-Archivo de Reportes de Saldos CUT (.xls / .xlsx) -->
+                        <div class="content-card" style="margin-bottom: 1.25rem; border-left: 4px solid #0284c7;">
+                            <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
+                                <div style="flex: 1; min-width: 280px;">
+                                    <h3 style="margin: 0 0 0.25rem 0; font-size: 1rem; font-weight: 700; color: #0f172a;">
+                                        📥 Carga de Reportes de Saldos Oficiales CUT (.xls / .xlsx)
+                                    </h3>
+                                    <p style="margin: 0; font-size: 0.8rem; color: #475569; line-height: 1.4;">
+                                        Selecciona <strong>uno o múltiples archivos a la vez</strong> del <em>REPORTE DE SALDOS</em> CUT correspondientes a <strong>Diciembre del año anterior</strong> (celdas <code>D13</code> y <code>F13</code>). El sistema identifica automáticamente el <strong>Rubro (E7)</strong>, <strong>Tipo de Recurso (E9)</strong>, <strong>Saldo Oficial (Q10)</strong> y los aplica como saldo de apertura del ejercicio siguiente con precedencia <code>Oficial CUT &gt; Manual &gt; Formato B 1.9</code>.
+                                    </p>
+                                </div>
+
+                                <form id="form-upload-saldos-cut"
+                                      hx-post="/libro-auxiliar/auditoria/saldos-cut/upload"
+                                      hx-target="#status-upload-saldos-cut"
+                                      hx-encoding="multipart/form-data"
+                                      hx-indicator="#loading-upload-saldos-cut"
+                                      style="margin: 0; display: flex; gap: 0.75rem; align-items: flex-end; flex-wrap: wrap;">
+
+                                    <div>
+                                        <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Rubro (Opcional):</label>
+                                        <select name="rubroManualSaldos" style="font-size: 0.8rem; margin: 0; padding: 0.35rem 0.6rem; min-width: 175px;">
+                                            <option value="">Auto-detectar (Celda E7)</option>
+                                            {{range .Rubros}}
+                                                <option value="{{.}}">Forzar Rubro {{.}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">TR (Opcional):</label>
+                                        <select name="trManualSaldos" style="font-size: 0.8rem; margin: 0; padding: 0.35rem 0.6rem; min-width: 165px;">
+                                            <option value="">Auto-detectar (Celda E9)</option>
+                                            {{range .TiposRecurso}}
+                                                <option value="{{.}}">Forzar TR {{.}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <input type="file"
+                                               id="input-files-saldos-cut"
+                                               name="archivo"
+                                               accept=".xls,.xlsx"
+                                               multiple
+                                               style="display: none;"
+                                               onchange="this.form.requestSubmit();">
+                                        <button type="button"
+                                                onclick="document.getElementById('input-files-saldos-cut').click();"
+                                                class="btn-export-excel"
+                                                style="padding: 0.5rem 1rem; font-size: 0.82rem; background: #0284c7; border-color: #0284c7; color: #ffffff; cursor: pointer; margin: 0;">
+                                            📂 Seleccionar Archivo(s) Saldos CUT (.xls / .xlsx)
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+
+                            <div id="loading-upload-saldos-cut" class="htmx-indicator" style="margin-top: 0.6rem; color: #0284c7; font-size: 0.82rem; font-weight: 700;">
+                                ⏳ Procesando archivos de Saldos Oficiales CUT y validando cierre de Diciembre...
+                            </div>
+                            <div id="status-upload-saldos-cut" style="margin-top: 0.75rem;"></div>
+                        </div>
+
+                        <!-- Bloque B: Ingreso / Edición de Saldo Manual (fallback cuando no existe Oficial CUT) -->
+                        <div class="content-card" id="card-saldo-manual-cut" style="margin-bottom: 1.25rem; border-left: 4px solid #d97706;">
+                            <div style="margin-bottom: 0.75rem;">
+                                <h3 style="margin: 0 0 0.2rem 0; font-size: 0.96rem; font-weight: 700; color: #0f172a;">
+                                    ✏️ Registrar o Editar Saldo Inicial Manual (Respaldo sin Oficial CUT)
+                                </h3>
+                                <small style="color: #475569; font-size: 0.78rem;">
+                                    Se aplica en el Libro Auxiliar y en el Flujo Integrado únicamente cuando el Rubro / TR no cuenta con un Saldo Oficial CUT importado. El valor <strong>0.00</strong> también cuenta como definido.
+                                </small>
+                            </div>
+
+                            <form id="form-saldo-manual-cut"
+                                  hx-post="/libro-auxiliar/auditoria/saldos-cut/manual"
+                                  hx-target="#status-saldo-manual-cut"
+                                  style="margin: 0;">
+                                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; align-items: end;">
+                                    <div>
+                                        <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Año Fiscal:</label>
+                                        <input type="text" name="anoManual" id="manual-saldo-ano" value="{{.AnoSeleccionado}}" required placeholder="Ej. 2026" style="font-size: 0.83rem; margin: 0;">
+                                    </div>
+                                    <div>
+                                        <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Rubro (RB):</label>
+                                        <input type="text" name="rubroManual" id="manual-saldo-rubro" list="datalist-rubros-saldos" required placeholder="Ej. 07, 08, 09, 18" style="font-size: 0.83rem; margin: 0;">
+                                        <datalist id="datalist-rubros-saldos">
+                                            {{range .Rubros}}<option value="{{.}}">{{end}}
+                                        </datalist>
+                                    </div>
+                                    <div>
+                                        <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Tipo Recurso (TR):</label>
+                                        <input type="text" name="trManual" id="manual-saldo-tr" list="datalist-tr-saldos" required placeholder="Ej. A, 7, H, K" style="font-size: 0.83rem; margin: 0;">
+                                        <datalist id="datalist-tr-saldos">
+                                            {{range .TiposRecurso}}<option value="{{.}}">{{end}}
+                                        </datalist>
+                                    </div>
+                                    <div>
+                                        <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Monto Manual (S/.):</label>
+                                        <input type="text" name="montoManual" id="manual-saldo-monto" required placeholder="Ej. 0.00 o 150000.00" style="font-size: 0.83rem; margin: 0;">
+                                    </div>
+                                    <div style="grid-column: span 2;">
+                                        <label style="font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 0.2rem;">Observación (Opcional):</label>
+                                        <input type="text" name="observacionManual" id="manual-saldo-obs" placeholder="Ej. Saldo estimado según cierre preliminar" style="font-size: 0.83rem; margin: 0;">
+                                    </div>
+                                    <div style="display: flex; gap: 0.45rem;">
+                                        <button type="submit" style="padding: 0.48rem 0.9rem; font-size: 0.8rem; font-weight: 700; background: #d97706; border-color: #d97706; color: #ffffff; cursor: pointer; margin: 0; white-space: nowrap;">
+                                            💾 Guardar Manual
+                                        </button>
+                                        <button type="button" onclick="limpiarFormularioSaldoManual()" style="padding: 0.48rem 0.7rem; font-size: 0.8rem; background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155; cursor: pointer; margin: 0;">
+                                            Limpiar
+                                        </button>
+                                    </div>
+                                </div>
+                            </form>
+                            <div id="status-saldo-manual-cut" style="margin-top: 0.65rem;"></div>
+                        </div>
+
+                        <!-- Bloque C: Filtros en Vivo y Exportación Excel / PDF -->
+                        <form id="form-auditoria-saldos-cut"
+                              method="GET"
+                              hx-get="/libro-auxiliar/auditoria/saldos-cut/tabla"
+                              hx-target="#contenedor-auditoria-saldos"
+                              hx-indicator="#indicador-carga-libro"
+                              hx-trigger="change from:select, submit, recargarAuditoriaSaldos from:body">
+
+                            <div class="content-card" style="margin-bottom: 1.25rem;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.75rem; flex-wrap: wrap; gap: 0.75rem;">
+                                    <h3 style="margin: 0; font-size: 1.02rem; font-weight: 700; color: #0f172a;">
+                                        🔍 Filtros — Saldos Iniciales CUT vs. Saldo de Balance 1.9 (Formato B)
+                                    </h3>
+
+                                    <div style="display: flex; gap: 0.65rem; align-items: center; flex-wrap: wrap;">
+                                        <button type="button"
+                                                onclick="restablecerFiltrosAuditoriaSaldosCUT()"
+                                                style="background: none; border: none; color: #64748b; font-size: 0.8rem; cursor: pointer; text-decoration: underline; margin-right: 0.5rem;">
+                                            Restablecer filtros
+                                        </button>
+
+                                        <button type="button"
+                                                onclick="exportarAuditoriaSaldosCUT('/libro-auxiliar/auditoria/saldos-cut/exportar/excel', false)"
+                                                class="btn-export-excel"
+                                                style="padding: 0.45rem 0.9rem; font-size: 0.82rem;">
+                                            <span>📗</span>
+                                            <span>Exportar Excel (.xlsx)</span>
+                                        </button>
+
+                                        <button type="button"
+                                                onclick="exportarAuditoriaSaldosCUT('/libro-auxiliar/auditoria/saldos-cut/exportar/pdf', true)"
+                                                class="btn-export-pdf"
+                                                style="padding: 0.45rem 0.9rem; font-size: 0.82rem;">
+                                            <span>📕</span>
+                                            <span>Exportar PDF (.pdf)</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.9rem;">
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Año Fiscal Analizado:</label>
+                                        <select name="anoSaldos" id="saldos-filtro-ano" style="font-size: 0.84rem; margin: 0;">
+                                            {{range .Anos}}
+                                                <option value="{{.}}" {{if eq . $.AnoSeleccionado}}selected{{end}}>Año {{.}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Rubro (RB):</label>
+                                        <select name="rubroSaldos" id="saldos-filtro-rubro" style="font-size: 0.84rem; margin: 0;">
+                                            <option value="">-- Todos los Rubros --</option>
+                                            {{range .Rubros}}
+                                                <option value="{{.}}">Rubro {{.}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Tipo de Recurso (TR):</label>
+                                        <select name="tipoRecursoSaldos" id="saldos-filtro-tr" style="font-size: 0.84rem; margin: 0;">
+                                            <option value="">-- Todos los TR --</option>
+                                            {{range .TiposRecurso}}
+                                                <option value="{{.}}">TR {{.}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Cuenta SIAF:</label>
+                                        <select name="cuentaSiafSaldos" id="saldos-filtro-cuenta" style="font-size: 0.84rem; margin: 0;">
+                                            <option value="">-- Todas las Cuentas --</option>
+                                            {{range .CuentasSIAF}}
+                                                <option value="{{.}}">{{.}}</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #059669; margin-bottom: 0.25rem;">Alcance Formato B:</label>
+                                        <select name="alcanceSiafSaldos" id="saldos-filtro-alcance" style="font-size: 0.84rem; font-weight: 600; margin: 0;">
+                                            <option value="AX" {{if ne $.FiltroAuditoriaSaldos.AlcanceSIAF "TODOS"}}selected{{end}}>✔ Solo Aprobados (A y X)</option>
+                                            <option value="TODOS" {{if eq $.FiltroAuditoriaSaldos.AlcanceSIAF "TODOS"}}selected{{end}}>Incluir en trámite (A, X, V, F, B)</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 0.25rem;">Estado / Fuente:</label>
+                                        <select name="estadoAuditoriaSaldos" id="saldos-filtro-estado" style="font-size: 0.84rem; margin: 0;">
+                                            <option value="">-- Todos --</option>
+                                            <option value="COINCIDENTE">✔ Solo Coincidentes</option>
+                                            <option value="DISCREPANCIAS">⚠ Con Diferencia / Sin 1.9</option>
+                                            <option value="OFICIAL_CUT">Solo Fuente Oficial CUT</option>
+                                            <option value="MANUAL">Solo Fuente Manual</option>
+                                            <option value="SIN_OFICIAL">Sin Oficial CUT (Manual / Fmt. B)</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </form>
+
+                        <div id="contenedor-auditoria-saldos">
+                            {{if .AuditoriaSaldos}}
+                                {{template "libro_auxiliar_auditoria_saldos_contenido.html" .AuditoriaSaldos}}
                             {{end}}
                         </div>
                     </div>
@@ -997,16 +1235,19 @@
             const secGirados = document.getElementById('subseccion-auditoria-girados');
             const secEEE = document.getElementById('subseccion-auditoria-eee');
             const secFlujo = document.getElementById('subseccion-auditoria-flujo');
+            const secSaldos = document.getElementById('subseccion-auditoria-saldos');
             const btnTechos = document.getElementById('btn-subtab-techos');
             const btnGirados = document.getElementById('btn-subtab-girados');
             const btnEEE = document.getElementById('btn-subtab-eee');
             const btnFlujo = document.getElementById('btn-subtab-flujo');
+            const btnSaldos = document.getElementById('btn-subtab-saldos');
 
             const mapa = [
                 { key: 'techos', sec: secTechos, btn: btnTechos },
                 { key: 'girados', sec: secGirados, btn: btnGirados },
                 { key: 'eee', sec: secEEE, btn: btnEEE },
-                { key: 'flujo', sec: secFlujo, btn: btnFlujo }
+                { key: 'flujo', sec: secFlujo, btn: btnFlujo },
+                { key: 'saldos', sec: secSaldos, btn: btnSaldos }
             ];
             mapa.forEach(function (item) {
                 const activo = (item.key === subtab);
@@ -1017,6 +1258,69 @@
                 }
             });
         }
+
+        function exportarAuditoriaSaldosCUT(baseUrl, enNuevaPestana) {
+            const form = document.getElementById('form-auditoria-saldos-cut');
+            if (!form) return;
+            const params = new URLSearchParams(new FormData(form));
+            const url = baseUrl + '?' + params.toString();
+            if (enNuevaPestana) {
+                window.open(url, '_blank');
+            } else {
+                window.location.href = url;
+            }
+        }
+
+        function restablecerFiltrosAuditoriaSaldosCUT() {
+            const selRubro = document.getElementById('saldos-filtro-rubro');
+            const selTR = document.getElementById('saldos-filtro-tr');
+            const selCta = document.getElementById('saldos-filtro-cuenta');
+            const selAlc = document.getElementById('saldos-filtro-alcance');
+            const selEst = document.getElementById('saldos-filtro-estado');
+            if (selRubro) selRubro.value = '';
+            if (selTR) selTR.value = '';
+            if (selCta) selCta.value = '';
+            if (selAlc) selAlc.value = 'AX';
+            if (selEst) selEst.value = '';
+            htmx.trigger('#form-auditoria-saldos-cut', 'submit');
+        }
+
+        function cargarFormularioSaldoManual(ano, rubro, tr, monto, obs) {
+            const inpAno = document.getElementById('manual-saldo-ano');
+            const inpRB = document.getElementById('manual-saldo-rubro');
+            const inpTR = document.getElementById('manual-saldo-tr');
+            const inpMonto = document.getElementById('manual-saldo-monto');
+            const inpObs = document.getElementById('manual-saldo-obs');
+            if (inpAno) inpAno.value = ano || '';
+            if (inpRB) inpRB.value = rubro || '';
+            if (inpTR) inpTR.value = tr || '';
+            if (inpMonto) inpMonto.value = monto || '0.00';
+            if (inpObs) inpObs.value = obs || '';
+            const card = document.getElementById('card-saldo-manual-cut');
+            if (card) {
+                card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            if (inpMonto) inpMonto.focus();
+        }
+
+        function limpiarFormularioSaldoManual() {
+            const inpRB = document.getElementById('manual-saldo-rubro');
+            const inpTR = document.getElementById('manual-saldo-tr');
+            const inpMonto = document.getElementById('manual-saldo-monto');
+            const inpObs = document.getElementById('manual-saldo-obs');
+            if (inpRB) inpRB.value = '';
+            if (inpTR) inpTR.value = '';
+            if (inpMonto) inpMonto.value = '';
+            if (inpObs) inpObs.value = '';
+        }
+
+        // Mantener sincronizada la pestaña 1 del Libro Auxiliar cuando se actualizan Saldos Iniciales CUT
+        document.body.addEventListener('recargarAuditoriaSaldos', function () {
+            const formLibro = document.getElementById('form-modulo-libro-auxiliar');
+            if (formLibro) {
+                htmx.trigger('#form-modulo-libro-auxiliar', 'submit');
+            }
+        });
 
         function exportarFlujoIntegradoBNCUT(baseUrl, enNuevaPestana) {
             const form = document.getElementById('form-flujo-integrado-bn-cut');

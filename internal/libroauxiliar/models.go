@@ -73,6 +73,7 @@ type FilaLibroAuxiliar struct {
 	EsEstadoDistintoA  bool    `json:"esEstadoDistintoA"`
 	EsSaldoBalance     bool    `json:"esSaldoBalance"`
 	EsSinClasificador  bool    `json:"esSinClasificador"`
+	FuenteSaldoInicial string  `json:"fuenteSaldoInicial"` // "", "OFICIAL_CUT", "MANUAL", "FORMATO_B"
 }
 
 // DebeResaltarNegrita indica si la fila debe mostrarse en negrita (Saldo Inicial, Saldo de Balance 1.9 o Est Registro != 'A')
@@ -143,6 +144,7 @@ type ReporteLibroAuxiliarData struct {
 	CountSaldoBalance         int                  `json:"countSaldoBalance"`
 	CountEstadoDistintoA      int                  `json:"countEstadoDistintoA"`
 	CountSinClasificador      int                  `json:"countSinClasificador"`
+	FuenteSaldoInicialDesc    string               `json:"fuenteSaldoInicialDesc"` // Resumen de fuentes aplicadas en apertura (ej. "Saldo Oficial CUT", "Saldo Manual", "Formato B")
 }
 
 // LimpiarCodigoSIAF elimina sufijos decimales ".0" o notación científica provenientes de celdas numéricas de Excel
@@ -810,8 +812,12 @@ type RubroFlujoIntegradoBNCUT struct {
 	TieneTechosCUT              bool                          `json:"tieneTechosCUT"`
 	// Saldos de Balance al Inicio del Ejercicio (01/01/<Año>)
 	SaldoInicialEEEBN           float64                       `json:"saldoInicialEEEBN"`
-	SaldoBalanceBN              float64                       `json:"saldoBalanceBN"`  // Clasif 1.9 TR 0 (ej. 24,071.04 en RB 08; 23,241.49 en RB 09)
-	SaldoBalanceCUT             float64                       `json:"saldoBalanceCUT"` // Clasif 1.9 TR 7 (ej. 36,278.55 en RB 09)
+	SaldoBalanceBN              float64                       `json:"saldoBalanceBN"`       // Clasif 1.9 TR 0 (ej. 24,071.04 en RB 08; 23,241.49 en RB 09)
+	SaldoBalanceCUT             float64                       `json:"saldoBalanceCUT"`      // Saldo efectivo aplicado en apertura CUT (Oficial CUT > Manual > Formato B)
+	SaldoBalanceCUTFmtB         float64                       `json:"saldoBalanceCUTFmtB"`  // Clasif 1.9 TR 7 original del Formato B
+	DifSaldoAperturaCUT         float64                       `json:"difSaldoAperturaCUT"`  // SaldoBalanceCUT - SaldoBalanceCUTFmtB
+	FuenteSaldoCUT              string                        `json:"fuenteSaldoCUT"`       // "OFICIAL_CUT", "MANUAL", "FORMATO_B"
+	EtiquetaFuenteSaldoCUT      string                        `json:"etiquetaFuenteSaldoCUT"`
 	SaldoBalanceTotal           float64                       `json:"saldoBalanceTotal"`
 	// Totales Anuales Acumulados
 	TotalRefAbonosEEEBN         float64                       `json:"totalRefAbonosEEEBN"`
@@ -839,6 +845,176 @@ type ReporteFlujoIntegradoBNCUTData struct {
 	AnoEje string                       `json:"anoEje"`
 	Filtro FiltroFlujoIntegradoBNCUT    `json:"filtro"`
 	Rubros []*RubroFlujoIntegradoBNCUT  `json:"rubros"`
+}
+
+// =========================================================================
+// MODELOS DE SALDOS INICIALES CUT (REPORTE DE SALDOS vs. SALDO DE BALANCE 1.9)
+// =========================================================================
+
+// Constantes de fuente de saldo inicial (precedencia en cascada excluyente)
+const (
+	FuenteSaldoInicialOficialCUT = "OFICIAL_CUT"
+	FuenteSaldoInicialManual     = "MANUAL"
+	FuenteSaldoInicialFormatoB   = "FORMATO_B"
+)
+
+// Constantes de estado de conciliación para Saldos Iniciales CUT
+const (
+	EstadoSaldoCUTCoincidente    = "COINCIDENTE"
+	EstadoSaldoCUTDiferencia     = "DIFERENCIA"
+	EstadoSaldoCUTSoloOficial    = "SOLO_OFICIAL"
+	EstadoSaldoCUTSoloManual     = "SOLO_MANUAL"
+	EstadoSaldoCUTSoloFormatoB   = "SOLO_FORMATO_B"
+)
+
+// EtiquetaFuenteSaldoInicial retorna la descripción legible de la fuente de saldo inicial
+func EtiquetaFuenteSaldoInicial(fuente string) string {
+	switch fuente {
+	case FuenteSaldoInicialOficialCUT:
+		return "Saldo Oficial CUT"
+	case FuenteSaldoInicialManual:
+		return "Saldo Manual"
+	default:
+		return "Saldo de Balance (Formato B)"
+	}
+}
+
+// ResultadoParseoSaldoCUT agrupa la información extraída de un archivo Excel "REPORTE DE SALDOS" de la CUT MEF
+type ResultadoParseoSaldoCUT struct {
+	NombreArchivo     string  `json:"nombreArchivo"`
+	TituloReporte     string  `json:"tituloReporte"`     // Celda G1: "REPORTE DE SALDOS"
+	FechaGeneracion   string  `json:"fechaGeneracion"`   // Celda R2: dd/mm/aaaa
+	HoraGeneracion    string  `json:"horaGeneracion"`    // Celda R4: HH:MM:SS
+	Entidad           string  `json:"entidad"`           // Celda E5
+	NombreRubro       string  `json:"nombreRubro"`       // Celda E7
+	NombreTipoRecurso string  `json:"nombreTipoRecurso"` // Celda E9 (ej. "SUB CUENTA - FONCOMUN")
+	SaldoOficial      float64 `json:"saldoOficial"`      // Celda Q10 (ej. 3,804,373.02)
+	AnoProceso        string  `json:"anoProceso"`        // Celda D13 (ej. "2025")
+	MesProceso        int     `json:"mesProceso"`        // Celda F13 (siempre 12 = Diciembre)
+	AnoEjeAnalisis    string  `json:"anoEjeAnalisis"`    // AnoProceso + 1 (ej. "2026")
+	Rubro             string  `json:"rubro"`             // Código SIAF resuelto (ej. "07")
+	TipoRecurso       string  `json:"tipoRecurso"`       // Código TR SIAF resuelto (ej. "A")
+	CuentaSIAF        string  `json:"cuentaSiaf"`        // Cuenta SIAF asociada de Formatos A/B
+}
+
+// SaldoInicialCUT representa un registro persistido en cut_saldos_iniciales por (ano_eje, rubro, tipo_recurso)
+type SaldoInicialCUT struct {
+	ID                       int64   `json:"id"`
+	AnoEje                   string  `json:"anoEje"`
+	Rubro                    string  `json:"rubro"`
+	NombreRubro              string  `json:"nombreRubro"`
+	TipoRecurso              string  `json:"tipoRecurso"`
+	NombreTipoRecurso        string  `json:"nombreTipoRecurso"`
+	CuentaSIAF               string  `json:"cuentaSiaf"`
+	TieneSaldoOficial        bool    `json:"tieneSaldoOficial"`
+	SaldoOficial             float64 `json:"saldoOficial"`
+	AnoProceso               string  `json:"anoProceso"`
+	MesProceso               int     `json:"mesProceso"`
+	Entidad                  string  `json:"entidad"`
+	FechaGeneracion          string  `json:"fechaGeneracion"`
+	HoraGeneracion           string  `json:"horaGeneracion"`
+	NombreArchivo            string  `json:"nombreArchivo"`
+	FechaCarga               string  `json:"fechaCarga"`
+	TieneSaldoManual         bool    `json:"tieneSaldoManual"`
+	SaldoManual              float64 `json:"saldoManual"`
+	ObservacionManual        string  `json:"observacionManual"`
+	FechaActualizacionManual string  `json:"fechaActualizacionManual"`
+}
+
+// FuenteActiva retorna la fuente aplicable según la cascada excluyente: OFICIAL_CUT > MANUAL > FORMATO_B
+func (s *SaldoInicialCUT) FuenteActiva() string {
+	if s == nil {
+		return FuenteSaldoInicialFormatoB
+	}
+	if s.TieneSaldoOficial {
+		return FuenteSaldoInicialOficialCUT
+	}
+	if s.TieneSaldoManual {
+		return FuenteSaldoInicialManual
+	}
+	return FuenteSaldoInicialFormatoB
+}
+
+// SaldoEfectivoSiDefinido retorna (monto, fuente, true) si existe saldo oficial o manual definido (incluso 0.00)
+func (s *SaldoInicialCUT) SaldoEfectivoSiDefinido() (float64, string, bool) {
+	if s == nil {
+		return 0, FuenteSaldoInicialFormatoB, false
+	}
+	if s.TieneSaldoOficial {
+		return s.SaldoOficial, FuenteSaldoInicialOficialCUT, true
+	}
+	if s.TieneSaldoManual {
+		return s.SaldoManual, FuenteSaldoInicialManual, true
+	}
+	return 0, FuenteSaldoInicialFormatoB, false
+}
+
+// FiltroAuditoriaSaldosCUT define los filtros de la sub-pestaña Saldos Iniciales CUT vs. Saldo de Balance Formato B
+type FiltroAuditoriaSaldosCUT struct {
+	AnoEje          string `json:"anoEje"`
+	Rubro           string `json:"rubro"`
+	TipoRecurso     string `json:"tipoRecurso"`
+	CuentaSIAF      string `json:"cuentaSiaf"`
+	EstadoAuditoria string `json:"estadoAuditoria"` // "", "COINCIDENTE", "DISCREPANCIAS", "SIN_OFICIAL"
+	AlcanceSIAF     string `json:"alcanceSiaf"`     // "AX" (default) o "TODOS"
+}
+
+// ItemAuditoriaSaldoCUT representa una fila comparativa por (AnoEje, Rubro, TipoRecurso) entre CUT Oficial/Manual y Formato B (1.9)
+type ItemAuditoriaSaldoCUT struct {
+	NumeroOrden       int     `json:"numeroOrden"`
+	AnoEje            string  `json:"anoEje"`
+	Rubro             string  `json:"rubro"`
+	NombreRubro       string  `json:"nombreRubro"`
+	TipoRecurso       string  `json:"tipoRecurso"`
+	NombreTipoRecurso string  `json:"nombreTipoRecurso"`
+	RubroTR           string  `json:"rubroTR"`
+	CuentaSIAF        string  `json:"cuentaSiaf"`
+	// Datos Oficial CUT
+	TieneSaldoOficial bool    `json:"tieneSaldoOficial"`
+	SaldoOficial      float64 `json:"saldoOficial"`
+	AnoProceso        string  `json:"anoProceso"`
+	MesProceso        int     `json:"mesProceso"`
+	FechaGeneracion   string  `json:"fechaGeneracion"`
+	HoraGeneracion    string  `json:"horaGeneracion"`
+	NombreArchivo     string  `json:"nombreArchivo"`
+	Entidad           string  `json:"entidad"`
+	// Datos Manual
+	TieneSaldoManual  bool    `json:"tieneSaldoManual"`
+	SaldoManual       float64 `json:"saldoManual"`
+	ObservacionManual string  `json:"observacionManual"`
+	// Datos Formato B (1.9)
+	TieneFormatoB     bool    `json:"tieneFormatoB"`
+	SaldoFormatoB     float64 `json:"saldoFormatoB"`
+	CountRegFormatoB  int     `json:"countRegFormatoB"`
+	// Precedencia aplicada y conciliación
+	FuenteActiva      string  `json:"fuenteActiva"` // OFICIAL_CUT, MANUAL, FORMATO_B
+	EtiquetaFuente    string  `json:"etiquetaFuente"`
+	SaldoAplicado     float64 `json:"saldoAplicado"`
+	Diferencia        float64 `json:"diferencia"` // SaldoAplicado - SaldoFormatoB
+	Estado            string  `json:"estado"`
+	EtiquetaEstado    string  `json:"etiquetaEstado"`
+	EsCoincidente     bool    `json:"esCoincidente"`
+	EsDiscrepancia    bool    `json:"esDiscrepancia"`
+	Observacion       string  `json:"observacion"`
+}
+
+// ReporteAuditoriaSaldosCUTData contiene los resultados, KPIs y tabla comparativa de Saldos Iniciales CUT
+type ReporteAuditoriaSaldosCUTData struct {
+	AnoEje              string                   `json:"anoEje"`
+	Filtro              FiltroAuditoriaSaldosCUT `json:"filtro"`
+	FiltroDesc          string                   `json:"filtroDesc"`
+	TotalRegistros      int                      `json:"totalRegistros"`
+	CountOficialCUT     int                      `json:"countOficialCUT"`
+	CountManual         int                      `json:"countManual"`
+	CountSoloFormatoB   int                      `json:"countSoloFormatoB"`
+	CountCoincidentes   int                      `json:"countCoincidentes"`
+	CountDiscrepancias  int                      `json:"countDiscrepancias"`
+	TotalSaldoOficial   float64                  `json:"totalSaldoOficial"`
+	TotalSaldoManual    float64                  `json:"totalSaldoManual"`
+	TotalSaldoFormatoB  float64                  `json:"totalSaldoFormatoB"`
+	TotalSaldoAplicado  float64                  `json:"totalSaldoAplicado"`
+	DiferenciaNeta      float64                  `json:"diferenciaNeta"` // TotalSaldoAplicado - TotalSaldoFormatoB
+	Items               []*ItemAuditoriaSaldoCUT `json:"items"`
 }
 
 

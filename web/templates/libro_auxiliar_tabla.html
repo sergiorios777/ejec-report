@@ -16,7 +16,7 @@
         <div class="amount" style="color: #0f172a; font-weight: 700;">S/. {{formatoMoneda .Reporte.TotalIngresos}}</div>
         {{if gt .Reporte.CountSaldoBalance 0}}
         <small style="color: #475569; font-size: 0.72rem; display: block; margin-top: 0.15rem;">
-            Incl. Saldo Balance 1.9: <strong>S/. {{formatoMoneda .Reporte.TotalIngresosSaldoBalance}}</strong> ({{.Reporte.CountSaldoBalance}} reg.)
+            Incl. Apertura{{if .Reporte.FuenteSaldoInicialDesc}} ({{.Reporte.FuenteSaldoInicialDesc}}){{else}} (Saldo Balance 1.9){{end}}: <strong>S/. {{formatoMoneda .Reporte.TotalIngresosSaldoBalance}}</strong> ({{.Reporte.CountSaldoBalance}} reg.)
         </small>
         {{end}}
     </div>

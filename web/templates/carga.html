@@ -323,6 +323,48 @@
                         </div>
                         <div id="status-eee-bn-carga" style="margin-top: 1rem;"></div>
                     </div>
+
+                    <!-- Tarjeta 9: Auditoría CUT - Saldos Iniciales CUT (Cierre Diciembre Año Anterior) -->
+                    <div class="upload-card">
+                        <div>
+                            <div class="upload-card-header">
+                                <div class="upload-card-title">
+                                    <h3>🏦 Saldos Iniciales CUT</h3>
+                                    <small>Reporte de Saldos CUT — Cierre Diciembre (.xls, .xlsx)</small>
+                                </div>
+                                <span class="badge badge-info">Auditoría Libro Auxiliar</span>
+                            </div>
+
+                            <div class="upload-info-line">
+                                <span>🕒 <strong>Última carga:</strong></span>
+                                <span>
+                                    {{if .Cargas.cut_saldos_iniciales}}
+                                        {{.Cargas.cut_saldos_iniciales.FechaCargaStr}} ({{.Cargas.cut_saldos_iniciales.NombreArchivo}})
+                                    {{else}}
+                                        <em>Sin carga registrada</em>
+                                    {{end}}
+                                </span>
+                            </div>
+
+                            <form id="form-upload-cut-saldos-carga" hx-post="/libro-auxiliar/auditoria/saldos-cut/upload" hx-target="#status-cut-saldos-carga" hx-encoding="multipart/form-data" hx-indicator="#loading-cut-saldos-carga">
+                                <div class="drop-zone" onclick="document.getElementById('input-cut-saldos-carga').click();">
+                                    <div class="drop-zone-icon">🏦</div>
+                                    <p style="margin-bottom: 0.25rem; font-weight: 600;">Haz clic o selecciona 1 o varios Reportes de Saldos CUT</p>
+                                    <small style="color: #64748b;">Formatos: .xls, .xlsx (solo Diciembre del año anterior; identifica Rubro, TR y Saldo Oficial en Q10)</small>
+                                    <input type="file" id="input-cut-saldos-carga" name="archivo" accept=".xls,.xlsx" multiple style="display:none;" onchange="this.form.requestSubmit();">
+                                </div>
+                            </form>
+                            <div id="loading-cut-saldos-carga" class="htmx-indicator" style="text-align: center; margin-top: 0.75rem; color: #0284c7;">
+                                <small>⏳ Procesando Reportes de Saldos CUT... por favor espera.</small>
+                            </div>
+                            <div style="margin-top: 0.65rem; text-align: right;">
+                                <a href="/libro-auxiliar?tab=auditoria&subtab=saldos" style="font-size: 0.78rem; font-weight: 700; color: #0284c7; text-decoration: none;">
+                                    Ver Saldos Oficiales CUT / Manuales vs. Formato B 1.9 →
+                                </a>
+                            </div>
+                        </div>
+                        <div id="status-cut-saldos-carga" style="margin-top: 1rem;"></div>
+                    </div>
                 </div>
             </main>
         </div>

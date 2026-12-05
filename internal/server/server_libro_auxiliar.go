@@ -246,7 +246,7 @@ func (s *Server) handleLibroAuxiliarIndex(w http.ResponseWriter, r *http.Request
 	}
 
 	subTabAuditoria := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("subtab")))
-	if subTabAuditoria != "girados" && subTabAuditoria != "eee" && subTabAuditoria != "flujo" {
+	if subTabAuditoria != "girados" && subTabAuditoria != "eee" && subTabAuditoria != "flujo" && subTabAuditoria != "saldos" {
 		subTabAuditoria = "techos"
 	}
 
@@ -270,12 +270,18 @@ func (s *Server) handleLibroAuxiliarIndex(w http.ResponseWriter, r *http.Request
 		filtroFlujoIntegrado.AnoEje = anoSeleccionado
 	}
 
+	filtroAuditoriaSaldos := parseFiltroAuditoriaSaldosCUT(r.URL.Query())
+	if filtroAuditoriaSaldos.AnoEje == "" {
+		filtroAuditoriaSaldos.AnoEje = anoSeleccionado
+	}
+
 	var anos, rubros, tiposRecurso, cuentas []string
 	var resultado *libroauxiliar.ResultadoPaginadoLibroAuxiliar
 	var auditoriaTechos *libroauxiliar.ReporteAuditoriaTechosData
 	var auditoriaGirados *libroauxiliar.ReporteAuditoriaGiradosData
 	var auditoriaEEE *libroauxiliar.ReporteAuditoriaEEEData
 	var flujoIntegrado *libroauxiliar.ReporteFlujoIntegradoBNCUTData
+	var auditoriaSaldos *libroauxiliar.ReporteAuditoriaSaldosCUTData
 
 	if s.repo != nil {
 		var err error
@@ -302,6 +308,10 @@ func (s *Server) handleLibroAuxiliarIndex(w http.ResponseWriter, r *http.Request
 		flujoIntegrado, err = s.repo.ObtenerFlujoIntegradoBNCUT(ctx, filtroFlujoIntegrado)
 		if err != nil {
 			log.Printf("[DB ERROR] Error obteniendo flujo integrado BN-YG-CUT: %v", err)
+		}
+		auditoriaSaldos, err = s.repo.AuditarSaldosInicialesCUT(ctx, filtroAuditoriaSaldos)
+		if err != nil {
+			log.Printf("[DB ERROR] Error ejecutando auditoría inicial de Saldos Iniciales CUT: %v", err)
 		}
 	}
 
@@ -339,6 +349,8 @@ func (s *Server) handleLibroAuxiliarIndex(w http.ResponseWriter, r *http.Request
 		"AuditoriaEEE":           auditoriaEEE,
 		"FiltroFlujoIntegrado":   filtroFlujoIntegrado,
 		"FlujoIntegradoBNCUT":    flujoIntegrado,
+		"FiltroAuditoriaSaldos":  filtroAuditoriaSaldos,
+		"AuditoriaSaldos":        auditoriaSaldos,
 	}
 
 	if err := s.tmpl.ExecuteTemplate(w, "libro_auxiliar.html", data); err != nil {

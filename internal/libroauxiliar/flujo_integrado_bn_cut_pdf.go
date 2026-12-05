@@ -94,8 +94,12 @@ func GenerarFlujoIntegradoBNCUTPDF(data *ReporteFlujoIntegradoBNCUTData) ([]byte
 		pdf.CellFormat(281, 5.5, tr(titulo), "", 1, "C", false, 0, "")
 
 		pdf.SetFont("Arial", "", 7.3)
-		sub := fmt.Sprintf("Año Fiscal: %s  |  Cuenta BN: %s (SIAF %s, TR=0)  ↔  Subcuenta CUT: 2013-999-999 + %s (TR=7)",
-			rf.AnoEje, rf.NumeroCuentaBN, rf.CuentaSIAFBN, rf.CuentaSIAFCUT)
+		fuenteCUTDesc := rf.EtiquetaFuenteSaldoCUT
+		if fuenteCUTDesc == "" {
+			fuenteCUTDesc = "Saldo de Balance (Formato B)"
+		}
+		sub := fmt.Sprintf("Año Fiscal: %s  |  Cuenta BN: %s (SIAF %s, TR=0)  ↔  Subcuenta CUT: 2013-999-999 + %s (TR=7)  |  Apertura CUT: %s",
+			rf.AnoEje, rf.NumeroCuentaBN, rf.CuentaSIAFBN, rf.CuentaSIAFCUT, fuenteCUTDesc)
 		pdf.CellFormat(281, 4.3, tr(sub), "", 1, "C", false, 0, "")
 
 		// Banda explicativa de la operación YG y Síntesis

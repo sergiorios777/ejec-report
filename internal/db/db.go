@@ -476,6 +476,32 @@ func (db *DB) migrar() error {
 	CREATE INDEX IF NOT EXISTS idx_eee_bn_cta_fecha ON eee_movimientos_bn(ano_eje, numero_cuenta_bn, fecha);
 	CREATE INDEX IF NOT EXISTS idx_eee_bn_rb_mes ON eee_movimientos_bn(ano_eje, rubro, mes);
 	CREATE INDEX IF NOT EXISTS idx_eee_bn_cheque ON eee_movimientos_bn(ano_eje, cheque_norm);
+
+	CREATE TABLE IF NOT EXISTS cut_saldos_iniciales (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		ano_eje TEXT NOT NULL,
+		rubro TEXT NOT NULL,
+		nombre_rubro TEXT NOT NULL DEFAULT '',
+		tipo_recurso TEXT NOT NULL,
+		nombre_tipo_recurso TEXT NOT NULL DEFAULT '',
+		cuenta_siaf TEXT NOT NULL DEFAULT '',
+		tiene_saldo_oficial INTEGER NOT NULL DEFAULT 0,
+		saldo_oficial REAL NOT NULL DEFAULT 0.0,
+		ano_proceso TEXT NOT NULL DEFAULT '',
+		mes_proceso INTEGER NOT NULL DEFAULT 0,
+		entidad TEXT NOT NULL DEFAULT '',
+		fecha_generacion TEXT NOT NULL DEFAULT '',
+		hora_generacion TEXT NOT NULL DEFAULT '',
+		nombre_archivo TEXT NOT NULL DEFAULT '',
+		fecha_carga DATETIME,
+		tiene_saldo_manual INTEGER NOT NULL DEFAULT 0,
+		saldo_manual REAL NOT NULL DEFAULT 0.0,
+		observacion_manual TEXT NOT NULL DEFAULT '',
+		fecha_actualizacion_manual DATETIME,
+		UNIQUE(ano_eje, rubro, tipo_recurso)
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_cut_saldos_ano_rb_tr ON cut_saldos_iniciales(ano_eje, rubro, tipo_recurso);
 	`
 	if _, err := db.Exec(schema); err != nil {
 		return err

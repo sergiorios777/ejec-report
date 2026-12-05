@@ -115,8 +115,12 @@ func ExportarFlujoIntegradoBNCUTExcel(data *ReporteFlujoIntegradoBNCUTData, w io
 		_ = f.SetCellStyle(sh, "A1", "P1", estiloTitulo)
 
 		_ = f.MergeCell(sh, "A2", "P2")
-		sub := fmt.Sprintf("Año Fiscal: %s | Cuenta BN: %s (SIAF %s, TR=0) ↔ Subcuenta CUT: %s + 2013-999-999 (TR=7) | Efecto Neto YG Consolidado = (+YG CUT) - (YG BN)",
-			rf.AnoEje, rf.NumeroCuentaBN, rf.CuentaSIAFBN, rf.CuentaSIAFCUT)
+		fuenteCUTDesc := rf.EtiquetaFuenteSaldoCUT
+		if fuenteCUTDesc == "" {
+			fuenteCUTDesc = "Saldo de Balance (Formato B)"
+		}
+		sub := fmt.Sprintf("Año Fiscal: %s | Cuenta BN: %s (SIAF %s, TR=0) ↔ Subcuenta CUT: %s + 2013-999-999 (TR=7) | Apertura CUT: %s",
+			rf.AnoEje, rf.NumeroCuentaBN, rf.CuentaSIAFBN, rf.CuentaSIAFCUT, fuenteCUTDesc)
 		_ = f.SetCellValue(sh, "A2", sub)
 		_ = f.SetCellStyle(sh, "A2", "P2", estiloSub)
 

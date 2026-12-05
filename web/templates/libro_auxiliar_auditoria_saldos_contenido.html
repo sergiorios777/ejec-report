@@ -1,0 +1,216 @@
+<!-- 1. Tarjetas KPI de Resumen — Saldos Iniciales CUT vs. Saldo de Balance 1.9 (Formato B) -->
+<div class="totals-filter-grid" style="margin-bottom: 1rem;">
+    <div class="total-box">
+        <div class="title">Total Saldo Aplicado (Apertura)</div>
+        <div class="amount" style="color: #0f172a; font-weight: 800;">S/. {{formatoMoneda .TotalSaldoAplicado}}</div>
+        <small style="color: #475569; font-size: 0.72rem;">
+            Oficial CUT: <strong>{{.CountOficialCUT}}</strong> | Manual: <strong>{{.CountManual}}</strong> | Fmt. B: <strong>{{.CountSoloFormatoB}}</strong>
+        </small>
+    </div>
+
+    <div class="total-box">
+        <div class="title">Total Saldos Oficiales CUT</div>
+        <div class="amount" style="color: #0369a1; font-weight: 800;">S/. {{formatoMoneda .TotalSaldoOficial}}</div>
+        <small style="color: #64748b; font-size: 0.72rem;">Cierre Diciembre del año anterior</small>
+    </div>
+
+    <div class="total-box">
+        <div class="title">Total Balance 1.9 (Formato B)</div>
+        <div class="amount" style="color: #0f172a; font-weight: 800;">S/. {{formatoMoneda .TotalSaldoFormatoB}}</div>
+        <small style="color: #64748b; font-size: 0.72rem;">Suma de registros 1.9 en SIAF</small>
+    </div>
+
+    <div class="total-box">
+        <div class="title">Diferencia Neta (Aplicado − Fmt. B)</div>
+        <div class="amount" style="color: {{if eq (formatoMoneda .DiferenciaNeta) "0.00"}}#166534{{else}}#991b1b{{end}}; font-weight: 800;">
+            S/. {{formatoMoneda .DiferenciaNeta}}
+        </div>
+        <small style="color: #475569; font-size: 0.72rem;">
+            {{if eq (formatoMoneda .DiferenciaNeta) "0.00"}}✔ Cuadre exacto de apertura{{else}}<strong>⚠ Existe diferencia frente a Formato B</strong>{{end}}
+        </small>
+    </div>
+
+    <div class="total-box">
+        <div class="title">Conciliación por Rubro / TR</div>
+        <div class="amount" style="color: #166534; font-weight: 800;">{{.CountCoincidentes}} exactas</div>
+        <small style="color: #475569; font-size: 0.72rem;">
+            Discrepancias: <strong style="color: #991b1b;">{{.CountDiscrepancias}}</strong> | Total: <strong>{{.TotalRegistros}}</strong>
+        </small>
+    </div>
+</div>
+
+<!-- 2. Tabla Comparativa de Saldos Iniciales CUT (Oficial / Manual) vs. Saldo de Balance 1.9 (Formato B) -->
+<div class="table-container">
+    <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1.25rem; background: #ffffff; border-bottom: 1px solid #cbd5e1; flex-wrap: wrap; gap: 0.5rem;">
+        <div>
+            <span style="font-weight: 700; color: #0f172a; font-size: 0.9rem;">
+                🏦 Matriz Comparativa: Saldos Iniciales CUT (Oficial / Manual) vs. Saldo de Balance 1.9 (Formato B)
+            </span>
+            <span style="color: #475569; font-size: 0.82rem; margin-left: 0.5rem;">
+                ({{len .Items}} rubro(s) / TR evaluados)
+            </span>
+        </div>
+        <div style="font-size: 0.76rem; color: #475569;">
+            <strong>Precedencia excluyente:</strong> <code>1° Oficial CUT</code> → <code>2° Manual</code> → <code>3° Formato B 1.9</code>
+        </div>
+    </div>
+
+    <div style="overflow-x: auto;">
+        <table style="font-size: 0.78rem; color: #000000;">
+            <thead>
+                <tr style="border-bottom: 2px solid #000000; background: #f8fafc;">
+                    <th class="text-center" style="color: #000000; font-weight: 800;">N°</th>
+                    <th class="text-center" style="color: #000000; font-weight: 800;">Año</th>
+                    <th style="color: #000000; font-weight: 800; min-width: 175px;">Rubro / Tipo Recurso</th>
+                    <th class="text-center" style="color: #000000; font-weight: 800;">Cuenta SIAF</th>
+                    <th class="text-right" style="color: #000000; font-weight: 800; background: #eff6ff;">Saldo Oficial CUT (S/.)</th>
+                    <th class="text-right" style="color: #000000; font-weight: 800; background: #fefce8;">Saldo Manual (S/.)</th>
+                    <th class="text-right" style="color: #000000; font-weight: 800;">Balance 1.9 Fmt. B (S/.)</th>
+                    <th class="text-center" style="color: #000000; font-weight: 800;">Fuente Activa</th>
+                    <th class="text-right" style="color: #000000; font-weight: 800; background: #f0fdf4;">Saldo Aplicado (S/.)</th>
+                    <th class="text-right" style="color: #000000; font-weight: 800;">Diferencia (S/.)</th>
+                    <th style="color: #000000; font-weight: 800; min-width: 210px;">Estado / Diagnóstico</th>
+                    <th class="text-center" style="color: #000000; font-weight: 800;">Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{range .Items}}
+                <tr style="{{if .EsDiscrepancia}}font-weight: 700;{{else}}font-weight: 400;{{end}} color: #000000;">
+                    <td class="text-center" style="font-weight: inherit;">{{.NumeroOrden}}</td>
+                    <td class="text-center" style="font-weight: 700;">{{.AnoEje}}</td>
+                    <td style="font-weight: inherit;">
+                        <div style="font-weight: 700; color: #0f172a;">RB {{.Rubro}} / TR {{.TipoRecurso}}</div>
+                        {{if or .NombreRubro .NombreTipoRecurso}}
+                        <div style="font-size: 0.69rem; color: #475569; font-weight: 400; line-height: 1.25;">
+                            {{.NombreRubro}}{{if .NombreTipoRecurso}} — {{.NombreTipoRecurso}}{{end}}
+                        </div>
+                        {{end}}
+                    </td>
+                    <td class="text-center" style="font-weight: 600; color: #0369a1; white-space: nowrap;">
+                        {{if .CuentaSIAF}}{{.CuentaSIAF}}{{else}}<span style="color: #94a3b8;">-</span>{{end}}
+                    </td>
+                    <td class="text-right" style="background: #f8fbff; white-space: nowrap;">
+                        {{if .TieneSaldoOficial}}
+                            <div style="font-weight: 700; color: #0369a1;">{{formatoMoneda .SaldoOficial}}</div>
+                            <div style="font-size: 0.66rem; color: #475569; font-weight: 400;" title="Archivo: {{.NombreArchivo}} | Entidad: {{.Entidad}}">
+                                Dic {{.AnoProceso}}{{if .FechaGeneracion}} · {{.FechaGeneracion}}{{end}}
+                            </div>
+                        {{else}}
+                            <span style="color: #94a3b8; font-weight: 400;">—</span>
+                        {{end}}
+                    </td>
+                    <td class="text-right" style="background: #fefdf5; white-space: nowrap;">
+                        {{if .TieneSaldoManual}}
+                            <div style="font-weight: 700; color: #92400e;">{{formatoMoneda .SaldoManual}}</div>
+                            {{if .ObservacionManual}}
+                            <div style="font-size: 0.66rem; color: #64748b; font-weight: 400; max-width: 140px; overflow: hidden; text-overflow: ellipsis;" title="{{.ObservacionManual}}">
+                                {{.ObservacionManual}}
+                            </div>
+                            {{end}}
+                        {{else}}
+                            <span style="color: #94a3b8; font-weight: 400;">—</span>
+                        {{end}}
+                    </td>
+                    <td class="text-right" style="white-space: nowrap;">
+                        {{if .TieneFormatoB}}
+                            <div>{{formatoMoneda .SaldoFormatoB}}</div>
+                            <div style="font-size: 0.66rem; color: #64748b; font-weight: 400;">({{.CountRegFormatoB}} reg.)</div>
+                        {{else}}
+                            <span style="color: #94a3b8; font-weight: 400;">0.00 (Sin 1.9)</span>
+                        {{end}}
+                    </td>
+                    <td class="text-center" style="white-space: nowrap;">
+                        {{if eq .FuenteActiva "OFICIAL_CUT"}}
+                            <span style="padding: 0.15rem 0.45rem; border-radius: 4px; background: #dbeafe; border: 1px solid #93c5fd; color: #1e40af; font-weight: 700; font-size: 0.7rem;">
+                                Oficial CUT
+                            </span>
+                        {{else if eq .FuenteActiva "MANUAL"}}
+                            <span style="padding: 0.15rem 0.45rem; border-radius: 4px; background: #fef3c7; border: 1px solid #fcd34d; color: #92400e; font-weight: 700; font-size: 0.7rem;">
+                                Manual
+                            </span>
+                        {{else}}
+                            <span style="padding: 0.15rem 0.45rem; border-radius: 4px; background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155; font-weight: 700; font-size: 0.7rem;">
+                                Formato B
+                            </span>
+                        {{end}}
+                    </td>
+                    <td class="text-right" style="background: #f6fef9; font-weight: 800; color: #0f172a; white-space: nowrap;">
+                        {{formatoMoneda .SaldoAplicado}}
+                    </td>
+                    <td class="text-right" style="white-space: nowrap; font-weight: 700; {{if eq (formatoMoneda .Diferencia) "0.00"}}color: #166534;{{else}}color: #991b1b;{{end}}">
+                        {{formatoMoneda .Diferencia}}
+                    </td>
+                    <td style="font-weight: inherit; line-height: 1.3;">
+                        <div style="margin-bottom: 0.15rem;">
+                            {{if .EsCoincidente}}
+                                <span style="padding: 0.1rem 0.4rem; border-radius: 4px; background: #f0fdf4; border: 1px solid #86efac; color: #166534; font-weight: 700; font-size: 0.69rem;">
+                                    ✔ {{.EtiquetaEstado}}
+                                </span>
+                            {{else if .EsDiscrepancia}}
+                                <span style="padding: 0.1rem 0.4rem; border-radius: 4px; background: #fef2f2; border: 1px solid #fca5a5; color: #991b1b; font-weight: 800; font-size: 0.69rem;">
+                                    ⚠ {{.EtiquetaEstado}}
+                                </span>
+                            {{else}}
+                                <span style="padding: 0.1rem 0.4rem; border-radius: 4px; background: #f8fafc; border: 1px solid #cbd5e1; color: #475569; font-weight: 700; font-size: 0.69rem;">
+                                    ℹ {{.EtiquetaEstado}}
+                                </span>
+                            {{end}}
+                        </div>
+                        <div style="font-size: 0.72rem; color: #334155; font-weight: 400;">{{.Observacion}}</div>
+                    </td>
+                    <td class="text-center" style="white-space: nowrap;">
+                        <button type="button"
+                                onclick="cargarFormularioSaldoManual('{{.AnoEje}}', '{{.Rubro}}', '{{.TipoRecurso}}', '{{if .TieneSaldoManual}}{{printf "%.2f" .SaldoManual}}{{else}}{{printf "%.2f" .SaldoFormatoB}}{{end}}', '{{.ObservacionManual}}')"
+                                title="Ingresar o editar monto manual para RB {{.Rubro}} / TR {{.TipoRecurso}}"
+                                style="background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; border-radius: 4px; padding: 0.18rem 0.42rem; font-size: 0.7rem; font-weight: 700; cursor: pointer; margin: 0 0.15rem;">
+                            ✏️ Manual
+                        </button>
+                        {{if .TieneSaldoOficial}}
+                        <button type="button"
+                                hx-post="/libro-auxiliar/auditoria/saldos-cut/eliminar"
+                                hx-vals='{"ano":"{{.AnoEje}}","rubro":"{{.Rubro}}","tipoRecurso":"{{.TipoRecurso}}","tipo":"oficial"}'
+                                hx-confirm="¿Eliminar el Saldo Oficial CUT importado de {{.AnoEje}} RB {{.Rubro}} / TR {{.TipoRecurso}}?"
+                                hx-swap="none"
+                                title="Eliminar Saldo Oficial CUT importado"
+                                style="background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; border-radius: 4px; padding: 0.18rem 0.42rem; font-size: 0.7rem; font-weight: 700; cursor: pointer; margin: 0 0.1rem;">
+                            🗑 Oficial
+                        </button>
+                        {{end}}
+                        {{if .TieneSaldoManual}}
+                        <button type="button"
+                                hx-post="/libro-auxiliar/auditoria/saldos-cut/eliminar"
+                                hx-vals='{"ano":"{{.AnoEje}}","rubro":"{{.Rubro}}","tipoRecurso":"{{.TipoRecurso}}","tipo":"manual"}'
+                                hx-confirm="¿Eliminar el Saldo Manual de {{.AnoEje}} RB {{.Rubro}} / TR {{.TipoRecurso}}?"
+                                hx-swap="none"
+                                title="Eliminar Saldo Manual"
+                                style="background: #ffedd5; color: #9a3412; border: 1px solid #fdba74; border-radius: 4px; padding: 0.18rem 0.42rem; font-size: 0.7rem; font-weight: 700; cursor: pointer; margin: 0 0.1rem;">
+                            🗑 Manual
+                        </button>
+                        {{end}}
+                    </td>
+                </tr>
+                {{else}}
+                <tr>
+                    <td colspan="12" style="text-align: center; color: #64748b; padding: 2.25rem;">
+                        No se encontraron saldos iniciales CUT ni saldos de balance 1.9 para los criterios seleccionados. Carga uno o más archivos del <strong>REPORTE DE SALDOS CUT (Diciembre del año anterior)</strong> o ingresa un monto manual arriba.
+                    </td>
+                </tr>
+                {{end}}
+            </tbody>
+            {{if gt (len .Items) 0}}
+            <tfoot>
+                <tr style="background: #f8fafc; font-weight: 800; color: #000000; border-top: 2px solid #000000; border-bottom: 3px double #000000;">
+                    <td colspan="4" style="text-align: right; text-transform: uppercase; font-weight: 800;">Totales Consolidados (S/.)</td>
+                    <td class="text-right" style="font-weight: 800; white-space: nowrap;">{{formatoMoneda .TotalSaldoOficial}}</td>
+                    <td class="text-right" style="font-weight: 800; white-space: nowrap;">{{formatoMoneda .TotalSaldoManual}}</td>
+                    <td class="text-right" style="font-weight: 800; white-space: nowrap;">{{formatoMoneda .TotalSaldoFormatoB}}</td>
+                    <td></td>
+                    <td class="text-right" style="font-weight: 800; white-space: nowrap;">{{formatoMoneda .TotalSaldoAplicado}}</td>
+                    <td class="text-right" style="font-weight: 800; white-space: nowrap;">{{formatoMoneda .DiferenciaNeta}}</td>
+                    <td colspan="2"></td>
+                </tr>
+            </tfoot>
+            {{end}}
+        </table>
+    </div>
+</div>

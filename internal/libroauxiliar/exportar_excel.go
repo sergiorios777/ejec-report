@@ -18,6 +18,9 @@ func FormatearDetalleConEtiquetas(f *FilaLibroAuxiliar) string {
 	if f.EsSaldoInicial {
 		return f.Detalle
 	}
+	if f.FuenteSaldoInicial == FuenteSaldoInicialOficialCUT || f.FuenteSaldoInicial == FuenteSaldoInicialManual {
+		return f.Detalle
+	}
 
 	var badges []string
 	if f.EsEstadoDistintoA {
@@ -28,6 +31,9 @@ func FormatearDetalleConEtiquetas(f *FilaLibroAuxiliar) string {
 			badges = append(badges, fmt.Sprintf("[SALDO BALANCE 1.9 - Fecha SIAF: %s]", f.FechaSIAFOriginal))
 		} else {
 			badges = append(badges, "[SALDO BALANCE 1.9]")
+		}
+		if f.FuenteSaldoInicial == FuenteSaldoInicialFormatoB {
+			badges = append(badges, "[FORMATO B]")
 		}
 	}
 	if f.EsSinClasificador {
@@ -270,13 +276,17 @@ func ExportarLibroAuxiliarExcel(data *ReporteLibroAuxiliarData, w io.Writer) err
 			bold:  true,
 		})
 	}
+	labelSB := fmt.Sprintf("(+) Ingresos por Saldo de Balance - Genérica 1.9 (%d reg.)", data.CountSaldoBalance)
+	if data.FuenteSaldoInicialDesc != "" && data.FuenteSaldoInicialDesc != "Formato B 1.9" {
+		labelSB = fmt.Sprintf("(+) Saldo Inicial de Apertura — %s (%d reg.)", data.FuenteSaldoInicialDesc, data.CountSaldoBalance)
+	}
 	resumenFilas = append(resumenFilas,
-		resumenFila{"(+) Ingresos Operativos y Financieros del Periodo (Excluye Saldo de Balance 1.9)", data.TotalIngresosOperativos, false},
-		resumenFila{fmt.Sprintf("(+) Ingresos por Saldo de Balance - Genérica 1.9 (%d reg.)", data.CountSaldoBalance), data.TotalIngresosSaldoBalance, true},
-		resumenFila{"(=) Total General de Ingresos del Periodo (Formato B - Fase R)", data.TotalIngresos, true},
+		resumenFila{"(+) Ingresos Operativos y Financieros del Periodo (Excluye Saldo Inicial / Balance)", data.TotalIngresosOperativos, false},
+		resumenFila{labelSB, data.TotalIngresosSaldoBalance, true},
+		resumenFila{"(=) Total General de Ingresos del Periodo (Formato B - Fase R / Apertura)", data.TotalIngresos, true},
 		resumenFila{"(-) Total General de Salidas / Giros del Periodo (Formato A - Fase G)", data.TotalSalidas, true},
-		resumenFila{"(=) Saldo Final Acumulado (Con Saldo de Balance 1.9)", data.SaldoFinal, true},
-		resumenFila{"(=) Saldo Operativo Neto (Sin Saldo de Balance 1.9)", data.SaldoOperativo, false},
+		resumenFila{"(=) Saldo Final Acumulado (Con Saldo Inicial / Balance)", data.SaldoFinal, true},
+		resumenFila{"(=) Saldo Operativo Neto (Sin Saldo Inicial / Balance)", data.SaldoOperativo, false},
 	)
 
 	for _, rf := range resumenFilas {

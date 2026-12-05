@@ -304,13 +304,17 @@ func GenerarLibroAuxiliarPDF(data *ReporteLibroAuxiliarData) ([]byte, error) {
 			bold:  true,
 		})
 	}
+	labelSBPDF := fmt.Sprintf("(+) Ingresos por Saldo de Balance - Genérica 1.9 (%d reg.)", data.CountSaldoBalance)
+	if data.FuenteSaldoInicialDesc != "" && data.FuenteSaldoInicialDesc != "Formato B 1.9" {
+		labelSBPDF = fmt.Sprintf("(+) Saldo Inicial de Apertura - %s (%d reg.)", data.FuenteSaldoInicialDesc, data.CountSaldoBalance)
+	}
 	resumenItems = append(resumenItems,
-		resumenItem{"(+) Ingresos Operativos y Financieros del Periodo (Sin Saldo Balance 1.9)", "S/. " + formatoMonedaPDF(data.TotalIngresosOperativos), false},
-		resumenItem{fmt.Sprintf("(+) Ingresos por Saldo de Balance - Genérica 1.9 (%d reg.)", data.CountSaldoBalance), "S/. " + formatoMonedaPDF(data.TotalIngresosSaldoBalance), true},
-		resumenItem{"(=) Total General de Ingresos del Periodo (Formato B - Fase R)", "S/. " + formatoMonedaPDF(data.TotalIngresos), true},
+		resumenItem{"(+) Ingresos Operativos y Financieros del Periodo (Sin Saldo Inicial/Balance)", "S/. " + formatoMonedaPDF(data.TotalIngresosOperativos), false},
+		resumenItem{labelSBPDF, "S/. " + formatoMonedaPDF(data.TotalIngresosSaldoBalance), true},
+		resumenItem{"(=) Total General de Ingresos del Periodo (Formato B - Fase R / Apertura)", "S/. " + formatoMonedaPDF(data.TotalIngresos), true},
 		resumenItem{"(-) Total General de Salidas / Giros del Periodo (Formato A - Fase G)", "S/. " + formatoMonedaPDF(data.TotalSalidas), true},
-		resumenItem{"(=) Saldo Final Acumulado (Con Saldo de Balance 1.9)", "S/. " + formatoMonedaPDF(data.SaldoFinal), true},
-		resumenItem{"(=) Saldo Operativo Neto (Sin Saldo de Balance 1.9)", "S/. " + formatoMonedaPDF(data.SaldoOperativo), false},
+		resumenItem{"(=) Saldo Final Acumulado (Con Saldo Inicial / Balance)", "S/. " + formatoMonedaPDF(data.SaldoFinal), true},
+		resumenItem{"(=) Saldo Operativo Neto (Sin Saldo Inicial / Balance)", "S/. " + formatoMonedaPDF(data.SaldoOperativo), false},
 		resumenItem{"Registros con Est. Registro diferente de 'A' (En negrita)", fmt.Sprintf("%d registro(s)", data.CountEstadoDistintoA), true},
 	)
 
